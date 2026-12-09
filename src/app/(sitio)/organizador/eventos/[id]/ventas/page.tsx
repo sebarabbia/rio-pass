@@ -55,7 +55,7 @@ async function Sales({ params, searchParams }: Props) {
   if (!showAll) ordersQuery = ordersQuery.in('status', ['pagado', 'reembolsado', 'pendiente'])
 
   const [{ data: event }, { data: summary }, { data: types }, { data: orders }, mp] = await Promise.all([
-    supabase.from('events').select('id, name, starts_at').eq('id', id).maybeSingle(),
+    supabase.from('events').select('id, name, starts_at, is_locked, secret:event_secrets(name)').eq('id', id).maybeSingle(),
     supabase.rpc('event_sales_summary', { _event_id: id }),
     supabase.from('ticket_types').select('id, name, price, quantity, sales_start_at, sales_end_at').eq('event_id', id).eq('is_active', true).order('sort_order'),
     ordersQuery,
@@ -79,7 +79,7 @@ async function Sales({ params, searchParams }: Props) {
       <Link href="/organizador" className="back-link">← Eventos</Link>
       <p className="kicker">{when}</p>
       <h1 className="page-title">
-        Ventas · <em>{event.name}</em>
+        Ventas · <em>{(event.is_locked && event.secret?.name) || event.name}</em>
       </h1>
 
       {mp.ok && mp.configured ? (

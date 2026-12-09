@@ -35,13 +35,15 @@ async function EditEvent({ params, searchParams }: PageProps<'/organizador/event
   const [{ data: event }, { data: seasons }] = await Promise.all([
     supabase
       .from('events')
-      .select('id, name, description, venue, starts_at, ends_at, status, flyer_path, rrpp_invite_quota, rrpp_total_cap, attendance_points, season_id, ticket_types(name, sort_order, is_active)')
+      .select('id, name, description, venue, starts_at, ends_at, status, flyer_path, is_locked, hint, rrpp_invite_quota, rrpp_total_cap, attendance_points, season_id, ticket_types(name, sort_order, is_active), secret:event_secrets(name, description, flyer_path)')
       .eq('id', id)
       .maybeSingle(),
     supabase.from('seasons').select('id, name, is_current').order('starts_on', { ascending: false }),
   ])
   if (!event) notFound()
 
+  // En una fecha secreta, el formulario edita lo real (lo que está guardado aparte).
+  const secret = event.is_locked ? event.secret : null
   const start = toLocalInputs(event.starts_at)
   const sectors = event.ticket_types
     .filter((t) => t.is_active)
@@ -54,6 +56,11 @@ async function EditEvent({ params, searchParams }: PageProps<'/organizador/event
       <Link href="/organizador" className="back-link">← Eventos</Link>
       <p className="kicker">Panel de organizador</p>
       <h1 className="page-title">Editar evento</h1>
+      {secret && (
+        <p className="muted">
+          Fecha secreta: en la web se ve como «{event.name}». Revelala desde el panel cuando quieras mostrar de qué se trata.
+        </p>
+      )}
       <Link href={`/organizador/eventos/${event.id}/invitaciones`} className="btn btn-secondary btn-block">
         QR entregados de este evento
       </Link>
@@ -64,26 +71,28 @@ async function EditEvent({ params, searchParams }: PageProps<'/organizador/event
         seasons={seasons ?? []}
         initial={{
           id: event.id,
-          name: event.name,
+          name: secret?.name ?? event.name,
           date: start.date,
           startTime: start.time,
           endTime: event.ends_at ? toLocalInputs(event.ends_at).time : '',
-          description: event.description,
+          description: secret?.description ?? event.description,
           status: event.status,
-          flyerUrl: flyerUrl(event.flyer_path),
+          flyerUrl: flyerUrl(secret ? secret.flyer_path : event.flyer_path),
           venue: event.venue,
           sectors,
           quota: event.rrpp_invite_quota,
           cap: event.rrpp_total_cap,
           points: event.attendance_points,
           seasonId: event.season_id,
+          locked: event.is_locked,
+          hint: event.hint ?? '',
         }}
       />
       <section className="card danger-zone" aria-labelledby="danger-title">
         <p id="danger-title" className="card-title">Eliminar evento</p>
         <p className="muted">Se borran también sus invitaciones y el registro de la puerta. Si solo querés sacarlo de la web, pasalo a borrador.</p>
         {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
-        <DeleteEventButton id={event.id} name={event.name} />
+        <DeleteEventButton id={event.id} name={secret?.name ?? event.name} />
       </section>
     </div>
   )

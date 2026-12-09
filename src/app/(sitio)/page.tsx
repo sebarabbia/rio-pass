@@ -5,6 +5,7 @@ import { Logo } from '@/components/Logo'
 import { Marquee } from '@/components/Marquee'
 import { RankingList } from '@/components/RankingList'
 import { RiverLine } from '@/components/RiverLine'
+import { SealedArt } from '@/components/SealedArt'
 import { getCurrentUser } from '@/lib/auth'
 import { flyerUrl, getUpcomingEvents, GOING_MIN, type PublicEvent } from '@/lib/events'
 import { dateParts, firstName, formatShortDay, formatTime } from '@/lib/format'
@@ -87,7 +88,9 @@ function NextPoster({ event }: { event: PublicEvent }) {
     <Link href={`/eventos/${event.slug}`} className="poster hero2-in" style={{ '--i': 2 } as React.CSSProperties}>
       <span className="poster-paper">
         <span className="poster-image">
-          {flyer ? (
+          {event.is_locked ? (
+            <SealedArt />
+          ) : flyer ? (
             // eslint-disable-next-line @next/next/no-img-element -- flyer ya optimizado en Storage; es la imagen principal
             <img src={flyer} alt={`Flyer de ${event.name}`} fetchPriority="high" />
           ) : (
@@ -105,6 +108,7 @@ function NextPoster({ event }: { event: PublicEvent }) {
             </span>
           </span>
           <span className="poster-name">{event.name}</span>
+          {event.is_locked && event.hint && <span className="poster-hint">Pista: {event.hint}</span>}
           <span className="poster-foot">
             <Countdown startsAt={event.starts_at} className="poster-countdown" />
             {event.going >= GOING_MIN && <span className="poster-going">🔥 {event.going} ya tienen su QR</span>}
@@ -145,7 +149,7 @@ async function HeroActions() {
 
 async function DatesMarquee() {
   const events = await getUpcomingEvents()
-  return <Marquee items={events.map((e) => `${formatShortDay(e.starts_at)} — ${e.name}`)} />
+  return <Marquee items={events.map((e) => `${formatShortDay(e.starts_at)} — ${e.is_locked ? `${e.name} 🔒` : e.name}`)} />
 }
 
 async function Agenda() {
@@ -165,7 +169,7 @@ async function Agenda() {
         const { day, month, weekday } = dateParts(event.starts_at)
         return (
           <li key={event.id} className="reveal">
-            <Link href={`/eventos/${event.slug}`} className="agenda-row">
+            <Link href={`/eventos/${event.slug}`} className={`agenda-row${event.is_locked ? ' is-locked' : ''}`}>
               <span className="agenda-index">{String(i + 1).padStart(2, '0')}</span>
               <span className="agenda-date" aria-label={`${weekday} ${day} de ${month}`}>
                 <span className="agenda-day">{day}</span>
@@ -177,13 +181,16 @@ async function Agenda() {
               </span>
               <span className="agenda-main">
                 <span className="agenda-name">{event.name}</span>
+                {event.is_locked && event.hint && <span className="agenda-hint">Pista: {event.hint}</span>}
                 <span className="agenda-meta">
                   {formatTime(event.starts_at)} h · {event.venue}
                 </span>
                 {event.going >= GOING_MIN && <span className="event-going">🔥 {event.going} ya tienen su QR</span>}
               </span>
               <span className="agenda-thumb">
-                {flyer ? (
+                {event.is_locked ? (
+                  <SealedArt compact />
+                ) : flyer ? (
                   // eslint-disable-next-line @next/next/no-img-element -- miniatura del flyer
                   <img src={flyer} alt="" loading="lazy" />
                 ) : (

@@ -45,3 +45,6 @@ next-env.d.ts
 
 # configuración local de Claude Code
 .claude/
+
+# Archivos temporales del CLI de Supabase
+supabase/.temp/

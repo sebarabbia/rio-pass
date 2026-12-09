@@ -4,9 +4,12 @@ import { safeNext } from '@/lib/auth-errors'
 import { createClient } from '@/lib/supabase/server'
 
 /**
- * Destino del link de confirmación que manda Supabase por mail.
- * Soporta los dos formatos: `?code=` (plantilla por defecto, flujo PKCE) y
+ * Destino del link de confirmación que manda Supabase por mail y de la vuelta del
+ * ingreso con Google (`via=google`, ver GoogleButton).
+ * Soporta los dos formatos: `?code=` (plantilla por defecto y Google, flujo PKCE) y
  * `?token_hash=&type=` (plantilla personalizada, funciona desde cualquier dispositivo).
+ * Si Google o Supabase devuelven `?error=` (por ejemplo, la persona canceló), no hay
+ * código para canjear y vuelve a /ingresar con el aviso.
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams
@@ -14,22 +17,25 @@ export async function GET(request: NextRequest) {
   const tokenHash = params.get('token_hash')
   const type = params.get('type') as EmailOtpType | null
   const next = safeNext(params.get('next'))
+  const viaGoogle = params.get('via') === 'google'
 
   const supabase = await createClient()
   let ok = false
-  if (code) {
+  if (params.has('error')) {
+    // Canceló en Google o el proveedor falló: no hay nada que canjear.
+  } else if (code) {
     ok = !(await supabase.auth.exchangeCodeForSession(code)).error
   } else if (tokenHash && type) {
     ok = !(await supabase.auth.verifyOtp({ type, token_hash: tokenHash })).error
   }
 
-  const destination = request.nextUrl.clone()
-  destination.search = ''
-  if (ok) {
-    destination.pathname = next
-  } else {
-    destination.pathname = '/ingresar'
-    destination.searchParams.set('error', 'link')
-  }
+  // `next` ya pasó por safeNext (ruta interna) y puede traer ?query o #ancla (por
+  // ejemplo /eventos/x#entradas): se resuelve entero, no solo como pathname.
+  if (ok) return NextResponse.redirect(new URL(next, request.nextUrl.origin))
+
+  const destination = new URL('/ingresar', request.nextUrl.origin)
+  destination.searchParams.set('error', viaGoogle ? 'google' : 'link')
+  // Para que al reintentar vuelva a donde iba (por ejemplo, a comprar).
+  if (next !== '/cuenta') destination.searchParams.set('next', next)
   return NextResponse.redirect(destination)
 }

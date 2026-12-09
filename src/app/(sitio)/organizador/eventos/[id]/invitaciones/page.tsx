@@ -56,7 +56,7 @@ async function EventInvitations({ params, searchParams }: Props) {
   const [{ data: event }, { data: tickets }, origin, valid, used, voided] = await Promise.all([
     supabase
       .from('events')
-      .select('id, name, starts_at, status, ticket_types(id, name, sort_order, is_active)')
+      .select('id, name, starts_at, status, is_locked, secret:event_secrets(name), ticket_types(id, name, sort_order, is_active)')
       .eq('id', id)
       .maybeSingle(),
     ticketsQuery,
@@ -80,7 +80,8 @@ async function EventInvitations({ params, searchParams }: Props) {
     <div className="page wide">
       <Link href="/organizador" className="back-link">← Eventos</Link>
       <p className="kicker">{when}</p>
-      <h1 className="page-title">{event.name}</h1>
+      {/* Fecha secreta: el título muestra el nombre real; los mensajes a invitados, el público. */}
+      <h1 className="page-title">{(event.is_locked && event.secret?.name) || event.name}</h1>
       <div className="stats">
         <div className="stat"><b>{valid.count ?? 0}</b><span>Válidos</span></div>
         <div className="stat"><b>{used.count ?? 0}</b><span>Usados</span></div>

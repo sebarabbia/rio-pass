@@ -3,12 +3,14 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { ActionForm } from '@/components/ActionForm'
+import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { PageLoading } from '@/components/PageStates'
+import { LockIcon } from '@/components/SealedArt'
 import { hasRole, requireUser } from '@/lib/auth'
 import { flyerUrl, upcomingSince } from '@/lib/events'
 import { formatShortDay, formatTime } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
-import { setEventStatus } from './actions'
+import { revealEvent, setEventStatus } from './actions'
 import { OrganizerNav } from './OrganizerNav'
 
 export const metadata: Metadata = { title: 'Panel de organizador' }
@@ -31,6 +33,8 @@ type PanelEvent = {
   starts_at: string
   status: keyof typeof STATUS_LABEL
   flyer_path: string | null
+  is_locked: boolean
+  secret: { name: string; flyer_path: string | null } | null
   issued: { count: number }[]
   used: { count: number }[]
   entries: { count: number }[]
@@ -44,7 +48,7 @@ async function Panel() {
   // Números de cada noche: QR emitidos (sin anulados), QR usados e ingresos validados en la puerta.
   const { data, error } = await supabase
     .from('events')
-    .select('id, slug, name, starts_at, status, flyer_path, issued:tickets(count), used:tickets(count), entries:access_scans(count)')
+    .select('id, slug, name, starts_at, status, flyer_path, is_locked, secret:event_secrets(name, flyer_path), issued:tickets(count), used:tickets(count), entries:access_scans(count)')
     .neq('issued.status', 'anulado')
     .eq('used.status', 'usado')
     .eq('entries.result', 'permitido')
@@ -95,7 +99,10 @@ async function Panel() {
 }
 
 function EventItem({ event }: { event: PanelEvent }) {
-  const flyer = flyerUrl(event.flyer_path)
+  // Las fechas secretas se listan con su nombre real (en la web dicen "Fecha secreta").
+  const secret = event.is_locked ? event.secret : null
+  const name = secret?.name ?? event.name
+  const flyer = flyerUrl(secret ? secret.flyer_path : event.flyer_path)
   const published = event.status === 'publicado'
   const stats = [
     { label: 'Emitidos', value: event.issued[0]?.count ?? 0, hint: 'QR emitidos (sin contar anulados)' },
@@ -110,11 +117,18 @@ function EventItem({ event }: { event: PanelEvent }) {
           {flyer ? <img src={flyer} alt="" /> : null}
         </div>
         <div className="admin-event-info">
-          <p className="card-title">{event.name}</p>
+          <p className="card-title">{name}</p>
           <p className="muted">
             {formatShortDay(event.starts_at)} · {formatTime(event.starts_at)} h
           </p>
-          <span className={`pill ${STATUS_PILL[event.status]}`}>{STATUS_LABEL[event.status]}</span>
+          <span className="pill-row">
+            <span className={`pill ${STATUS_PILL[event.status]}`}>{STATUS_LABEL[event.status]}</span>
+            {event.is_locked && (
+              <span className="pill pill-secret" title="En la web se ve bloqueada, con la pista">
+                <LockIcon /> Secreta
+              </span>
+            )}
+          </span>
         </div>
       </div>
       <dl className="event-stats">
@@ -130,11 +144,22 @@ function EventItem({ event }: { event: PanelEvent }) {
         <Link href={`/organizador/eventos/${event.id}/invitaciones`} className="btn btn-secondary btn-sm">QR</Link>
         <Link href={`/organizador/eventos/${event.id}/ventas`} className="btn btn-secondary btn-sm">Ventas</Link>
         <Link href={`/organizador/eventos/${event.id}`} className="btn btn-secondary btn-sm">Editar</Link>
-        <ActionForm action={setEventStatus} success={published ? `${event.name} pasó a borrador` : `${event.name} ya está en la web`}>
+        <ActionForm action={setEventStatus} success={published ? `${name} pasó a borrador` : `${name} ya está en la web`}>
           <input type="hidden" name="id" value={event.id} />
           <input type="hidden" name="status" value={published ? 'borrador' : 'publicado'} />
           <button type="submit" className="btn btn-secondary btn-sm">{published ? 'Despublicar' : 'Publicar'}</button>
         </ActionForm>
+        {event.is_locked && (
+          <ActionForm action={revealEvent} success={`${name} ya se ve en la web`}>
+            <input type="hidden" name="id" value={event.id} />
+            <ConfirmSubmit
+              className="btn btn-secondary btn-sm"
+              message={`¿Revelar «${name}»? En la web se van a ver el nombre, la descripción y el flyer.`}
+            >
+              Revelar
+            </ConfirmSubmit>
+          </ActionForm>
+        )}
         {published && (
           <Link href={`/eventos/${event.slug}`} className="btn btn-ghost btn-sm">Ver en la web</Link>
         )}

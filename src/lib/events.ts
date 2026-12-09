@@ -6,11 +6,14 @@ import type { Tables } from '@/lib/database.types'
 
 export type PublicEvent = Pick<
   Tables<'events'>,
-  'id' | 'slug' | 'name' | 'description' | 'starts_at' | 'ends_at' | 'flyer_path' | 'venue'
+  'id' | 'slug' | 'name' | 'description' | 'starts_at' | 'ends_at' | 'flyer_path' | 'venue' | 'is_locked' | 'hint'
 > & { sectors: string[]; going: number }
 
 // Los sectores salen de ticket_types: RLS solo deja ver los activos de eventos publicados.
-const PUBLIC_EVENT_COLUMNS = 'id, slug, name, description, starts_at, ends_at, flyer_path, venue, ticket_types(name, sort_order)'
+// Las fechas secretas (is_locked) llegan ya enmascaradas: el nombre real está en
+// event_secrets, que solo leen los organizadores.
+const PUBLIC_EVENT_COLUMNS =
+  'id, slug, name, description, starts_at, ends_at, flyer_path, venue, is_locked, hint, ticket_types(name, sort_order)'
 
 type EventWithTypes = Omit<PublicEvent, 'sectors' | 'going'> & { ticket_types: { name: string; sort_order: number }[] }
 

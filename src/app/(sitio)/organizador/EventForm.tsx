@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useActionState, useRef, useState, useTransition, type FormEvent } from 'react'
-import { DEFAULT_ATTENDANCE_POINTS, DEFAULT_RRPP_CAP, DEFAULT_RRPP_QUOTA, DEFAULT_SECTORS, DEFAULT_VENUE } from '@/lib/event-defaults'
+import { DEFAULT_ATTENDANCE_POINTS, DEFAULT_RRPP_CAP, DEFAULT_RRPP_QUOTA, DEFAULT_SECTORS, DEFAULT_VENUE, HINT_MAX, SECRET_EVENT_NAME } from '@/lib/event-defaults'
 import { compressImage, formatBytes, type CompressedImage } from '@/lib/image'
 import { createClient } from '@/lib/supabase/client'
 import { saveEvent, type EventFormState } from './actions'
@@ -22,6 +22,8 @@ export type EventFormValues = {
   cap: number | null
   points: number
   seasonId: string | null
+  locked: boolean
+  hint: string
 }
 
 type Season = { id: string; name: string; is_current: boolean }
@@ -34,6 +36,7 @@ export function EventForm({ initial, seasons }: { initial?: EventFormValues; sea
   const [flyerInfo, setFlyerInfo] = useState<string | null>(null)
   const [localError, setLocalError] = useState<string | null>(null)
   const [preview, setPreview] = useState<string | null>(initial?.flyerUrl ?? null)
+  const [locked, setLocked] = useState(initial?.locked ?? false)
   const flyer = useRef<CompressedImage | null>(null)
   const busy = uploading || optimizing || isPending
   const defaultSeason = initial ? (initial.seasonId ?? '') : (seasons.find((s) => s.is_current)?.id ?? '')
@@ -101,6 +104,30 @@ export function EventForm({ initial, seasons }: { initial?: EventFormValues; sea
       <div className="field">
         <label htmlFor="name">Nombre del evento</label>
         <input id="name" name="name" className="input" maxLength={120} defaultValue={initial?.name} placeholder="Apertura de temporada" required />
+      </div>
+
+      <div className="form-section" data-on={locked}>
+        <label className="check">
+          <input type="checkbox" name="locked" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Fecha secreta (bloqueada en la web)
+        </label>
+        {locked ? (
+          <>
+            <p className="hint">
+              En la web se ve como «{SECRET_EVENT_NAME}» con un candado: día, hora, lugar y la pista. El nombre, la
+              descripción y el flyer de este formulario quedan guardados (solo los ven los organizadores) hasta que la
+              reveles desde el panel.
+            </p>
+            <div className="field">
+              <label htmlFor="hint">
+                Pista <span className="optional">(opcional)</span>
+              </label>
+              <input id="hint" name="hint" className="input" maxLength={HINT_MAX} defaultValue={initial?.hint} placeholder="Dejá los colores en casa." />
+              <p className="hint">Una frase corta que dé una idea sin decir la temática.</p>
+            </div>
+          </>
+        ) : (
+          <p className="hint">Para generar misterio: la fecha se ve en la web pero sin decir de qué se trata.</p>
+        )}
       </div>
 
       <div className="field-row">

@@ -5,6 +5,7 @@ import { Suspense } from 'react'
 import { Logo } from '@/components/Logo'
 import { BuyBox } from '@/components/BuyBox'
 import { Countdown } from '@/components/Countdown'
+import { SealedArt } from '@/components/SealedArt'
 import { ShareEvent } from '@/components/ShareEvent'
 import { flyerUrl, getPublicEvent, GOING_MIN } from '@/lib/events'
 import { dateParts, formatLongDay, formatShortDay, formatTime } from '@/lib/format'
@@ -22,10 +23,14 @@ export async function generateMetadata({ params }: PageProps<'/eventos/[slug]'>)
   const event = await getPublicEvent(slug)
   if (!event) return { title: 'Evento no encontrado' }
   // La imagen de vista previa sale de opengraph-image.tsx (flyer convertido a JPEG).
-  return {
-    title: event.name,
-    description: `${formatLongDay(event.starts_at)} · ${formatTime(event.starts_at)} h · ${event.venue}.`,
+  const when = `${formatLongDay(event.starts_at)} · ${formatTime(event.starts_at)} h · ${event.venue}.`
+  if (event.is_locked) {
+    return {
+      title: `${event.name} · ${formatShortDay(event.starts_at)}`,
+      description: event.hint ? `Pista: ${event.hint} ${when}` : `Se revela pronto. ${when}`,
+    }
   }
+  return { title: event.name, description: when }
 }
 
 export default function EventPage({ params }: PageProps<'/eventos/[slug]'>) {
@@ -49,7 +54,9 @@ async function EventDetail({ params }: { params: PageProps<'/eventos/[slug]'>['p
 
       <figure className="event2-flyer">
         <span className="event2-paper">
-          {flyer ? (
+          {event.is_locked ? (
+            <SealedArt />
+          ) : flyer ? (
             // eslint-disable-next-line @next/next/no-img-element -- flyers ya optimizados en Storage
             <img src={flyer} alt={`Flyer de ${event.name}`} fetchPriority="high" />
           ) : (
@@ -71,6 +78,17 @@ async function EventDetail({ params }: { params: PageProps<'/eventos/[slug]'>['p
           <Countdown startsAt={event.starts_at} className="event2-countdown" />
         </div>
         <h1 className="event2-title hero2-in" style={{ '--i': 1 } as React.CSSProperties}>{event.name}</h1>
+
+        {event.is_locked && (
+          <div className="event2-secret hero2-in" style={{ '--i': 2 } as React.CSSProperties}>
+            {event.hint && (
+              <p className="event2-hint">
+                <span className="event2-hint-label">Pista</span> {event.hint}
+              </p>
+            )}
+            <p className="muted">De qué se trata lo revelamos más cerca de la fecha. El QR ya lo podés tener.</p>
+          </div>
+        )}
 
         <dl className="spec hero2-in" style={{ '--i': 2 } as React.CSSProperties}>
           <div>

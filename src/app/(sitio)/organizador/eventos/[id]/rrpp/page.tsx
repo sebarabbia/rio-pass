@@ -37,7 +37,7 @@ async function EventRrpp({ params, searchParams }: Props) {
 
   const supabase = await createClient()
   const [{ data: event }, { data: board, error }, organizers, origin] = await Promise.all([
-    supabase.from('events').select('id, name, starts_at, rrpp_invite_quota, rrpp_total_cap').eq('id', id).maybeSingle(),
+    supabase.from('events').select('id, name, starts_at, rrpp_invite_quota, rrpp_total_cap, is_locked, secret:event_secrets(name)').eq('id', id).maybeSingle(),
     supabase.rpc('event_rrpp_board', { _event_id: id }),
     getOrganizers(supabase),
     getOrigin(),
@@ -65,7 +65,8 @@ async function EventRrpp({ params, searchParams }: Props) {
     <div className="page wide">
       <Link href="/organizador" className="back-link">← Eventos</Link>
       <p className="kicker">{when}</p>
-      <h1 className="page-title">RRPP · {event.name}</h1>
+      {/* Fecha secreta: el título muestra el nombre real; los mensajes a los RRPP, el público. */}
+      <h1 className="page-title">RRPP · {(event.is_locked && event.secret?.name) || event.name}</h1>
 
       <div className="card cap-card">
         <p className="cap-line">

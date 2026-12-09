@@ -17,19 +17,18 @@ supabase/migrations/         Esquema completo en SQL (ya aplicado al proyecto)
 src/proxy.ts                 Refresca la sesión y protege /cuenta, /organizador, /rrpp y /puerta
 src/lib/                     Clientes Supabase, auth (usuario + roles), eventos, ranking, fechas, QR, WhatsApp, NFC, imágenes
 src/components/              Logo, header, tarjetas, formularios e invitaciones (compartidos)
-src/demo/                    Fechas de ejemplo (flyers de la temporada pasada)
 src/actions/                 Server Actions compartidas (invitaciones)
 src/app/
   layout.tsx                 Documento, fuentes y estilos (sin menú)
   puerta/                    App de la puerta a pantalla completa (acreditador)
-  auth/confirm/              Destino del link de confirmación por mail
+  auth/confirm/              Destino del link de confirmación por mail y de la vuelta de Google
   (sitio)/                   Todo lo que lleva menú y pie:
     page.tsx                 Home pública con próximas fechas
     eventos/[slug]/          Detalle público (lugar, sectores, cómo entrar)
     qr/[code]/               Pantalla del QR que recibe el invitado (link de WhatsApp)
     ranking/                 Ranking de la temporada (top 10 con premio, tu puesto)
     compra/[orderId]/        Vuelta de Mercado Pago: estado del pago y las entradas compradas
-    registro/, ingresar/     Alta e inicio de sesión (email + contraseña)
+    registro/, ingresar/     Alta e inicio de sesión (Google, o email + contraseña)
     recuperar/, activar/     Recuperar contraseña o activar una cuenta creada por Rio (manda el mail)
     cuenta/contrasena/       Elegir contraseña nueva (desde el mail o desde Mi cuenta)
     cuenta/                  Perfil: datos, Mis QR, Mis puntos (y Mis tarjetas si tiene)
@@ -156,9 +155,28 @@ on conflict do nothing;
 
 Volvé a entrar: aparece **Panel** en el menú. Desde ahí se asignan los demás roles.
 
-## Fechas de ejemplo
+## Fechas secretas
 
-**/organizador/demo** (ya no tiene botón en el panel) carga 3 fechas publicadas con flyers reales (Apertura, Rio Tropical, Old School) en los viernes del verano 2027, más la temporada "Verano 2027". Se suben con la sesión del organizador (mismas reglas que una carga a mano) y se borran con un botón sin tocar los eventos reales.
+Al crear o editar una fecha, **Fecha secreta** la bloquea en la web: se ve como «Fecha secreta» con un candado, el día, la hora, el lugar y una pista opcional, y se pueden sacar QR igual. El nombre, la descripción y el flyer reales se guardan en `event_secrets`, que solo leen los organizadores (RLS), así que no se filtran ni por la API pública; la base además impide que una fecha bloqueada tenga nombre, descripción o flyer públicos. El slug tampoco delata nada (`fecha-AAAA-MM-DD`).
+
+Para mostrarla: **Revelar** en el panel (función `reveal_event`, pasa todo a la fecha en una sola transacción) o destildar la opción en Editar. El link de la fecha no cambia.
+
+## Ingreso con Google
+
+Con Google activado en Supabase, `/ingresar`, `/registro` y `/activar` muestran **Continuar con Google** primero (sin contraseña ni mail de confirmación) y el formulario de email queda plegado abajo. Dentro de Instagram, Facebook o TikTok Google no deja iniciar sesión: ahí se muestra el formulario de email y un aviso para abrir la página en Chrome o Safari. Mientras no esté activado, el botón no aparece (se consulta `/auth/v1/settings`). Si alguien entra con Google usando el mismo email de una cuenta que ya tenía, Supabase las une: conserva sus QR, puntos y roles.
+
+Configuración (una sola vez, con la cuenta de Google de Rio):
+
+1. [Google Cloud Console](https://console.cloud.google.com/) → crear un proyecto (por ejemplo "Rio Pass").
+2. *APIs y servicios → Pantalla de consentimiento de OAuth*: tipo **Externo**, nombre "Rio Pass" y email de soporte. Sin logo (si se sube uno, Google pide verificar la marca antes de publicar). Dominios autorizados: `xupmwmmfdlumlvukoafa.supabase.co` y `rio-pass.vercel.app` (completos: `supabase.co` y `vercel.app` solos no los acepta). Ámbitos: `email`, `profile`, `openid`. Después **Publicar la app** (si queda "En prueba", solo pueden entrar los emails de prueba).
+3. *Credenciales → Crear credenciales → ID de cliente de OAuth* → **Aplicación web**:
+   - Orígenes autorizados de JavaScript: `https://rio-pass.vercel.app`
+   - URI de redireccionamiento autorizados: `https://xupmwmmfdlumlvukoafa.supabase.co/auth/v1/callback`
+4. Copiar el **ID de cliente** y el **Secreto**.
+5. Supabase → *Authentication → Sign In / Providers → Google*: activar, pegar ID y secreto, guardar.
+6. Supabase → *Authentication → URL Configuration*: en Redirect URLs tiene que estar `https://rio-pass.vercel.app/**` (ya está).
+
+En un par de minutos el botón aparece solo en la web. Google muestra "continuar a xupmwmmfdlumlvukoafa.supabase.co"; para que diga el dominio de Rio hace falta un dominio propio en Supabase (plan pago).
 
 ## Diseño ("Rio de noche, como afiche")
 

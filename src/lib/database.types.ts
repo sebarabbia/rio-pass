@@ -140,6 +140,35 @@ export type Database = {
           },
         ]
       }
+      event_secrets: {
+        Row: {
+          description: string
+          event_id: string
+          flyer_path: string | null
+          name: string
+        }
+        Insert: {
+          description?: string
+          event_id: string
+          flyer_path?: string | null
+          name: string
+        }
+        Update: {
+          description?: string
+          event_id?: string
+          flyer_path?: string | null
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_secrets_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: true
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       events: {
         Row: {
           rrpp_total_cap: number | null
@@ -150,7 +179,9 @@ export type Database = {
           description: string
           ends_at: string | null
           flyer_path: string | null
+          hint: string | null
           id: string
+          is_locked: boolean
           name: string
           published_at: string | null
           rrpp_invite_quota: number
@@ -170,7 +201,9 @@ export type Database = {
           description?: string
           ends_at?: string | null
           flyer_path?: string | null
+          hint?: string | null
           id?: string
+          is_locked?: boolean
           name: string
           published_at?: string | null
           rrpp_invite_quota?: number
@@ -190,7 +223,9 @@ export type Database = {
           description?: string
           ends_at?: string | null
           flyer_path?: string | null
+          hint?: string | null
           id?: string
+          is_locked?: boolean
           name?: string
           published_at?: string | null
           rrpp_invite_quota?: number
@@ -962,6 +997,7 @@ export type Database = {
         }[]
       }
       my_ranking: { Args: { _season_id?: string }; Returns: Json }
+      reveal_event: { Args: { _event_id: string }; Returns: string }
       rrpp_event_status: {
         Args: never
         Returns: {
