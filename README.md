@@ -191,3 +191,5 @@ supabase functions deploy pagos --no-verify-jwt --project-ref xupmwmmfdlumlvukoa
 ```
 
 Si se publica con la verificación activada, Mercado Pago recibe 401 y los pagos solo se aplican cuando el cliente vuelve a la web.
+
+**Que la base no se pause:** en el plan gratis, Supabase pausa el proyecto después de 7 días sin uso (la web sigue mostrando la portada, pero no anda el login, los QR ni la puerta). Un cron de Vercel (`vercel.json`) llama todos los días a `/api/keepalive`, que hace una consulta pública y la mantiene activa. Si igual se pausa: Supabase → proyecto `rio-pass` → *Restore*. El plan gratis permite 2 proyectos activos por persona; con el plan Pro no se pausa nunca.
