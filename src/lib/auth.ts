@@ -1,6 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { redirect } from 'next/navigation'
+import { connection } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/lib/database.types'
 
@@ -20,6 +21,8 @@ export type CurrentUser = {
  * request (React cache). Lee cookies: llamarlo dentro de un <Suspense>.
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  // Validar la sesión compara el vencimiento con la hora actual: siempre en el momento.
+  await connection()
   const supabase = await createClient()
   const { data } = await supabase.auth.getClaims()
   const claims = data?.claims

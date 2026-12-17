@@ -1,0 +1,328 @@
+/* Panel · fecha (ver panel.css para los tokens). Todo bajo .pn
+   Pestañas de una fecha: Entradas, Vendidas y cortesías, Enviar cortesías y RRPP. */
+
+/* ---------------------------------------------------------------- Comunes */
+.pn .fe-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.pn .fe-strong { font-weight: 600; overflow-wrap: anywhere; }
+.pn .fe-line { display: block; white-space: nowrap; }
+.pn .fe-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pn .fe-self-start { justify-self: start; }
+
+/* Avisos con título y detalle (Mercado Pago, compras para revisar). */
+.pn .fe-notice { display: grid; gap: 6px; }
+.pn .fe-notice strong { font-weight: 600; }
+.pn .fe-notice-link { justify-self: start; color: inherit; font-weight: 600; }
+.pn .fe-alert-list { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+
+/* Filtros arriba de una lista, dentro de un panel sin relleno. */
+.pn .fe-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 14px 20px 16px;
+  border-bottom: 1px solid var(--pn-line);
+}
+.pn .fe-filters .pn-field { flex: 1 1 150px; }
+.pn .fe-filters .fe-filter-grow { flex: 3 1 240px; }
+.pn .fe-filters .pn-btn { flex: none; min-height: 40px; }
+.pn .fe-filter-note {
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--pn-line-soft);
+  background: #f8fafa;
+  font-size: 0.875rem;
+}
+.pn .fe-panel-foot {
+  padding: 12px 20px;
+  border-top: 1px solid var(--pn-line-soft);
+  color: var(--pn-gray);
+  font-size: 0.8125rem;
+}
+
+/* Acciones de una fila de tabla. */
+.pn .fe-actions-cell { text-align: right; }
+.pn .fe-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.pn .fe-row-actions > form { display: flex; }
+.pn .fe-row-attention td:first-child { box-shadow: inset 3px 0 0 var(--pn-warn); }
+.pn .fe-row-void .fe-strong { color: var(--pn-gray); font-weight: 500; }
+
+@media (max-width: 719px) {
+  .pn .pn-table.is-stack .fe-actions-cell { padding-top: 10px; text-align: left; }
+  .pn .pn-table.is-stack .fe-row-actions { justify-content: flex-start; }
+  .pn .pn-table.is-stack tr.fe-row-attention { box-shadow: inset 3px 0 0 var(--pn-warn); }
+  .pn .pn-table.is-stack .fe-row-attention td:first-child { box-shadow: none; }
+  .pn .fe-filters { padding: 12px 16px 14px; }
+  .pn .fe-filter-note, .pn .fe-panel-foot { padding-left: 16px; padding-right: 16px; }
+}
+
+/* Barras de cupo (sin texto: el número va al lado). */
+.pn .fe-meter {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--pn-line-soft);
+  overflow: hidden;
+}
+.pn .fe-meter.is-lg { height: 10px; }
+.pn .fe-meter > span { display: block; height: 100%; }
+.pn .fe-meter .is-sold { background: var(--pn-s3); }
+.pn .fe-meter .is-reserved { background: color-mix(in srgb, var(--pn-s3) 38%, var(--pn-paper)); }
+.pn .fe-meter .is-rrpp { background: var(--pn-s2); }
+.pn .fe-meter .is-warn { background: var(--pn-warn); }
+.pn .fe-meter-wrap { display: grid; gap: 6px; }
+
+/* ---------------------------------------------------------------- Entradas */
+.pn .fe-section { display: grid; gap: 14px; }
+.pn .fe-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; }
+.pn .fe-section-head > div { display: grid; gap: 2px; min-width: 0; }
+.pn .fe-section-title { font-size: 1.125rem; font-weight: 600; }
+
+.pn .fe-sectors { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.pn .fe-sector { gap: 14px; }
+.pn .fe-sector-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
+.pn .fe-sector-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.pn .fe-sector-name { font-size: 1.125rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.pn .fe-sector-price { color: var(--pn-gray); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pn .fe-sector-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pn .fe-sector-tools > form { display: flex; }
+.pn .fe-icon-btn { min-width: 32px; padding-left: 6px; padding-right: 6px; }
+.pn .fe-icon-btn svg { display: block; }
+
+.pn .fe-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f8fafa;
+}
+.pn .fe-figures > div { display: grid; gap: 2px; min-width: 0; }
+.pn .fe-figures dt { color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
+.pn .fe-figures dd { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+
+.pn .fe-sector-form { padding-top: 16px; border-top: 1px solid var(--pn-line-soft); }
+.pn .fe-form-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
+.pn .fe-form-foot .pn-hint { flex: 1 1 320px; max-width: 72ch; }
+.pn .fe-form-foot .pn-btn { flex: none; }
+
+/* ---------------------------------------------------------------- Vendidas y cortesías */
+/* Una sola franja de números partida por filetes (no tarjetas sueltas). */
+.pn .fe-strip {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+}
+/* Cada celda dibuja su filete izquierdo y superior; el panel recorta los del borde. */
+.pn .fe-stat { min-width: 0; box-shadow: -1px 0 0 var(--pn-line), 0 -1px 0 var(--pn-line); }
+.pn .fe-stat-link {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  height: 100%;
+  padding: 14px 18px 16px;
+  color: inherit;
+  text-decoration: none;
+}
+.pn a.fe-stat-link:hover { background: var(--pn-hover); }
+.pn a.fe-stat-link:focus-visible { outline-offset: -2px; }
+.pn .fe-stat-label { color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
+.pn .fe-stat-value { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.pn .fe-stat-sub { color: var(--pn-gray); font-size: 0.8125rem; }
+
+/* Compras | QR emitidos */
+.pn .fe-seg {
+  justify-self: start;
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--pn-line);
+  border-radius: 8px;
+  background: var(--pn-paper);
+  overflow-x: auto;
+}
+.pn .fe-seg a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 14px;
+  border-radius: 6px;
+  color: var(--pn-gray);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pn .fe-seg a:hover { color: var(--pn-ink); background: var(--pn-hover); }
+.pn .fe-seg a[aria-current='page'] { background: var(--pn-slate); color: #fff; }
+.pn .fe-seg a:focus-visible { outline-offset: -2px; }
+.pn .fe-seg-count { font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.8; }
+
+/* Válidos / Usados / Anulados: filtros rápidos en la cabecera de la lista. */
+.pn .fe-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pn .fe-counts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px;
+  border: 1px solid var(--pn-line);
+  border-radius: 999px;
+  color: var(--pn-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pn .fe-counts a:hover { border-color: var(--pn-gray); background: var(--pn-hover); }
+.pn .fe-counts a[aria-current='true'] { border-color: var(--pn-slate); background: var(--pn-slate); color: #fff; }
+.pn .fe-counts .pn-num { font-weight: 500; }
+
+/* ---------------------------------------------------------------- RRPP de la fecha */
+.pn .fe-cap { gap: 14px; }
+.pn .fe-cap-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
+.pn .fe-cap-main { display: grid; gap: 4px; }
+.pn .fe-cap-figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.pn .fe-cap-big { font-size: 2.25rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.05; }
+.pn .fe-cap-facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; }
+.pn .fe-cap-facts > div { display: grid; gap: 2px; }
+.pn .fe-cap-facts dt { color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
+.pn .fe-cap-facts dd { margin: 0; font-size: 1.125rem; font-weight: 600; }
+
+/* ---------------------------------------------------------------- Enviar cortesías
+   InvitationForm, InvitationList y ShareInvitation son del sitio público (fondo
+   noche): acá se los lleva al panel claro solo con CSS, sin tocar su marcado. */
+.pn .fe-inv .stack { display: grid; gap: 16px; }
+.pn .fe-inv .card { padding: 0; border: 0; border-radius: 0; background: none; }
+.pn .fe-inv .card-title {
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: normal;
+}
+.pn .fe-inv .muted { color: var(--pn-gray); }
+.pn .fe-inv .small { font-size: 0.8125rem; }
+.pn .fe-inv .hint { color: var(--pn-gray); font-size: 0.8125rem; }
+.pn .fe-inv .optional { color: var(--pn-gray); font-weight: 400; letter-spacing: normal; }
+.pn .fe-inv .form-ok { color: var(--pn-ok); }
+
+/* Formulario: el título "Nueva invitación" repite el del panel. */
+.pn .fe-send .form-card { display: grid; gap: 16px; }
+.pn .fe-send .form-card > .card-title { display: none; }
+.pn .fe-inv .field { display: grid; gap: 6px; min-width: 0; }
+.pn .fe-inv .field > label { font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; color: var(--pn-ink); }
+.pn .fe-inv .input { box-shadow: none; }
+.pn .fe-inv .input::placeholder { color: #7c8d91; }
+/* Sin la flecha dibujada del sitio: el select vuelve a ser el del panel. */
+.pn .fe-inv select.input { appearance: auto; padding-right: 12px; background-image: none; }
+
+/* Aviso de "Invitación lista" con los botones para mandarla. */
+.pn .fe-inv .success-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid #b9dcc6;
+  border-radius: 8px;
+  background: var(--pn-ok-soft);
+}
+.pn .fe-inv .success-card .card-title { color: var(--pn-ok); }
+.pn .fe-inv .success-card .muted { color: var(--pn-ink); font-size: 0.875rem; }
+.pn .fe-inv .success-card:focus-visible { outline: 2px solid var(--pn-slate); outline-offset: 2px; }
+
+/* Botones del sitio (píldoras en mayúsculas) con la forma de .pn-btn. */
+.pn .fe-inv .btn {
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1px solid var(--pn-slate);
+  border-radius: 8px;
+  background: var(--pn-slate);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.pn .fe-inv .btn:active { transform: none; }
+.pn .fe-inv .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.pn .fe-inv .btn-primary:hover { background: var(--pn-night); border-color: var(--pn-night); }
+.pn .fe-inv .btn-secondary { background: var(--pn-paper); color: var(--pn-ink); border-color: var(--pn-input); }
+.pn .fe-inv .btn-secondary:hover { background: var(--pn-hover); border-color: var(--pn-gray); }
+.pn .fe-inv .btn-ghost { background: none; color: var(--pn-ink); border-color: transparent; }
+.pn .fe-inv .btn-ghost:hover { background: var(--pn-line-soft); color: var(--pn-ink); border-color: transparent; }
+.pn .fe-inv .btn-danger { background: var(--pn-paper); color: var(--pn-bad); border-color: #e9b9b4; }
+.pn .fe-inv .btn-danger:hover { background: var(--pn-bad-soft); border-color: var(--pn-bad); }
+.pn .fe-inv .btn-sm { min-height: 32px; padding: 5px 12px; font-size: 0.8125rem; }
+.pn .fe-send .form-card .btn-block { justify-self: start; width: auto; }
+.pn .fe-inv .share-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Lista de cortesías: filas con filete, no tarjetas. */
+.pn .fe-inv .list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.pn .fe-inv .invitation {
+  display: grid;
+  gap: 10px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--pn-line-soft);
+}
+.pn .fe-inv .invitation:last-child { border-bottom: 0; }
+.pn .fe-inv .invitation.is-void { opacity: 1; }
+.pn .fe-inv .invitation.is-void .card-title { color: var(--pn-gray); font-weight: 500; }
+.pn .fe-inv .row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.pn .fe-inv .invitation-info { display: grid; gap: 2px; min-width: 0; }
+.pn .fe-inv .invitation-info .card-title { font-size: 0.9375rem; overflow-wrap: anywhere; }
+.pn .fe-inv .invitation-info .muted { overflow-wrap: anywhere; }
+.pn .fe-inv .invitation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* Estados con la forma de .pn-chip. */
+.pn .fe-inv .pill {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--pn-line-soft);
+  color: var(--pn-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.pn .fe-inv .pill-ok { background: var(--pn-ok-soft); color: var(--pn-ok); }
+.pn .fe-inv .pill-bad { background: var(--pn-bad-soft); color: var(--pn-bad); }
+.pn .fe-inv .pill-muted { background: var(--pn-line-soft); color: var(--pn-ink); }
+
+.pn .fe-inv .empty {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 28px 20px;
+  border: 0;
+  color: var(--pn-gray);
+  text-align: left;
+}
+.pn .fe-inv .empty-title { font-family: var(--sans); font-size: 1rem; color: var(--pn-ink); }
+
+@media (max-width: 719px) {
+  .pn .fe-inv .invitation { padding: 14px 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pn .fe-inv .btn { transition: none; }
+}

@@ -40,7 +40,7 @@ export const viewport: Viewport = {
 }
 
 // Layout raíz: solo documento, fuentes y estilos. El sitio (con menú y pie) está en
-// app/(sitio)/layout.tsx; la pantalla de la puerta (app/puerta) ocupa todo el celular.
+// app/(sitio)/layout.tsx; el panel de organizadores y la puerta, en app/panel.
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es-AR" className={`${serif.variable} ${sans.variable}`}>

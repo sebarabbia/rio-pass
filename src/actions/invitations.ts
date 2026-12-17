@@ -32,10 +32,12 @@ const ERRORS: Record<string, string> = {
 
 function revalidateInvitationPages(eventId: string) {
   revalidatePath(`/rrpp/${eventId}`)
-  revalidatePath(`/organizador/eventos/${eventId}/invitaciones`)
-  revalidatePath(`/organizador/eventos/${eventId}/rrpp`)
-  revalidatePath('/organizador')
   revalidatePath('/rrpp')
+  revalidatePath(`/panel/eventos/${eventId}`)
+  revalidatePath(`/panel/eventos/${eventId}/cortesias`)
+  revalidatePath(`/panel/eventos/${eventId}/vendidas`)
+  revalidatePath(`/panel/eventos/${eventId}/rrpp`)
+  revalidatePath('/panel/eventos')
 }
 
 export async function issueInvitation(_prev: InvitationFormState, formData: FormData): Promise<InvitationFormState> {
@@ -83,12 +85,14 @@ export async function issueInvitation(_prev: InvitationFormState, formData: Form
   }
 }
 
-export async function voidInvitation(formData: FormData) {
+export async function voidInvitation(formData: FormData): Promise<{ error?: string } | void> {
   if (!(await getCurrentUser())) redirect('/ingresar')
 
   const ticketId = String(formData.get('ticketId') ?? '')
   const eventId = String(formData.get('eventId') ?? '')
   const supabase = await createClient()
-  await supabase.rpc('void_ticket', { _ticket_id: ticketId })
+  // Si la base no lo deja (ya se usó, no es tuyo), el aviso lo dice en vez de "anulado".
+  const { error } = await supabase.rpc('void_ticket', { _ticket_id: ticketId })
+  if (error) return { error: ERRORS[error.message] ?? 'No se pudo anular el QR. Probá de nuevo.' }
   revalidateInvitationPages(eventId)
 }

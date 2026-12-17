@@ -14,13 +14,25 @@ Plataforma web del boliche Rio (Paraná): eventos, cuentas, invitaciones QR, tar
 ```
 docs/                        Demo NFC original (HTML estático, GitHub Pages)
 supabase/migrations/         Esquema completo en SQL (ya aplicado al proyecto)
-src/proxy.ts                 Refresca la sesión y protege /cuenta, /organizador, /rrpp y /puerta
+src/proxy.ts                 Refresca la sesión y protege /cuenta, /rrpp, /compra y /panel
+next.config.ts               Redirige las direcciones viejas (/organizador/*, /puerta) al panel
 src/lib/                     Clientes Supabase, auth (usuario + roles), eventos, ranking, fechas, QR, WhatsApp, NFC, imágenes
 src/components/              Logo, header, tarjetas, formularios e invitaciones (compartidos)
 src/actions/                 Server Actions compartidas (invitaciones)
 src/app/
   layout.tsx                 Documento, fuentes y estilos (sin menú)
-  puerta/                    App de la puerta a pantalla completa (acreditador)
+  panel/                     Área de staff, separada de la web (ver "Panel"):
+    (acceso)/ingresar/       Ingreso propio del panel (Google o email + contraseña)
+    (acceso)/sin-acceso/     Para cuentas de cliente o RRPP que abren /panel
+    (app)/                   Barra lateral fija + contenido:
+      eventos/               Fechas por temporada (selector y alta de temporadas), nueva fecha
+      eventos/[id]/          Pestañas de cada fecha: Resumen (números y gráficos), Editar,
+                             Entradas, Vendidas y cortesías, Enviar cortesías, RRPP
+      rrpp/, usuarios/       Listas de RRPP (alta masiva, responsables) y de usuarios (perfiles)
+      puntos/                Ranking por temporada y liga, movimientos y Premios
+      tarjetas/              Tarjetas NFC (oculto en el menú, por ahora sin uso)
+    puerta/                  App de la puerta a pantalla completa (acreditador)
+    panel.css, styles/       Estética propia del panel (clara, con barra lateral noche)
   auth/confirm/              Destino del link de confirmación por mail y de la vuelta de Google
   (sitio)/                   Todo lo que lleva menú y pie:
     page.tsx                 Home pública con próximas fechas
@@ -33,9 +45,6 @@ src/app/
     cuenta/contrasena/       Elegir contraseña nueva (desde el mail o desde Mi cuenta)
     cuenta/                  Perfil: datos, Mis QR, Mis puntos (y Mis tarjetas si tiene)
     rrpp/                    Panel RRPP: fechas, cupo, generar y compartir QR sin cargo
-    organizador/             Panel: eventos (QR y RRPP por fecha), RRPP (alta masiva y
-                             responsables), usuarios y perfiles, tarjetas NFC, puntos y
-                             ranking, temporadas
 ```
 
 ## Correrlo localmente
@@ -81,23 +90,32 @@ Cada persona tiene **una sola cuenta y un solo perfil** (se cambia en Panel → 
 | --- | --- |
 | Cliente | Nada más: fechas, sus QR, puntos y ranking (a futuro, su tarjeta NFC comprada). |
 | RRPP | Panel RRPP: su QR propio por fecha y QR para regalar. Ranking de RRPP. |
-| Acreditador | La puerta (`/puerta`). |
-| Organizador | Todo el panel, la puerta y QR sin límite. |
+| Acreditador | La puerta (`/panel/puerta`). |
+| Organizador | Todo el panel (`/panel`), la puerta y QR sin límite. |
+
+## Panel (`/panel`)
+
+Organizadores y personal de puerta trabajan en **/panel**, separado de la web de clientes: tiene su propio ingreso (`/panel/ingresar`), su propia estética (clara, con una barra lateral fija) y no aparece en el menú de la web. La misma cuenta sirve de los dos lados. Un acreditador entra directo a la puerta; una cuenta de cliente o RRPP ve un aviso de que esa cuenta no usa el panel.
+
+- **Eventos:** por defecto las fechas de la temporada actual (2027). El selector de temporada permite cambiar de temporada, crear una nueva y marcarla como actual. Cada fecha muestra QR emitidos, vendidas, cortesías e ingresos.
+- **Cada fecha** tiene pestañas: **Resumen** (QR por origen, vendidas, recaudado, ingresos y gráficos por día, sector y media hora; función `event_dashboard`), **Editar**, **Entradas** (sectores, precios, cupos y ventana de venta), **Vendidas y cortesías** (compras con devolución y todos los QR con filtros), **Enviar cortesías** y **RRPP** (habilitar, cupos y extras).
+- **RRPP** y **Usuarios** en formato lista. **Puntos**: ranking como antes y **Premios** por temporada y liga (tabla `season_prizes`, se muestran en `/ranking`).
+- Las direcciones viejas (`/organizador/...`, `/puerta`) redirigen al panel. La app instalada de la puerta sigue funcionando.
 
 ## RRPP e invitaciones QR
 
 1. **Alta:** Panel → RRPP → *Cargar RRPP*: se pega la lista de Excel/Sheets (nombre, email, celular). Se crea la cuenta de cada uno (Edge Function `cuentas`, con la clave de servicio que solo vive en Supabase) y queda a cargo del organizador elegido. Cada RRPP activa su cuenta en **/activar** eligiendo su contraseña.
-2. **Habilitación por fecha:** Panel → Eventos → **RRPP**: cada organizador ve por defecto su grupo y habilita a quienes hicieron la primera difusión (de a uno o todos los de la lista). Al habilitar se crea el **QR propio** del RRPP (intransferible, en su cuenta). Se pueden dar **QR extra** (+1) a quien se lo merece y avisarle por WhatsApp.
+2. **Habilitación por fecha:** Panel → Eventos → una fecha → **RRPP**: cada organizador ve por defecto su grupo y habilita a quienes hicieron la primera difusión (de a uno o todos los de la lista). Al habilitar se crea el **QR propio** del RRPP (intransferible, en su cuenta). Se pueden dar **QR extra** (+1) a quien se lo merece y avisarle por WhatsApp.
 3. **Cupo y tope:** cada RRPP habilitado tiene `events.rrpp_invite_quota` QR (5, incluye el suyo) + extra. La fecha tiene un **tope total** (`events.rrpp_total_cap`, 1000): al llegar, nadie puede regalar más. Los QR de los organizadores no tienen límite ni cuentan para el tope. Todo se valida en la base (`issue_invitation`, con bloqueo por fecha).
 4. **Regalar un QR:** nombre y **email obligatorios** (una persona, un QR por fecha). Si el email no tiene cuenta, se le crea una y el QR queda ahí; la persona la activa en /activar. Se comparte por WhatsApp u otra app con el link `/qr/<código>`.
-5. **Control:** Panel → Eventos → **QR**: todos los QR entregados de la fecha, con búsqueda, filtro (organizadores / RRPP / un RRPP) y anulación.
+5. **Control:** Panel → Eventos → una fecha → **Vendidas y cortesías**: todos los QR de la fecha, con búsqueda, filtro (compras / cortesías / invitados de RRPP / pases de RRPP / un RRPP) y anulación.
 
 En la web, cada fecha muestra cuántos QR se entregaron ("🔥 N ya tienen su QR", desde 15).
 
 ## Puerta (Etapa 3)
 
-1. El organizador asigna el rol **Acreditador** al personal de puerta (Panel → Usuarios) y carga las tarjetas de los RRPP (Panel → Tarjetas: se pueden leer apoyándolas en un Android con Chrome).
-2. En la puerta se abre **/puerta** desde el celular, se elige la fecha y se toca **Escanear QR** (cámara) o **Leer tarjetas NFC** (solo Chrome en Android). También se puede tipear el código.
+1. El organizador asigna el rol **Acreditador** al personal de puerta (Panel → Usuarios) y, cuando se usen, carga las tarjetas de los RRPP (`/panel/tarjetas`, oculto en el menú por ahora: se pueden leer apoyándolas en un Android con Chrome).
+2. En la puerta se abre **/panel/puerta** desde el celular (o la app instalada), se elige la fecha y se toca **Escanear QR** (cámara) o **Leer tarjetas NFC** (solo Chrome en Android). También se puede tipear el código.
 3. Cada lectura muestra pantalla completa verde (con nombre y sector), **azul si es un RRPP**, o roja con el motivo: ya usado (y a qué hora), otra fecha, anulado, QR no válido, tarjeta bloqueada / sin asignar / no reconocida, o ya ingresó esta noche.
 4. Los QR son de un solo uso. Las tarjetas entran una vez por noche (anti-passback). Cada ingreso queda registrado como asistencia, que es la base de los puntos (Etapa 4).
 
@@ -108,15 +126,15 @@ En la web, cada fecha muestra cuántos QR se entregaron ("🔥 N ya tienen su QR
 - **Dos ligas**: clientes (pública, en `/ranking` y en la home) y RRPP (interna: la ven solo RRPP y organizadores; un cliente no sabe que existe). Los RRPP vienen todas las noches con su tarjeta y se quedarían con el premio de los clientes.
 - El ranking público muestra solo "Nombre I." y el total. A igual puntaje va primero quien llegó antes a ese total, así el top 10 nunca queda empatado.
 - **Mi cuenta → Mis puntos**: total, puesto, cuánto falta para el top 10 y últimos movimientos. La puerta muestra "+10 puntos" al validar.
-- **Panel → Puntos**: ranking completo por temporada y liga; en cada persona, sus movimientos y un formulario para cargar un **premio** (bonus) o un **ajuste** (+/-, con nota). Los movimientos no se borran: se corrigen con otro en sentido contrario.
+- **Panel → Puntos**: ranking completo por temporada y liga, y los **premios** de cada temporada (se ven en `/ranking`); en cada persona, sus movimientos y un formulario para cargar un **premio** (bonus) o un **ajuste** (+/-, con nota). Los movimientos no se borran: se corrigen con otro en sentido contrario.
 
 ## Venta de entradas (Mercado Pago)
 
 **Cómo funciona**
-1. **Panel → Eventos → Ventas:** cada sector (los del evento) se vende online si tiene precio. Se carga el precio, el cupo online (vacío = sin límite) y, opcional, cuándo empieza y termina la venta (si no, hasta 4 h después de que empieza la fecha).
+1. **Panel → Eventos → una fecha → Entradas:** cada sector (los del evento) se vende online si tiene precio. Se carga el precio, el cupo online (vacío = sin límite) y, opcional, cuándo empieza y termina la venta (si no, hasta 4 h después de que empieza la fecha).
 2. **En la página de la fecha** aparece "Entradas": el cliente (con cuenta) elige sectores y cantidades (hasta 6), se le **reservan 15 minutos** y paga en Mercado Pago (Checkout Pro: tarjeta o dinero en cuenta; sin efectivo, porque se acredita tarde).
 3. Al aprobarse el pago, los QR aparecen en **Mi cuenta** (y en `/compra/<id>`, la pantalla a la que vuelve desde Mercado Pago). Cada entrada se puede **pasar a otra persona** por email (se le crea la cuenta si no tiene; el código del QR cambia).
-4. **Panel → Ventas** muestra lo recaudado, vendidas por sector y las compras. Desde ahí se puede **devolver** una compra (Mercado Pago devuelve la plata y los QR sin usar se anulan) o volver a consultar un pago.
+4. **Vendidas y cortesías** (y el Resumen) muestran lo recaudado, vendidas por sector y las compras. Desde ahí se puede **devolver** una compra (Mercado Pago devuelve la plata y los QR sin usar se anulan) o volver a consultar un pago.
 
 **Seguridad:** las credenciales viven solo en los secretos de Supabase (Edge Function `pagos`). El precio y el total se calculan en la base, nunca en el navegador. Ante cada aviso de Mercado Pago se consulta el pago en su API con nuestro token (fuente de verdad) y se aplica con `apply_mp_payment`, que es idempotente y verifica monto y moneda: un aviso falso no puede emitir entradas. La firma de los avisos se controla y, si no coincide, queda en los logs (suele ser la clave mal cargada) pero el pago se aplica igual, para que nadie se quede sin sus QR. Si un aviso no llega, el pago se aplica igual cuando el cliente vuelve a la web, cuando abre Mi cuenta o con "Revisar pago" en el panel.
 
@@ -128,7 +146,7 @@ En la web, cada fecha muestra cuántos QR se entregaron ("🔥 N ya tienen su QR
    - `MP_WEBHOOK_SECRET` = la clave secreta de los webhooks.
    - `MP_TEST_MODE` = `true` mientras uses credenciales de prueba.
 4. Probá una compra: abrí la web en una ventana de incógnito, pagá con la cuenta **compradora de prueba** y una tarjeta de prueba (titular `APRO` para aprobado, `OTHE` para rechazado).
-5. Si un pago no aparece: Supabase → Edge Functions → `pagos` → **Logs** (ahí se ve si el aviso llegó, si la firma no coincidió o si Mercado Pago no respondió), y en el panel **Ventas → Revisar pago**.
+5. Si un pago no aparece: Supabase → Edge Functions → `pagos` → **Logs** (ahí se ve si el aviso llegó, si la firma no coincidió o si Mercado Pago no respondió), y en el panel **Vendidas y cortesías → Revisar pago**.
 6. Para vender de verdad: completá los datos de tu cuenta de Mercado Pago, reemplazá `MP_ACCESS_TOKEN` por el de **producción** y borrá `MP_TEST_MODE` (o ponelo en `false`). Revisá que la URL de webhooks esté cargada también en modo productivo.
 
 ## Configuración de Auth (una vez, en el dashboard de Supabase)
@@ -153,7 +171,7 @@ select id, 'organizador' from auth.users where email = 'TU_EMAIL@ejemplo.com'
 on conflict do nothing;
 ```
 
-Volvé a entrar: aparece **Panel** en el menú. Desde ahí se asignan los demás roles.
+Entrá a **/panel** (o desde Mi cuenta → *Abrir el panel de Rio*). Desde ahí se asignan los demás roles.
 
 ## Fechas secretas
 
@@ -188,7 +206,7 @@ En un par de minutos el botón aparece solo en la web. Google muestra "continuar
 ## Detalles de UX
 
 - **Vista previa en WhatsApp:** cada link (home, evento, QR) tiene una imagen 1200×630 generada en el servidor (`opengraph-image.tsx` + `lib/og.tsx`) con el flyer pasado a JPEG (los flyers se guardan en WebP y el generador no los lee).
-- **App instalable:** `app/manifest.ts` (Rio Pass) y `public/puerta.webmanifest` (Rio Puerta, abre directo en `/puerta`). En Android: menú de Chrome → *Agregar a pantalla de inicio*; en iPhone: Compartir → *Agregar a inicio*.
+- **App instalable:** `app/manifest.ts` (Rio Pass) y `public/puerta.webmanifest` (Rio Puerta, abre directo en la puerta; `/puerta` redirige a `/panel/puerta`). En Android: menú de Chrome → *Agregar a pantalla de inicio*; en iPhone: Compartir → *Agregar a inicio*.
 - **Puerta:** buscar invitados por nombre (`search_door_guests`, sin acentos ni mayúsculas) para dar ingreso sin el QR, y aviso si la fecha elegida no es la de hoy.
 - **Avisos "✓ Listo"** en las acciones del panel (`components/ActionForm` + `components/Toast`).
 

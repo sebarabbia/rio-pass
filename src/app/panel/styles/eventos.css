@@ -1,0 +1,256 @@
+/* Panel · eventos (ver panel.css para los tokens). Todo bajo .pn */
+
+/* Solo para lectores de pantalla (p. ej. el nombre de la fecha en "Publicar"). */
+.pn .pn-ev-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------------------------------------------------------------- Selector de temporada */
+.pn .pn-season { position: relative; }
+.pn .pn-season-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 7px 10px 7px 14px;
+  border: 1px solid var(--pn-input);
+  border-radius: 8px;
+  background: var(--pn-paper);
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.pn .pn-season-toggle:hover { background: var(--pn-hover); border-color: var(--pn-gray); }
+.pn .pn-season-toggle[aria-expanded='true'] { border-color: var(--pn-slate); }
+.pn .pn-season-toggle-label { color: var(--pn-gray); }
+.pn .pn-season-toggle-name { font-weight: 600; }
+.pn .pn-season-chevron { flex: none; color: var(--pn-gray); transition: transform 0.15s; }
+.pn .pn-season-toggle[aria-expanded='true'] .pn-season-chevron { transform: rotate(180deg); }
+
+.pn .pn-season-pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 344px;
+  max-height: min(72dvh, 580px);
+  overflow-y: auto;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--pn-line);
+  border-radius: 12px;
+  background: var(--pn-paper);
+  box-shadow: 0 8px 24px rgba(27, 38, 41, 0.14);
+}
+.pn .pn-season-pop.is-start { right: auto; left: 0; }
+.pn .pn-season-scrim { display: none; }
+.pn .pn-season-pop[hidden], .pn .pn-season-scrim[hidden] { display: none; }
+.pn .pn-season-pop-title { padding: 2px 10px 0; color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
+
+.pn .pn-season-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.pn .pn-season-list a {
+  position: relative;
+  display: grid;
+  gap: 1px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--pn-ink);
+  text-decoration: none;
+}
+.pn .pn-season-list a:hover { background: var(--pn-hover); }
+.pn .pn-season-list a[aria-current='page'] { background: var(--pn-line-soft); }
+.pn .pn-season-list a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--pn-slate);
+}
+.pn .pn-season-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pn .pn-season-item-name { font-weight: 600; }
+.pn .pn-season-item-dates { color: var(--pn-gray); font-size: 0.8125rem; }
+
+.pn .pn-season-new { padding-top: 12px; border-top: 1px solid var(--pn-line); }
+.pn .pn-season-form { gap: 12px; padding: 0 2px 2px; }
+.pn .pn-season-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+/* En el celular el selector se abre como una hoja desde abajo. */
+@media (max-width: 719px) {
+  .pn .pn-season-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    background: rgba(27, 38, 41, 0.4);
+  }
+  .pn .pn-season-pop,
+  .pn .pn-season-pop.is-start {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 85dvh;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 12px 12px 0 0;
+    box-shadow: none;
+  }
+}
+
+/* ---------------------------------------------------------------- Números de la temporada */
+.pn .pn-ev-totals { padding: 0; overflow: hidden; }
+.pn .pn-ev-totals dl {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  background: var(--pn-line);
+}
+.pn .pn-ev-totals dl > div { display: grid; gap: 2px; padding: 14px 20px; background: var(--pn-paper); }
+.pn .pn-ev-totals dt { color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
+.pn .pn-ev-totals dd { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
+@media (max-width: 719px) {
+  .pn .pn-ev-totals dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pn .pn-ev-totals dl > div { padding: 12px 16px; }
+  .pn .pn-ev-totals dl > div:first-child { grid-column: 1 / -1; }
+  .pn .pn-ev-totals dd { font-size: 1.25rem; }
+}
+
+/* ---------------------------------------------------------------- Lista de fechas */
+/* Ocho columnas: celdas un poco más angostas para que entre en una laptop sin scroll. */
+.pn .pn-ev-table :is(th, td) { padding-left: 12px; padding-right: 12px; }
+.pn .pn-ev-table :is(th, td):first-child { padding-left: 20px; }
+.pn .pn-ev-table :is(th, td):last-child { padding-right: 20px; }
+.pn .pn-ev-when { white-space: nowrap; }
+.pn .pn-ev-day { font-weight: 600; }
+.pn .pn-ev-name { display: flex; align-items: center; gap: 12px; min-width: 180px; }
+.pn .pn-ev-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 50px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--pn-night);
+  color: var(--pn-sand);
+  font: 600 1.25rem/1 var(--serif);
+}
+.pn .pn-ev-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pn .pn-ev-name-text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.pn .pn-ev-name-text .pn-row-link { overflow-wrap: anywhere; }
+.pn .pn-ev-actions-cell { width: 1%; white-space: nowrap; }
+.pn .pn-ev-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+
+/* Fechas anteriores: más calladas. */
+.pn .pn-ev-past .pn-ev-thumb { opacity: 0.65; filter: grayscale(0.6); }
+.pn .pn-ev-past .pn-row-link { font-weight: 500; }
+.pn .pn-ev-past .pn-ev-day { font-weight: 500; }
+
+@media (max-width: 719px) {
+  .pn .pn-ev-table.is-stack tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+  .pn .pn-ev-table.is-stack td { width: auto; padding: 0; }
+  .pn .pn-ev-table.is-stack .pn-ev-name-cell { order: -2; flex-basis: 100%; }
+  .pn .pn-ev-table.is-stack .pn-ev-name { min-width: 0; }
+  .pn .pn-ev-table.is-stack .pn-ev-when,
+  .pn .pn-ev-table.is-stack .pn-ev-status { order: -1; }
+  .pn .pn-ev-table.is-stack .pn-ev-when .pn-cell-sub { display: inline; margin-left: 6px; }
+  .pn .pn-ev-table.is-stack td.is-num { font-size: 0.8125rem; }
+  .pn .pn-ev-table.is-stack .pn-ev-actions-cell { flex-basis: 100%; }
+  .pn .pn-ev-table.is-stack .pn-ev-actions { justify-content: flex-start; flex-wrap: wrap; }
+}
+
+/* ---------------------------------------------------------------- Formulario de una fecha */
+.pn .pn-ev-form { display: grid; gap: 24px; align-items: start; }
+.pn .pn-ev-form-main,
+.pn .pn-ev-form-side { display: grid; gap: 24px; min-width: 0; }
+.pn .pn-ev-form-foot { display: grid; gap: 12px; }
+@media (min-width: 1200px) {
+  .pn .pn-ev-form { grid-template-columns: minmax(0, 1fr) 340px; }
+  .pn .pn-ev-form-foot { grid-column: 1 / -1; }
+}
+
+.pn .pn-ev-opt { color: var(--pn-gray); font-weight: 400; }
+.pn .pn-ev-form .pn-check input { flex: none; margin: 2px 0 0; }
+
+.pn .pn-ev-secret {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--pn-line);
+  border-radius: 8px;
+  background: #f8fafa;
+}
+.pn .pn-ev-secret.is-on { border-color: var(--pn-slate); background: var(--pn-paper); }
+.pn .pn-ev-check-text { display: grid; gap: 2px; }
+.pn .pn-ev-check-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.pn .pn-ev-check-title svg { width: 12px; height: 15px; }
+
+.pn .pn-ev-when-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 519px) {
+  .pn .pn-ev-when-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pn .pn-ev-when-row > :first-child { grid-column: 1 / -1; }
+}
+.pn .pn-ev-when-row + .pn-hint { margin-top: -8px; }
+
+.pn .pn-ev-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.pn .pn-ev-pair + .pn-hint { margin-top: -8px; }
+
+.pn .pn-ev-flyer { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; align-items: start; }
+.pn .pn-ev-flyer-preview {
+  display: grid;
+  place-items: center;
+  width: 120px;
+  aspect-ratio: 4 / 5;
+  border: 1px solid var(--pn-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--pn-line-soft);
+  color: var(--pn-gray);
+  font-size: 0.8125rem;
+}
+.pn .pn-ev-flyer-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pn .pn-ev-flyer-preview.is-removed img { opacity: 0.3; }
+.pn .pn-ev-file { max-width: 100%; color: var(--pn-gray); font: inherit; font-size: 0.875rem; }
+.pn .pn-ev-file::file-selector-button {
+  margin-right: 12px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--pn-input);
+  border-radius: 8px;
+  background: var(--pn-paper);
+  color: var(--pn-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pn .pn-ev-file::file-selector-button:hover { background: var(--pn-hover); border-color: var(--pn-gray); }
+@media (max-width: 479px) {
+  .pn .pn-ev-flyer { grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
+  .pn .pn-ev-flyer-preview { width: 88px; }
+}
+
+/* ---------------------------------------------------------------- Editar: revelar y eliminar */
+.pn .pn-ev-edit { gap: 24px; }
+.pn .pn-ev-reveal,
+.pn .pn-ev-danger { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.pn .pn-ev-reveal-text,
+.pn .pn-ev-danger-text { display: grid; gap: 4px; max-width: 64ch; }
+.pn .pn-ev-danger { border-color: #ecc9c5; }

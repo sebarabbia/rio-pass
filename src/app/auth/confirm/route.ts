@@ -33,7 +33,9 @@ export async function GET(request: NextRequest) {
   // ejemplo /eventos/x#entradas): se resuelve entero, no solo como pathname.
   if (ok) return NextResponse.redirect(new URL(next, request.nextUrl.origin))
 
-  const destination = new URL('/ingresar', request.nextUrl.origin)
+  // Si venía del panel, se reintenta en el ingreso del panel.
+  const fromPanel = next === '/panel' || next.startsWith('/panel/')
+  const destination = new URL(fromPanel ? '/panel/ingresar' : '/ingresar', request.nextUrl.origin)
   destination.searchParams.set('error', viaGoogle ? 'google' : 'link')
   // Para que al reintentar vuelva a donde iba (por ejemplo, a comprar).
   if (next !== '/cuenta') destination.searchParams.set('next', next)

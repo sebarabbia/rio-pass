@@ -1,0 +1,211 @@
+/* Panel · gente (ver panel.css para los tokens). Todo bajo .pn
+   RRPP, Usuarios, Puntos (ranking, premios y una persona) y Tarjetas. */
+
+/* ---------------------------------------------------------------- Comunes */
+.pn .gn-head-text { gap: 6px; min-width: 0; }
+.pn .gn-title-count { margin-left: 4px; color: var(--pn-gray); font-weight: 500; font-variant-numeric: tabular-nums; }
+.pn .gn-name { font-weight: 600; }
+.pn .gn-break { overflow-wrap: anywhere; }
+.pn .gn-nowrap { white-space: nowrap; }
+.pn .gn-negative { color: var(--pn-bad); }
+.pn .gn-pad { padding: 16px 20px; }
+.pn .gn-narrow { max-width: 720px; }
+.pn .gn-note { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.pn .gn-contact { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--pn-gray); }
+.pn .gn-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Búsqueda + filtro arriba de una lista. */
+.pn .gn-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pn .gn-filters input { flex: 1 1 260px; }
+.pn .gn-filters select { flex: 0 1 240px; }
+
+/* Formularios chicos dentro de una fila de tabla (selector + Guardar). */
+.pn .gn-inline-form { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pn .gn-inline-form select,
+.pn .gn-inline-form input:not([type='checkbox']):not([type='radio']):not([type='file']) {
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: 0.875rem;
+}
+.pn .gn-inline-form .pn-btn { flex: none; }
+.pn .gn-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+
+/* "Cambiar" que despliega un formulario en la misma celda. */
+.pn .gn-inline-details > summary {
+  display: inline-block;
+  color: var(--pn-s1);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.pn .gn-inline-details > summary::-webkit-details-marker { display: none; }
+.pn .gn-inline-details > summary:hover { text-decoration: underline; }
+.pn .gn-inline-details[open] > summary { margin-bottom: 6px; }
+.pn .gn-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pn .gn-profile .gn-inline-details[open] { flex-basis: 100%; }
+
+/* Panel que se despliega (Cargar RRPP). */
+.pn .gn-disclosure { display: block; }
+.pn .gn-disclosure > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: -2px 0;
+  list-style: none;
+  cursor: pointer;
+}
+.pn .gn-disclosure > summary::-webkit-details-marker { display: none; }
+.pn .gn-disclosure > summary::before {
+  content: '';
+  flex: none;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  margin-right: 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.pn .gn-disclosure[open] > summary::before { transform: rotate(45deg); }
+.pn .gn-disclosure-title { font-weight: 600; }
+.pn .gn-disclosure > :not(summary) { margin-top: 16px; }
+
+/* Paginado. */
+.pn .gn-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+/* Selector de opciones como links (temporada, liga). */
+.pn .gn-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+.pn .gn-switch { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
+.pn .gn-switch-label { flex: none; color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
+.pn .gn-seg {
+  display: inline-flex;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--pn-line);
+  border-radius: 8px;
+  background: var(--pn-paper);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pn .gn-seg::-webkit-scrollbar { display: none; }
+.pn .gn-seg a {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: 6px;
+  color: var(--pn-gray);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pn .gn-seg a:hover { background: var(--pn-line-soft); color: var(--pn-ink); }
+.pn .gn-seg a[aria-current='page'] { background: var(--pn-slate); color: #fff; }
+.pn .gn-seg a:focus-visible { outline-offset: 0; }
+
+/* ---------------------------------------------------------------- RRPP */
+.pn .gn-bulk-manager { max-width: 360px; }
+.pn .gn-bulk-results { display: grid; gap: 8px; }
+.pn .gn-bulk-counts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; }
+.pn .gn-bulk-problems { display: grid; gap: 2px; margin: 0; padding-left: 18px; font-size: 0.8125rem; }
+
+/* ---------------------------------------------------------------- Puntos: ranking */
+.pn .gn-pos {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--pn-line-soft);
+  color: var(--pn-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pn .gn-pos.is-prize { background: var(--pn-slate); color: #fff; }
+.pn .gn-ranking .gn-cut td,
+.pn .gn-ranking tbody tr.gn-cut:hover td {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--pn-line);
+  background: #f8fafa;
+  color: var(--pn-gray);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- Puntos: una persona */
+.pn .gn-person {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: start;
+}
+.pn .gn-total-panel { gap: 10px; }
+.pn .gn-total { display: flex; align-items: baseline; gap: 8px; }
+.pn .gn-total-num { font-size: 3rem; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pn .gn-total-unit { color: var(--pn-gray); font-weight: 600; }
+
+/* ---------------------------------------------------------------- Puntos: premios */
+.pn .gn-prizes-layout {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+}
+.pn .gn-prizes { margin: 0; padding: 0; list-style: none; }
+.pn .gn-prize {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--pn-line-soft);
+}
+.pn .gn-prize:last-child { border-bottom: 0; }
+.pn .gn-prize-pos { padding-top: 1px; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pn .gn-prize-body { display: grid; gap: 2px; min-width: 0; }
+.pn .gn-prize-title { font-weight: 600; overflow-wrap: anywhere; }
+.pn .gn-prize-desc { color: var(--pn-gray); font-size: 0.875rem; white-space: pre-line; overflow-wrap: anywhere; }
+.pn .gn-prize-actions { display: flex; align-items: center; gap: 6px; }
+.pn .gn-prize-edit { grid-column: 1 / -1; padding: 12px 0 4px; }
+.pn .gn-prize-edit[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- Tarjetas */
+.pn .gn-owner { display: block; margin-bottom: 6px; font-weight: 600; overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- Anchos */
+@media (min-width: 720px) {
+  .pn .gn-rrpp td:nth-child(4) { min-width: 280px; }
+  .pn .gn-users td:nth-child(4) { min-width: 200px; }
+  .pn .gn-cards td:nth-child(3) { min-width: 300px; }
+}
+@media (max-width: 1199px) {
+  .pn .gn-person, .pn .gn-prizes-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 719px) {
+  .pn .gn-prize { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
+  .pn .gn-prize-actions { margin-top: 6px; }
+  .pn .gn-row-actions { justify-content: flex-start; margin-top: 6px; }
+  .pn .gn-switch { flex-wrap: wrap; }
+  .pn .gn-total-num { font-size: 2.5rem; }
+  /* En la lista apilada, el formulario de la fila va debajo de su etiqueta. */
+  .pn .pn-table.is-stack td > .gn-inline-form,
+  .pn .pn-table.is-stack td > .gn-profile { margin-top: 4px; }
+}

@@ -63,7 +63,10 @@ export async function refundPurchase(formData: FormData): Promise<{ error?: stri
   const eventId = String(formData.get('eventId') ?? '')
   if (!UUID_RE.test(orderId)) return { error: 'Pedido inválido.' }
   const result = await refundOrder(supabase, orderId)
-  revalidatePath(`/organizador/eventos/${eventId}/ventas`)
+  revalidatePath(`/panel/eventos/${eventId}/vendidas`)
+  revalidatePath(`/panel/eventos/${eventId}/entradas`)
+  revalidatePath(`/panel/eventos/${eventId}`)
+  revalidatePath('/panel/eventos')
   if (!result.ok) return { error: salesErrorMessage(result.error) }
 }
 
@@ -74,6 +77,9 @@ export async function recheckPurchase(formData: FormData): Promise<{ error?: str
   const eventId = String(formData.get('eventId') ?? '')
   if (!UUID_RE.test(orderId)) return { error: 'Pedido inválido.' }
   const result = await syncOrder(supabase, orderId)
-  revalidatePath(`/organizador/eventos/${eventId}/ventas`)
+  revalidatePath(`/panel/eventos/${eventId}/vendidas`)
+  revalidatePath(`/panel/eventos/${eventId}/entradas`)
+  revalidatePath(`/panel/eventos/${eventId}`)
+  revalidatePath('/panel/eventos')
   if (!result.ok) return { error: salesErrorMessage(result.error) }
 }

@@ -8,7 +8,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>
 /** Para Server Actions del panel: exige rol organizador y devuelve el cliente con su sesión. */
 export async function requireOrganizer() {
   const user = await getCurrentUser()
-  if (!user) redirect('/ingresar?next=/organizador')
+  if (!user) redirect('/panel/ingresar?next=/panel')
   if (!hasRole(user, 'organizador')) throw new Error('Solo un organizador puede hacer esto.')
   return createClient()
 }

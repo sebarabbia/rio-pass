@@ -102,8 +102,9 @@ export async function updatePassword(_prev: AuthFormState, formData: FormData): 
   return { message: 'Listo, tu contraseña nueva ya funciona.' }
 }
 
-export async function logout() {
+export async function logout(formData?: FormData) {
   const supabase = await createClient()
   await supabase.auth.signOut()
-  redirect('/')
+  // Desde el panel se vuelve a su ingreso; desde el sitio, a la home.
+  redirect(formData?.get('from') === 'panel' ? '/panel/ingresar' : '/')
 }

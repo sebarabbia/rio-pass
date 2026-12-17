@@ -4,7 +4,17 @@ import { Suspense } from 'react'
 import { PageLoading } from '@/components/PageStates'
 import { RankingList } from '@/components/RankingList'
 import { getCurrentUser, hasRole } from '@/lib/auth'
-import { getMyRanking, getRanking, PRIZE_POSITIONS, standingMessage, type League, type RankingRow } from '@/lib/ranking'
+import {
+  formatPrizePositions,
+  getMyRanking,
+  getRanking,
+  getSeasonPrizes,
+  PRIZE_POSITIONS,
+  standingMessage,
+  type League,
+  type RankingRow,
+  type SeasonPrize,
+} from '@/lib/ranking'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = {
@@ -28,10 +38,12 @@ async function Ranking({ searchParams }: { searchParams: PageProps<'/ranking'>['
 
   const supabase = await createClient()
   const [{ data: season }, rows, me] = await Promise.all([
-    supabase.from('seasons').select('name').eq('is_current', true).maybeSingle(),
+    supabase.from('seasons').select('id, name').eq('is_current', true).maybeSingle(),
     getRanking(league),
     user ? getMyRanking() : null,
   ])
+  // Premios de la liga que se está mostrando (la de RRPP solo la ve el staff). Si fallan, el ranking se ve igual.
+  const prizes = season ? await getSeasonPrizes(season.id, league).catch(() => []) : []
 
   return (
     <div className="page">
@@ -102,7 +114,31 @@ async function Ranking({ searchParams }: { searchParams: PageProps<'/ranking'>['
           <p className="muted small">A igual puntaje, va primero quien llegó antes a ese total.</p>
         </>
       )}
+
+      {prizes.length > 0 && <SeasonPrizes prizes={prizes} />}
     </div>
+  )
+}
+
+/** Qué se lleva cada puesto esta temporada (se cargan desde el panel, en Puntos → Premios). */
+function SeasonPrizes({ prizes }: { prizes: SeasonPrize[] }) {
+  return (
+    <section className="prizes" aria-labelledby="premios-temporada">
+      <h2 id="premios-temporada" className="prizes-title">
+        Premios de la <em>temporada</em>
+      </h2>
+      <ol className="prizes-list">
+        {prizes.map((prize) => (
+          <li key={prize.id} className="prizes-row">
+            <span className="prizes-pos">{formatPrizePositions(prize.position_from, prize.position_to)}</span>
+            <div className="prizes-body">
+              <p className="prizes-name">{prize.title}</p>
+              {prize.description && <p className="prizes-desc">{prize.description}</p>}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 

@@ -4,7 +4,7 @@
   "description": "Validación de ingresos en la puerta de Rio.",
   "lang": "es-AR",
   "id": "/puerta",
-  "start_url": "/puerta",
+  "start_url": "/panel/puerta",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

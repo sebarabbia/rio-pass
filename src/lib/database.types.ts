@@ -704,6 +704,50 @@ export type Database = {
         }
         Relationships: []
       }
+      season_prizes: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          league: string
+          position_from: number
+          position_to: number
+          season_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string
+          id?: string
+          league?: string
+          position_from: number
+          position_to: number
+          season_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          league?: string
+          position_from?: number
+          position_to?: number
+          season_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "season_prizes_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       seasons: {
         Row: {
           created_at: string
@@ -954,6 +998,7 @@ export type Database = {
         }[]
       }
       door_stats: { Args: { _event_id: string }; Returns: Json }
+      event_dashboard: { Args: { _event_id: string }; Returns: Json }
       event_going_counts: {
         Args: { _event_ids: string[] }
         Returns: { event_id: string; going: number }[]
@@ -1041,6 +1086,17 @@ export type Database = {
         Args: { _manager_id: string | null; _rrpp_ids: string[] }
         Returns: number
       }
+      season_event_numbers: {
+        Args: { _season_id: string }
+        Returns: {
+          courtesies: number
+          entries: number
+          event_id: string
+          issued: number
+          sold: number
+        }[]
+      }
+      set_current_season: { Args: { _season_id: string }; Returns: undefined }
       set_user_profile: {
         Args: { _profile: Database["public"]["Enums"]["app_role"]; _user_id: string }
         Returns: undefined

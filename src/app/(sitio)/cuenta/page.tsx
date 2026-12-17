@@ -115,12 +115,11 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
           <p className="muted small">Sacale una captura: si en la puerta no hay señal, la mostrás igual.</p>
         </section>
       )}
-      {/* Accesos de staff: solo los ve quien tiene ese rol. Un cliente no ve nada de esto. */}
-      {hasRole(user, 'organizador') && (
-        <Link href="/organizador" className="btn btn-primary btn-block">Ir al panel de organizador</Link>
-      )}
-      {(hasRole(user, 'acreditador') || hasRole(user, 'organizador')) && (
-        <Link href="/puerta" className="btn btn-secondary btn-block">Abrir la puerta (validar ingresos)</Link>
+      {/* El trabajo de organizadores y de la puerta vive aparte, en /panel. Un cliente no ve esto. */}
+      {(hasRole(user, 'organizador') || hasRole(user, 'acreditador')) && (
+        <Link href="/panel" className="btn btn-secondary btn-block">
+          {hasRole(user, 'organizador') ? 'Abrir el panel de Rio' : 'Abrir la puerta (validar ingresos)'}
+        </Link>
       )}
       {hasRole(user, 'rrpp') && (
         <Link href="/rrpp" className="btn btn-secondary btn-block">Generar invitaciones</Link>

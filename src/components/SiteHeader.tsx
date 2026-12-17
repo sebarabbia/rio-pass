@@ -27,15 +27,9 @@ export function SiteHeader() {
 async function HeaderAuth() {
   const user = await getCurrentUser()
   if (!user) return <HeaderLoginButton />
-  // Un solo acceso de staff (el del rol principal) para que entre en el celular;
-  // los demás están en "Mi cuenta". Un cliente no ve ninguno.
-  const staffLink = hasRole(user, 'organizador')
-    ? { href: '/organizador', label: 'Panel' }
-    : hasRole(user, 'acreditador')
-      ? { href: '/puerta', label: 'Puerta' }
-      : hasRole(user, 'rrpp')
-        ? { href: '/rrpp', label: 'RRPP' }
-        : null
+  // El panel de organizadores y la puerta viven aparte (/panel): el sitio público solo
+  // muestra el acceso de RRPP, que trabaja desde acá. Un cliente no ve ninguno.
+  const staffLink = hasRole(user, 'rrpp') ? { href: '/rrpp', label: 'RRPP' } : null
   return (
     <>
       {staffLink && (

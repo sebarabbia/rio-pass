@@ -4,7 +4,9 @@ import type { Database } from '@/lib/database.types'
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/lib/supabase/config'
 
 // Rutas que requieren estar logueado. El permiso por rol se verifica en cada página.
-const PROTECTED_PREFIXES = ['/cuenta', '/organizador', '/rrpp', '/puerta', '/compra']
+const PROTECTED_PREFIXES = ['/cuenta', '/rrpp', '/compra', '/panel']
+// Dentro de /panel, estas se ven sin sesión (el ingreso del panel).
+const PUBLIC_PANEL = ['/panel/ingresar']
 
 /** Refresca la sesión de Supabase en cada request y protege las rutas privadas. */
 export async function updateSession(request: NextRequest) {
@@ -33,11 +35,14 @@ export async function updateSession(request: NextRequest) {
   const { data } = await supabase.auth.getClaims()
 
   const { pathname, search } = request.nextUrl
-  const isProtected = PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+  const under = (p: string) => pathname === p || pathname.startsWith(`${p}/`)
+  const isPanel = under('/panel')
+  const isProtected = PROTECTED_PREFIXES.some(under) && !PUBLIC_PANEL.some(under)
 
   if (!data?.claims && isProtected) {
     const url = request.nextUrl.clone()
-    url.pathname = '/ingresar'
+    // El panel tiene su propio ingreso; el resto del sitio usa el de Rio Pass.
+    url.pathname = isPanel ? '/panel/ingresar' : '/ingresar'
     url.search = `?next=${encodeURIComponent(pathname + search)}`
     const redirect = NextResponse.redirect(url)
     // Conserva las cookies que Supabase pudo haber actualizado.
