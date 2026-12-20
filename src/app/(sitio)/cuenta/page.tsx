@@ -6,11 +6,15 @@ import { PageLoading } from '@/components/PageStates'
 import { hasRole, requireUser } from '@/lib/auth'
 import { upcomingSince } from '@/lib/events'
 import { firstName, formatLongDay, formatMoney, formatShortDay, formatTime } from '@/lib/format'
-import { getMyRanking, REASON_LABELS, standingMessage } from '@/lib/ranking'
+import { getMyRewards } from '@/lib/rewards'
+import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { hasExpired, recentOrdersSince, syncOrder } from '@/lib/sales'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { TransferTicket } from '@/components/TransferTicket'
+import { getEntryOptions } from '../rewards/data'
+import { MyPoints } from './MyPoints'
+import { MyRedemptions } from './MyRedemptions'
 import { ProfileForm } from './ProfileForm'
 
 export const metadata: Metadata = { title: 'Mi cuenta' }
@@ -23,7 +27,6 @@ export default function AccountPage({ searchParams }: PageProps<'/cuenta'>) {
   )
 }
 
-const TICKET_KIND = { entrada: 'Entrada', invitacion: 'Invitación', rrpp: 'QR de RRPP' } as const
 const TICKET_STATUS = { valido: 'Válido', usado: 'Usado', anulado: 'Anulado' } as const
 const ORDER_STATUS = { pendiente: 'Pendiente', pagado: 'Pagada', entregado: 'Entregada', cancelado: 'Cancelada', reembolsado: 'Devuelta' } as const
 const ORDER_PILL = { pendiente: 'pill-muted', pagado: 'pill-ok', entregado: 'pill-ok', cancelado: 'pill-muted', reembolsado: 'pill-bad' } as const
@@ -47,17 +50,38 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
     .limit(3)
   if (unconfirmed?.length) await Promise.all(unconfirmed.map((o) => syncOrder(supabase, o.id)))
 
-  const [{ data: cards }, { data: tickets }, me, origin] = await Promise.all([
+  const [{ data: cards }, { data: tickets }, { data: redemptions }, { data: windows }, { data: movements }, me, origin] = await Promise.all([
     supabase.from('nfc_cards').select('id, uid, status, label').eq('user_id', user.id),
     supabase
       .from('tickets')
       .select('id, kind, status, code, order_id, ticket_types(name), events(name, slug, starts_at)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
-    getMyRanking(),
+    // Los que falta usar van primero (es el orden del estado en la base).
+    supabase
+      .from('reward_redemptions')
+      .select(
+        'id, kind, name, code, status, points, discount_percent, parent_id, created_at, delivered_at, events(name, starts_at), tickets(code, status)',
+      )
+      .eq('user_id', user.id)
+      .order('status')
+      .order('created_at', { ascending: false })
+      .limit(60),
+    supabase.rpc('my_redemption_windows'),
+    supabase
+      .from('points_ledger')
+      .select('id, points, reason, note, created_at, events(name)')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(8),
+    // Si los puntos fallan, la cuenta se abre igual: lo primero es tener el QR a mano.
+    getMyRewards().catch(() => null),
     getOrigin(),
   ])
 
+  // Las fechas solo hacen falta si quedó una entrada libre sin elegir.
+  const needsDate = redemptions?.some((r) => r.kind === 'entrada' && r.status === 'pendiente')
+  const entryEvents = needsDate ? await getEntryOptions(user.id).catch(() => []) : []
 
   // Mis compras (entradas pagadas con Mercado Pago).
   const { data: orders } = await supabase
@@ -76,17 +100,6 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   const pastTickets = (tickets ?? []).filter((t) => !isUpcoming(t))
   const nextTicket = upcomingTickets[0]
   const nextQr = nextTicket ? await qrSvg(ticketUrl(origin, nextTicket.code)) : null
-
-  // Últimos movimientos de puntos de la temporada actual.
-  const { data: movements } = me
-    ? await supabase
-        .from('points_ledger')
-        .select('id, points, reason, note, created_at, events(name)')
-        .eq('user_id', user.id)
-        .eq('season_id', me.season_id)
-        .order('created_at', { ascending: false })
-        .limit(6)
-    : { data: [] }
 
   const name = firstName(user.fullName)
 
@@ -164,6 +177,8 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         )}
       </section>
 
+      <MyRedemptions redemptions={redemptions ?? []} windows={windows ?? []} entryEvents={entryEvents} />
+
       {/* ---------------- Mis compras (solo si tiene) ---------------- */}
       {orders && orders.length > 0 && (
         <section className="section-block" aria-labelledby="compras">
@@ -190,42 +205,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         </section>
       )}
 
-      {/* ---------------- Mis puntos ---------------- */}
-      <section className="section-block" aria-labelledby="puntos">
-        <h2 id="puntos" className="block-title">Mis puntos</h2>
-        <div className="card points-card">
-          <p className="points-value">{me?.points ?? 0}</p>
-          <p className="points-label">{me ? `puntos · ${me.season_name}` : 'puntos esta temporada'}</p>
-          {me?.position ? (
-            <p className="points-rank">
-              Puesto <strong>#{me.position}</strong> {me.league === 'rrpp' ? 'entre RRPP' : `de ${me.players}`}
-            </p>
-          ) : null}
-          <p className="muted">
-            {me ? standingMessage(me) : 'Sumás puntos cada vez que venís a Rio. Al final de la temporada premiamos al top 10 del ranking.'}
-          </p>
-          <Link href={me?.league === 'rrpp' ? '/ranking?liga=rrpp' : '/ranking'} className="btn btn-secondary btn-sm points-link">
-            Ver ranking
-          </Link>
-        </div>
-        {movements && movements.length > 0 && (
-          <ul className="list movements">
-            {movements.map((m) => (
-              <li key={m.id} className="movement">
-                <span className={`movement-points${m.points < 0 ? ' is-negative' : ''}`}>
-                  {m.points > 0 ? `+${m.points}` : m.points}
-                </span>
-                <span className="movement-text">
-                  {REASON_LABELS[m.reason]}
-                  {m.events?.name ? ` · ${m.events.name}` : ''}
-                  {m.note ? ` · ${m.note}` : ''}
-                </span>
-                <span className="movement-date">{formatShortDay(m.created_at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <MyPoints me={me} movements={movements ?? []} />
 
       {/* ---------------- Mis datos ---------------- */}
       <section className="section-block" aria-labelledby="datos">
@@ -245,7 +225,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
 
 type TicketRow = {
   id: string
-  kind: 'entrada' | 'invitacion' | 'rrpp'
+  kind: TicketKind
   status: 'valido' | 'usado' | 'anulado'
   code: string
   order_id: string | null
@@ -263,7 +243,7 @@ function TicketList({ tickets }: { tickets: TicketRow[] }) {
               <p className="card-title">{ticket.events?.name ?? 'Evento'}</p>
               <p className="muted">
                 {[
-                  TICKET_KIND[ticket.kind],
+                  TICKET_KIND_LABEL[ticket.kind],
                   ticket.ticket_types?.name,
                   ticket.events ? `${formatShortDay(ticket.events.starts_at)} ${formatTime(ticket.events.starts_at)} h` : null,
                 ]

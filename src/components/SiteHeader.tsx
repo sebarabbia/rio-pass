@@ -8,12 +8,12 @@ export function SiteHeader() {
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <Link href="/" className="brand" aria-label="Rio Pass, inicio">
+        <Link href="/" className="brand" aria-label="Rio, inicio">
           <Logo className="brand-logo" />
-          <span className="brand-sep" aria-hidden="true" />
-          <span className="brand-pass" aria-hidden="true">PASS</span>
         </Link>
         <nav className="nav" aria-label="Principal">
+          {/* En celulares angostos se esconde si no entra (ver rewards.css): siempre está en el pie. */}
+          <Link href="/rewards" className="nav-link nav-rewards">Rewards</Link>
           {/* La parte que depende de la sesión se resuelve aparte para no frenar la página. */}
           <Suspense fallback={<span className="nav-placeholder" aria-hidden="true" />}>
             <HeaderAuth />
@@ -33,7 +33,7 @@ async function HeaderAuth() {
   return (
     <>
       {staffLink && (
-        <Link href={staffLink.href} className="nav-link">{staffLink.label}</Link>
+        <Link href={staffLink.href} className="nav-link nav-staff">{staffLink.label}</Link>
       )}
       <Link href="/cuenta" className="btn btn-secondary btn-sm">
         Mi cuenta

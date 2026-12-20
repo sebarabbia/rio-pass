@@ -9,6 +9,7 @@ import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { getEventDashboard, type EventDashboard, type Origin } from '@/lib/dashboard'
 import { formatMoney, formatShortDay, formatTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
+import type { TicketKind } from '@/lib/rewards-shared'
 import { hasExpired } from '@/lib/sales'
 import { invitationMessage, whatsappLink } from '@/lib/share'
 import { getOrigin } from '@/lib/site'
@@ -34,17 +35,19 @@ const ATTENTION: Record<string, string> = {
   en_disputa: 'El comprador abrió una disputa en Mercado Pago: respondela desde tu cuenta de Mercado Pago.',
   contracargo: 'Hubo un contracargo: se anularon los QR sin usar.',
   reembolso_parcial: 'Mercado Pago registra una devolución parcial: revisá qué entradas anular.',
+  descuento_repetido: 'Se pagó con un descuento que ya se había usado en otra compra o estaba cancelado: decidí si la devolvés.',
   sin_sector: 'El sector de esta compra ya no existe: no se emitieron QR. Devolvé el pago.',
 }
 
-// De dónde salió cada QR: compra (order_id), pase propio de un RRPP (kind 'rrpp'),
-// invitado de un RRPP (rrpp_id) o cortesía del panel (el resto).
+// De dónde salió cada QR: compra (order_id), pase propio de un RRPP (kind 'rrpp'), entrada
+// canjeada con puntos (kind 'premio'), invitado de un RRPP (rrpp_id) o cortesía del panel (el resto).
 const ORIGINS = {
   todos: 'Todos',
   compras: 'Compras',
   organizadores: 'Cortesías del panel',
   rrpp: 'Invitados de RRPP',
   pases: 'Pases de RRPP',
+  canjeadas: 'Canjeadas con puntos',
 } as const
 type OriginFilter = keyof typeof ORIGINS
 const ORIGIN_LABEL: Record<Origin, string> = {
@@ -52,6 +55,7 @@ const ORIGIN_LABEL: Record<Origin, string> = {
   organizador: 'Cortesía del panel',
   rrpp: 'Invitado de RRPP',
   pase: 'Pase de RRPP',
+  premio: 'Canjeada con puntos',
 }
 
 const STATES = { todos: 'Todos', valido: 'Válidos', usado: 'Usados', anulado: 'Anulados' } as const
@@ -140,6 +144,13 @@ async function Sold({ params, searchParams }: Props) {
           sub={dash?.by_origin.pase ? `Sin contar ${dash.by_origin.pase === 1 ? 'el pase' : `${dash.by_origin.pase} pases`} de RRPP` : undefined}
           href={link({ vista: 'qr', origen: 'rrpp', estado: null, rrpp: null, q: null })}
         />
+        {dash && dash.by_origin.premio > 0 && (
+          <Stat
+            label="Canjeadas con puntos"
+            value={figure(dash.by_origin.premio)}
+            href={link({ vista: 'qr', origen: 'canjeadas', estado: null, rrpp: null, q: null })}
+          />
+        )}
         <Stat label="Anulados" value={figure(dash?.tickets.void)} href={link({ vista: 'qr', estado: 'anulado', origen: null, rrpp: null, q: null })} />
       </ul>
 
@@ -217,7 +228,7 @@ async function Orders({ eventId, showAll, toggleHref }: { eventId: string; showA
   const supabase = await createClient()
   let ordersQuery = supabase
     .from('orders')
-    .select('id, status, total, attention, created_at, expires_at, buyer:profiles!orders_user_id_fkey(full_name, email), order_items(name, quantity), payments(id)')
+    .select('id, status, total, discount, attention, created_at, expires_at, buyer:profiles!orders_user_id_fkey(full_name, email), order_items(name, quantity), payments(id)')
     .eq('event_id', eventId)
     .eq('kind', 'entradas')
     .order('created_at', { ascending: false })
@@ -272,7 +283,10 @@ async function Orders({ eventId, showAll, toggleHref }: { eventId: string; showA
                         </span>
                       ))}
                     </td>
-                    <td className="is-num" data-label="Total">{formatMoney(o.total)}</td>
+                    <td className="is-num" data-label="Total">
+                      {formatMoney(o.total)}
+                      {o.discount > 0 && <span className="pn-cell-sub">Con {formatMoney(o.discount)} de descuento RIO REWARDS</span>}
+                    </td>
                     <td data-label="Estado">
                       <span className="fe-chips">
                         <span className={`pn-chip ${expired ? '' : ORDER_CHIP[o.status]}`}>{expired ? 'Vencida' : ORDER_STATUS[o.status]}</span>
@@ -289,7 +303,7 @@ async function Orders({ eventId, showAll, toggleHref }: { eventId: string; showA
                           <ActionForm action={refundPurchase} success="Devolución pedida a Mercado Pago" error="No se pudo devolver. Revisalo en Mercado Pago.">
                             <input type="hidden" name="orderId" value={o.id} />
                             <input type="hidden" name="eventId" value={eventId} />
-                            <ConfirmSubmit message={`¿Devolver ${formatMoney(o.total)} a ${buyer}? Sus QR sin usar se anulan.`} className="pn-btn is-danger is-sm">
+                            <ConfirmSubmit message={`¿Devolver ${formatMoney(o.total)} a ${buyer}? Sus QR sin usar se anulan y se le descuentan los puntos que sumaron.`} className="pn-btn is-danger is-sm">
                               Devolver
                             </ConfirmSubmit>
                           </ActionForm>
@@ -315,6 +329,28 @@ async function Orders({ eventId, showAll, toggleHref }: { eventId: string; showA
   )
 }
 
+/** Igual que "origin" en event_dashboard. */
+function ticketOrigin(t: { order_id: string | null; kind: TicketKind; rrpp_id: string | null }): Origin {
+  if (t.order_id) return 'compra'
+  if (t.kind === 'rrpp') return 'pase'
+  if (t.kind === 'premio') return 'premio'
+  return t.rrpp_id ? 'rrpp' : 'organizador'
+}
+
+/** Qué pasa al anular: los puntos se mueven solos en la base (trigger tickets_voided_points). */
+function voidMessage(from: Origin, name: string) {
+  switch (from) {
+    case 'pase':
+      return `¿Anular el pase de ${name}? Para sacarle la fecha entera, deshabilitalo en RRPP.`
+    case 'compra':
+      return `¿Anular la entrada comprada de ${name}? No se devuelve la plata: si corresponde, devolvela desde Mercado Pago. Se descuentan los puntos que sumó esa entrada.`
+    case 'premio':
+      return `¿Anular la entrada canjeada de ${name}? Ese QR deja de servir y se le devuelven solos los puntos que pagó. Si le salió en una caja sorpresa, vuelve a su cuenta y puede elegir otra vez la fecha: para quitársela del todo, cancelá el canje en Puntos, Canjes.`
+    default:
+      return `¿Anular el QR de ${name}? Ya no va a poder entrar con él.`
+  }
+}
+
 type TicketsProps = {
   event: { id: string; name: string; starts_at: string }
   base: string
@@ -329,7 +365,7 @@ type TicketsProps = {
   link: (changes: Partial<Filters>) => string
 }
 
-/** Todos los QR de la fecha: compras, cortesías, invitados y pases de RRPP. */
+/** Todos los QR de la fecha: compras, cortesías, invitados y pases de RRPP, y entradas canjeadas. */
 async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilter, rrppFilter, filtering, counts, link }: TicketsProps) {
   const supabase = await createClient()
   let ticketsQuery = supabase
@@ -346,6 +382,7 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
   else if (originFilter === 'organizadores') ticketsQuery = ticketsQuery.is('order_id', null).eq('kind', 'invitacion').is('rrpp_id', null)
   else if (originFilter === 'rrpp') ticketsQuery = ticketsQuery.eq('kind', 'invitacion').not('rrpp_id', 'is', null)
   else if (originFilter === 'pases') ticketsQuery = ticketsQuery.eq('kind', 'rrpp')
+  else if (originFilter === 'canjeadas') ticketsQuery = ticketsQuery.eq('kind', 'premio')
   if (stateFilter !== 'todos') ticketsQuery = ticketsQuery.eq('status', stateFilter)
 
   const [{ data: tickets }, origin, rrppProfile] = await Promise.all([
@@ -441,9 +478,10 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
             </thead>
             <tbody>
               {rows.map((t) => {
-                const from: Origin = t.order_id ? 'compra' : t.kind === 'rrpp' ? 'pase' : t.rrpp_id ? 'rrpp' : 'organizador'
+                const from = ticketOrigin(t)
                 // El invitado de un RRPP cuenta para el RRPP; el pase y la cortesía, para quien lo emitió.
-                const issuer = from === 'compra' ? null : from === 'rrpp' ? t.rrpp?.full_name : t.issuer?.full_name
+                // Una compra o un canje los hizo la misma persona.
+                const issuer = from === 'compra' || from === 'premio' ? null : from === 'rrpp' ? t.rrpp?.full_name : t.issuer?.full_name
                 const name = t.holder_name || 'Sin nombre'
                 const valid = t.status === 'valido'
                 const url = `${origin}/qr/${t.code}`
@@ -480,13 +518,7 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
                             <input type="hidden" name="ticketId" value={t.id} />
                             <input type="hidden" name="eventId" value={event.id} />
                             <ConfirmSubmit
-                              message={
-                                from === 'pase'
-                                  ? `¿Anular el pase de ${name}? Para sacarle la fecha entera, deshabilitalo en RRPP.`
-                                  : from === 'compra'
-                                    ? `¿Anular la entrada comprada de ${name}? No se devuelve la plata: si corresponde, devolvela desde Mercado Pago.`
-                                    : `¿Anular el QR de ${name}? Ya no va a poder entrar con él.`
-                              }
+                              message={voidMessage(from, name)}
                               className="pn-btn is-danger is-sm"
                             >
                               Anular

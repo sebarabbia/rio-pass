@@ -2,6 +2,7 @@ import { voidInvitation } from '@/actions/invitations'
 import { ActionForm } from '@/components/ActionForm'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { ShareInvitation } from '@/components/ShareInvitation'
+import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 
 export type InvitationRow = {
   id: string
@@ -12,7 +13,7 @@ export type InvitationRow = {
   status: 'valido' | 'usado' | 'anulado'
   sector: string | null
   issuer?: string | null
-  kind?: 'entrada' | 'invitacion' | 'rrpp'
+  kind?: TicketKind
 }
 
 const STATUS = {
@@ -52,10 +53,10 @@ export function InvitationList({ rows, eventId, eventName, when, origin, showIss
                 <p className="card-title">{name}</p>
                 <p className="muted small">
                   {[
-                    row.kind === 'rrpp' ? 'QR propio de RRPP' : null,
+                    row.kind === 'rrpp' ? 'QR propio de RRPP' : row.kind === 'premio' ? TICKET_KIND_LABEL.premio : null,
                     row.sector,
                     contact,
-                    showIssuer && row.issuer && row.kind !== 'rrpp' ? `por ${row.issuer}` : null,
+                    showIssuer && row.issuer && row.kind !== 'rrpp' && row.kind !== 'premio' ? `por ${row.issuer}` : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')}

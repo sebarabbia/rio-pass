@@ -1,5 +1,5 @@
 /* Panel · gente (ver panel.css para los tokens). Todo bajo .pn
-   RRPP, Usuarios, Puntos (ranking, premios y una persona) y Tarjetas. */
+   RRPP, Usuarios, Puntos (ranking, premios, canjes, reglas y una persona) y Tarjetas. */
 
 /* ---------------------------------------------------------------- Comunes */
 .pn .gn-head-text { gap: 6px; min-width: 0; }
@@ -88,8 +88,7 @@
 /* Paginado. */
 .pn .gn-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
-/* Selector de opciones como links (temporada, liga). */
-.pn .gn-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+/* Selector de opciones como links (temporada, estado de un canje). */
 .pn .gn-switch { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
 .pn .gn-switch-label { flex: none; color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
 .pn .gn-seg {
@@ -139,53 +138,95 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.pn .gn-pos.is-prize { background: var(--pn-slate); color: #fff; }
-.pn .gn-ranking .gn-cut td,
-.pn .gn-ranking tbody tr.gn-cut:hover td {
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--pn-line);
-  background: #f8fafa;
-  color: var(--pn-gray);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
+.pn .gn-person-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 
 /* ---------------------------------------------------------------- Puntos: una persona */
 .pn .gn-person {
   display: grid;
   gap: 24px;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
 }
-.pn .gn-total-panel { gap: 10px; }
-.pn .gn-total { display: flex; align-items: baseline; gap: 8px; }
-.pn .gn-total-num { font-size: 3rem; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.pn .gn-total-unit { color: var(--pn-gray); font-weight: 600; }
+.pn .gn-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.pn .gn-figures > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pn .gn-figures > .is-main { grid-column: 1 / -1; }
+.pn .gn-figures dt { color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
+.pn .gn-figures dd { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.pn .gn-figures .is-main dd { font-size: 3rem; line-height: 1; letter-spacing: -0.02em; }
+.pn .gn-line { display: block; }
 
 /* ---------------------------------------------------------------- Puntos: premios */
-.pn .gn-prizes-layout {
+.pn .gn-new-reward[hidden] { display: none; }
+.pn .gn-rewards {
   display: grid;
-  gap: 24px;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.pn .gn-prizes { margin: 0; padding: 0; list-style: none; }
-.pn .gn-prize {
+/* Los botones quedan abajo aunque las tarjetas de la fila tengan distinto alto. */
+.pn .gn-reward { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.pn .gn-reward.is-editing { grid-column: 1 / -1; }
+.pn .gn-reward-info { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: start; }
+.pn :is(.gn-reward-photo, .gn-photo-preview) {
   display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 4px 16px;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--pn-line-soft);
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: var(--pn-line-soft);
+  color: var(--pn-gray);
+  font-size: 0.8125rem;
+  overflow: hidden;
 }
-.pn .gn-prize:last-child { border-bottom: 0; }
-.pn .gn-prize-pos { padding-top: 1px; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.pn .gn-prize-body { display: grid; gap: 2px; min-width: 0; }
-.pn .gn-prize-title { font-weight: 600; overflow-wrap: anywhere; }
-.pn .gn-prize-desc { color: var(--pn-gray); font-size: 0.875rem; white-space: pre-line; overflow-wrap: anywhere; }
-.pn .gn-prize-actions { display: flex; align-items: center; gap: 6px; }
-.pn .gn-prize-edit { grid-column: 1 / -1; padding: 12px 0 4px; }
-.pn .gn-prize-edit[hidden] { display: none; }
+.pn :is(.gn-reward-photo, .gn-photo-preview) img { width: 100%; height: 100%; object-fit: cover; }
+.pn .gn-reward.is-paused .gn-reward-photo img { opacity: 0.5; }
+.pn .gn-reward-body { display: grid; gap: 4px; min-width: 0; }
+.pn .gn-reward-name { font-size: 1rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.pn .gn-reward-points { font-size: 1.125rem; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.pn .gn-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.pn .gn-reward-facts { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; color: var(--pn-gray); font-size: 0.8125rem; }
+.pn .gn-reward-desc { font-size: 0.875rem; overflow-wrap: anywhere; }
+.pn .gn-reward-actions { margin-top: auto; }
+.pn .gn-reward-edit:not([hidden]) { padding-top: 16px; border-top: 1px solid var(--pn-line); }
+
+/* Formulario de un premio: la foto al lado de lo principal. */
+.pn .gn-reward-main { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px 24px; align-items: start; }
+.pn .gn-photo { display: grid; gap: 10px; min-width: 0; }
+.pn .gn-photo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Es un label: sin esto hereda el texto del panel y no el de los botones. */
+.pn .gn-photo-pick { font-size: 0.875rem; font-weight: 600; }
+.pn input:focus-visible + .gn-photo-pick { outline: 2px solid var(--pn-slate); outline-offset: 2px; }
+.pn .gn-window { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pn .gn-short { min-height: 64px; }
+/* Las ayudas tienen distinto largo: sin esto los campos de la fila se estiran. */
+.pn .gn-reward-form .pn-form-row { align-items: start; }
+
+/* Caja sorpresa: probabilidad de cada premio. */
+.pn .gn-odds { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pn .gn-odds li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 12px; }
+.pn .gn-odds-name { font-weight: 600; overflow-wrap: anywhere; }
+.pn .gn-odds-name .pn-muted { margin-left: 4px; font-weight: 400; }
+.pn .gn-odds-chance { font-weight: 600; font-variant-numeric: tabular-nums; }
+.pn .gn-odds-track { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--pn-line-soft); overflow: hidden; }
+.pn .gn-odds-track > span { display: block; height: 100%; min-width: 2px; border-radius: 3px; background: var(--pn-s1); }
+
+/* ---------------------------------------------------------------- Puntos: reglas */
+.pn .gn-rules { display: grid; }
+.pn .gn-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px;
+  align-items: center;
+  gap: 2px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--pn-line-soft);
+}
+.pn .gn-rule:last-child { padding-bottom: 0; }
+.pn .gn-rule-label { align-self: end; font-weight: 600; }
+/* Con [type] y .gn-rules para ganarle a la regla general de campos del panel. */
+.pn .gn-rules .gn-rule input[type='number'] { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.pn .gn-rules .gn-rule input[type='number'][aria-invalid] { border-color: var(--pn-bad); }
+.pn .gn-rule .pn-hint { align-self: start; }
 
 /* ---------------------------------------------------------------- Tarjetas */
 .pn .gn-owner { display: block; margin-bottom: 6px; font-weight: 600; overflow-wrap: anywhere; }
@@ -195,16 +236,21 @@
   .pn .gn-rrpp td:nth-child(4) { min-width: 280px; }
   .pn .gn-users td:nth-child(4) { min-width: 200px; }
   .pn .gn-cards td:nth-child(3) { min-width: 300px; }
+  .pn .gn-redemptions td:nth-last-child(2) { min-width: 180px; }
 }
 @media (max-width: 1199px) {
-  .pn .gn-person, .pn .gn-prizes-layout { grid-template-columns: minmax(0, 1fr); }
+  .pn .gn-person { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 719px) {
-  .pn .gn-prize { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
-  .pn .gn-prize-actions { margin-top: 6px; }
   .pn .gn-row-actions { justify-content: flex-start; margin-top: 6px; }
   .pn .gn-switch { flex-wrap: wrap; }
-  .pn .gn-total-num { font-size: 2.5rem; }
+  .pn .gn-figures .is-main dd { font-size: 2.5rem; }
+  .pn .gn-reward-main { grid-template-columns: minmax(0, 1fr); }
+  .pn .gn-photo { grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 8px 14px; }
+  .pn .gn-photo .pn-hint { grid-column: 1 / -1; }
+  /* Puntos se usa desde el celular: los botones se tocan con el pulgar. */
+  .pn :is(.gn-tap, .gn-photo-pick, .gn-photo-actions .pn-btn, .gn-reward-actions .pn-btn, .gn-reward-form > .pn-actions .pn-btn, .gn-redemptions .pn-btn) { min-height: 44px; }
+  .pn .gn-seg a { display: flex; align-items: center; min-height: 44px; }
   /* En la lista apilada, el formulario de la fila va debajo de su etiqueta. */
   .pn .pn-table.is-stack td > .gn-inline-form,
   .pn .pn-table.is-stack td > .gn-profile { margin-top: 4px; }

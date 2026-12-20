@@ -1,0 +1,151 @@
+/* RIO REWARDS en el sitio público: /rewards, /canje/[code] y los canjes de /cuenta.
+   Usa los tokens de globals.css (:root). */
+
+/* Solo para lectores de pantalla. */
+.rw-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* ---------------------------------------------------------------- Menú de arriba */
+.topbar .nav-link { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; }
+.topbar .btn-sm, .topbar .brand { min-height: 44px; }
+/* Con el link de RRPP entran los tres desde 372 px; más angosto, Rewards queda solo en el pie. */
+@media (max-width: 371px) { .nav:has(.nav-staff) .nav-rewards { display: none; } }
+
+/* ---------------------------------------------------------------- /rewards */
+.rw-page { gap: 24px; }
+.rw-page > * { min-width: 0; }
+.rw-head { display: grid; gap: 12px; }
+.rw-head .page-title { max-width: 18ch; }
+.rw-head em { white-space: nowrap; }
+.rw-lead { max-width: 46ch; }
+.rw-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 16px; scroll-margin-top: calc(112px + env(safe-area-inset-top)); }
+.rw-title { font-family: var(--serif); font-size: clamp(2.3rem, 9vw, 3.4rem); font-weight: 600; line-height: 1; letter-spacing: -0.01em; font-variant-numeric: lining-nums; }
+.rw-title em { color: var(--sand); font-style: italic; font-weight: 500; }
+
+/* Queda a mano debajo del encabezado del sitio. */
+.rw-subnav { position: sticky; top: calc(64px + env(safe-area-inset-top)); z-index: 5; margin-inline: -16px; padding-inline: 4px; background: var(--bg); }
+.rw-subnav .subnav-link { display: inline-flex; align-items: center; min-height: 46px; padding-block: 0; color: var(--text-2); }
+@media (hover: hover) { .rw-subnav .subnav-link:hover { border-bottom-color: var(--sand); color: var(--text); } }
+@media (max-width: 359px) { .rw-subnav .subnav-link { padding-inline: 9px; letter-spacing: 0.1em; } }
+
+/* ---------------------------------------------------------------- Saldo (/rewards y Mi cuenta) */
+.rw-balance { display: grid; gap: 16px; padding: 22px 20px; background: var(--night); }
+.rw-balance.is-loading { align-content: center; min-height: 232px; color: var(--muted); }
+.rw-balance-main { display: grid; gap: 4px; }
+.rw-balance-label { color: var(--text-2); font-size: 1.05rem; }
+.rw-balance-value { color: var(--sand); font-family: var(--serif); font-size: clamp(4.6rem, 22vw, 7.4rem); font-weight: 600; line-height: 0.82; letter-spacing: -0.02em; font-variant-numeric: lining-nums; overflow-wrap: anywhere; }
+.rw-balance-stats { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.rw-balance-stats div { display: grid; gap: 2px; }
+.rw-balance-stats dt { color: var(--muted); font-size: 0.75rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.14em; text-transform: uppercase; }
+.rw-balance-stats dd { margin: 0; font-family: var(--serif); font-size: 2rem; font-weight: 600; line-height: 1; font-variant-numeric: lining-nums; }
+.rw-balance-note { max-width: 52ch; color: var(--text-2); }
+.rw-balance-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.rw-balance-actions .btn { flex: 1 1 auto; padding-inline: 16px; white-space: nowrap; }
+@media (min-width: 560px) { .rw-balance { padding: 28px; } .rw-balance-actions .btn { flex: none; padding-inline: 24px; } }
+
+/* ---------------------------------------------------------------- Catálogo */
+.rw-photo { display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; background: var(--night); color: rgba(226, 197, 140, 0.5); }
+.rw-photo img { width: 100%; height: 100%; object-fit: cover; }
+.rw-photo svg { width: 52%; height: auto; }
+
+/* En el celular, foto al costado: así se comparan varios premios sin scrollear de más. */
+.rw-catalog { list-style: none; display: grid; gap: 12px; margin: 0; padding: 0; }
+.rw-card { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-content: start; gap: 14px; padding: 14px; border: 1px solid var(--line); background: var(--surface); }
+.rw-card-body { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.rw-card-name { font-family: var(--serif); font-size: 1.65rem; font-weight: 600; line-height: 1.02; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
+.rw-card-points { color: var(--sand); font-weight: 700; font-variant-numeric: lining-nums; }
+.rw-card-text { color: var(--text-2); font-size: 0.92rem; line-height: 1.45; overflow-wrap: anywhere; }
+.rw-card-when { color: var(--muted); font-size: 0.86rem; }
+.rw-card-foot { grid-column: 1 / -1; display: grid; align-content: end; gap: 10px; }
+.rw-card-reason { color: var(--muted); font-size: 0.92rem; }
+.rw-card-missing { font-size: 0.92rem; font-weight: 700; }
+.rw-card .btn { min-height: 46px; }
+.rw-progress { display: block; height: 6px; overflow: hidden; background: rgba(255, 255, 255, 0.16); }
+.rw-progress span { display: block; height: 100%; background: var(--sand); }
+/* Bloqueado: en gris. El texto se apaga con color y no con opacidad, para que se siga leyendo. */
+.rw-card.is-locked { background: transparent; }
+.rw-card.is-locked .rw-photo { filter: grayscale(1); opacity: 0.4; }
+.rw-card.is-locked :is(.rw-card-name, .rw-card-points, .rw-card-text) { color: var(--muted); }
+.rw-card.is-skeleton { min-height: 232px; }
+@media (min-width: 620px) {
+  .rw-catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .rw-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
+}
+@media (min-width: 940px) { .rw-catalog { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---------------------------------------------------------------- Ranking: nombres completos */
+.rw-ranking { display: grid; grid-template-columns: minmax(0, 1fr); }
+.rw-ranking-mine { margin-top: 20px; }
+.rw-ranking-gap { margin-bottom: 8px; color: var(--sand); font-size: 0.75rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.2em; text-transform: uppercase; }
+.rw-ranking-note { margin-top: 14px; }
+.rw-more > summary { padding: 14px 0; color: var(--text-2); font-weight: 600; cursor: pointer; }
+@media (max-width: 559px) {
+  .podium-item { grid-template-columns: 3.4rem minmax(0, 1fr) auto; gap: 10px; }
+  .podium-pos { font-size: 4.2rem; }
+  .podium-item.is-1 .podium-pos { font-size: 5.4rem; }
+  .podium-name { font-size: 1.5rem; }
+  .podium-points { font-size: 1.4rem; }
+  .ranking-row { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; }
+}
+@media (max-width: 359px) { .podium-name { font-size: 1.2rem; } }
+
+/* ---------------------------------------------------------------- Cómo sumar */
+.rw-earn { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-strong); }
+.rw-earn-row { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rw-earn-points { color: var(--sand); font-family: var(--serif); font-size: 2.2rem; font-weight: 600; line-height: 1; font-variant-numeric: lining-nums; }
+.rw-earn-body { display: grid; gap: 2px; }
+.rw-earn-title { font-weight: 700; }
+.rw-earn-detail { color: var(--muted); font-size: 0.92rem; }
+@media (min-width: 760px) { .rw-page .rw-earn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; } }
+/* En la banda clara de la home. */
+.band-light .section-display { margin-top: 10px; }
+.band-light .rw-earn { border-color: rgba(31, 43, 46, 0.32); }
+.band-light .rw-earn-row { border-color: rgba(31, 43, 46, 0.16); }
+.band-light .rw-earn-points { color: #7a5b22; }
+.band-light .rw-earn-detail { color: #4b5759; }
+
+/* ---------------------------------------------------------------- Ventana del canje */
+html:has(.rw-dialog[open]) { overflow: hidden; }
+.rw-dialog { width: min(100% - 24px, 460px); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--line-strong); background: var(--night); color: var(--text); }
+.rw-dialog::backdrop { background: rgba(12, 18, 20, 0.78); }
+.rw-dialog-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 22px 20px 20px; }
+.rw-dialog-title { padding-right: 44px; font-family: var(--serif); font-size: 2rem; font-weight: 600; line-height: 1.02; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
+/* Recibe el foco solo para que se anuncie: no es un control. */
+.rw-dialog-title:focus { outline: none; }
+.rw-dialog-text { color: var(--text-2); }
+.rw-dialog-close { position: absolute; top: 10px; right: 8px; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--text-2); cursor: pointer; }
+.rw-dialog-close svg { width: 20px; height: 20px; }
+.rw-dialog-close:disabled { opacity: 0.35; cursor: default; }
+.rw-cost { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; padding: 14px 0; border-block: 1px solid var(--line); }
+.rw-cost div { display: grid; gap: 2px; }
+.rw-cost dt { color: var(--muted); font-size: 0.75rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.16em; text-transform: uppercase; }
+.rw-cost dd { margin: 0; font-family: var(--serif); font-size: 1.5rem; font-weight: 600; line-height: 1.1; font-variant-numeric: lining-nums; }
+
+.rw-dates { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.rw-dates legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
+.rw-date { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; border: 1px solid var(--line-strong); color: var(--text); font-size: 1rem; font-weight: 500; letter-spacing: 0; text-transform: none; cursor: pointer; }
+.rw-date input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--sand); }
+.rw-date:has(input:checked) { border-color: var(--sand); background: rgba(226, 197, 140, 0.1); }
+.rw-date.is-off { border-color: var(--line); color: var(--muted); cursor: default; }
+.rw-date-text { display: grid; gap: 2px; min-width: 0; }
+.rw-date-name { font-weight: 700; overflow-wrap: anywhere; }
+.rw-date-when { color: var(--muted); font-size: 0.88rem; }
+
+/* Caja sorpresa: dos tapas que se corren una vez y dejan ver el premio sobre papel. El estado
+   final es el de base, así con "reducir movimiento" el premio se ve directamente. */
+.rw-box { position: relative; display: grid; place-items: center; min-height: 190px; margin-top: 34px; padding: 24px 18px; overflow: hidden; background: var(--bone); color: var(--bone-ink); text-align: center; }
+.rw-box .rw-dialog-title { padding: 0; font-size: 2.4rem; }
+.rw-box-label { display: block; margin-bottom: 8px; color: #7a5b22; font-family: var(--sans); font-size: 0.8rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.24em; text-transform: uppercase; }
+.rw-box-lid { position: absolute; inset: 0 50% 0 0; border-right: 1px solid var(--sand); background: repeating-linear-gradient(135deg, rgba(226, 197, 140, 0.14) 0 1px, transparent 1px 13px), var(--bg); transform: translateX(-101%); animation: rw-open 1.1s cubic-bezier(0.7, 0, 0.2, 1) backwards; }
+.rw-box-lid.is-right { inset: 0 0 0 50%; border-right: 0; border-left: 1px solid var(--sand); transform: translateX(101%); }
+@keyframes rw-open { from, 30% { transform: none; } }
+
+/* ---------------------------------------------------------------- Mi cuenta y panel de RRPP */
+#canjes { scroll-margin-top: calc(84px + env(safe-area-inset-top)); }
+.rw-redemption { display: grid; gap: 12px; justify-items: start; }
+.rw-redemption .btn { min-height: 44px; }
+@media (min-width: 560px) { .rw-redemption { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
+.rw-qr-link { display: inline-flex; align-items: center; min-height: 44px; margin: 0; }
+.movement-text { min-width: 0; overflow-wrap: anywhere; }
+.rrpp-rank { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+.rw-rrpp-note { grid-column: 1 / -1; padding-top: 10px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 0.92rem; }
+.rw-rrpp-note .link-hint { display: block; }

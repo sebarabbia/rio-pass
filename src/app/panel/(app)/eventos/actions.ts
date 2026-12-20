@@ -2,7 +2,7 @@
 
 import { revalidatePath, updateTag } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { HINT_MAX, parseSectors, SECRET_EVENT_NAME } from '@/lib/event-defaults'
+import { chars, HINT_MAX, readSectorNames, SECRET_EVENT_NAME } from '@/lib/event-defaults'
 import { EVENTS_TAG, FLYERS_BUCKET } from '@/lib/events'
 import { fromLocalInputs, slugify } from '@/lib/format'
 import { requireOrganizer, syncSectors } from '@/lib/organizer'
@@ -18,8 +18,11 @@ const UUID_RE = /^[0-9a-f-]{36}$/
 // Los flyers se suben desde el navegador con nombre aleatorio (ver EventForm).
 const FLYER_PATH_RE = /^[0-9a-f-]{36}\.(jpg|png|webp)$/
 
-/** Largo como lo cuenta Postgres (char_length): un emoji vale 1, no 2 como en .length. */
-const chars = (text: string) => [...text].length
+/** El flyer original y el cuadrado van siempre juntos: los dos en la fecha o los dos en el secreto. */
+type Flyers = { flyer_path: string | null; flyer_square_path: string | null }
+const NO_FLYERS: Flyers = { flyer_path: null, flyer_square_path: null }
+const flyerPaths = (flyers: Flyers | null | undefined) =>
+  [flyers?.flyer_path, flyers?.flyer_square_path].filter((path): path is string => Boolean(path))
 
 // Cada acción re-verifica el rol con requireOrganizer(): no alcanza con ocultar
 // botones (y RLS es la última barrera).
@@ -34,33 +37,48 @@ export async function saveEvent(_prev: EventFormState, formData: FormData): Prom
   const venue = String(formData.get('venue') ?? '').trim().replace(/\s+/g, ' ')
   const description = String(formData.get('description') ?? '').trim()
   // Los sectores solo vienen al crear (después se manejan en la pestaña Entradas).
-  const sectors = !id && formData.has('sectors') ? parseSectors(String(formData.get('sectors') ?? '')) : null
+  const sectors = id ? null : readSectorNames(formData.getAll('sector'))
   const quota = Number(formData.get('quota'))
-  const points = Number(formData.get('points'))
   const capRaw = String(formData.get('cap') ?? '').trim()
   const cap = capRaw === '' ? null : Number(capRaw)
   const capacityRaw = String(formData.get('capacity') ?? '').trim()
   const capacity = capacityRaw === '' ? null : Number(capacityRaw)
   const seasonId = String(formData.get('seasonId') ?? '') || null
   const status = String(formData.get('status') ?? 'borrador') as EventStatus
-  const newFlyer = String(formData.get('flyerPath') ?? '') || null
+  const newFlyers: Flyers = {
+    flyer_path: String(formData.get('flyerPath') ?? '') || null,
+    flyer_square_path: String(formData.get('flyerSquarePath') ?? '') || null,
+  }
   const removeFlyer = formData.get('removeFlyer') === 'on'
+  const removeFlyerSquare = formData.get('removeFlyerSquare') === 'on'
   const locked = formData.get('locked') === 'on'
   const hint = locked ? String(formData.get('hint') ?? '').trim().replace(/\s+/g, ' ') || null : null
 
-  if (chars(name) < 2 || chars(name) > 120) return { error: 'El nombre tiene que tener entre 2 y 120 caracteres.' }
-  if (!DATE_RE.test(date) || !TIME_RE.test(startTime)) return { error: 'Completá la fecha y la hora de inicio.' }
-  if (endTime && !TIME_RE.test(endTime)) return { error: 'La hora de cierre no es válida.' }
-  if (chars(venue) < 2 || chars(venue) > 120) return { error: 'Completá el lugar del evento.' }
-  if (chars(description) > 4000) return { error: 'La descripción es demasiado larga (máximo 4000 caracteres).' }
-  if (!Number.isInteger(quota) || quota < 0 || quota > 1000) return { error: 'Los QR por RRPP tienen que ser un número entre 0 y 1000.' }
-  if (cap !== null && (!Number.isInteger(cap) || cap < 0 || cap > 100000)) return { error: 'El tope total tiene que ser un número (o dejalo vacío para no tener tope).' }
-  if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1 || capacity > 100000)) return { error: 'La capacidad tiene que ser un número entero (o dejala vacía).' }
-  if (!Number.isInteger(points) || points < 0 || points > 1000) return { error: 'Los puntos por venir tienen que ser un número entre 0 y 1000.' }
-  if (seasonId && !UUID_RE.test(seasonId)) return { error: 'Temporada inválida.' }
-  if (!STATUSES.includes(status)) return { error: 'Estado inválido.' }
-  if (newFlyer && !FLYER_PATH_RE.test(newFlyer)) return { error: 'El flyer no se subió correctamente. Probá de nuevo.' }
-  if (hint && chars(hint) > HINT_MAX) return { error: `La pista es demasiado larga (máximo ${HINT_MAX} caracteres).` }
+  const invalid = () => {
+    if (chars(name) < 2 || chars(name) > 120) return 'El nombre tiene que tener entre 2 y 120 caracteres.'
+    if (!DATE_RE.test(date) || !TIME_RE.test(startTime)) return 'Completá la fecha y la hora de inicio.'
+    if (endTime && !TIME_RE.test(endTime)) return 'La hora de cierre no es válida.'
+    if (chars(venue) < 2 || chars(venue) > 120) return 'Completá el lugar del evento.'
+    if (chars(description) > 4000) return 'La descripción es demasiado larga (máximo 4000 caracteres).'
+    if (sectors && 'error' in sectors) return sectors.error
+    if (!Number.isInteger(quota) || quota < 0 || quota > 1000) return 'Los QR por RRPP tienen que ser un número entre 0 y 1000.'
+    if (cap !== null && (!Number.isInteger(cap) || cap < 0 || cap > 100000)) return 'El tope de QR sin cargo tiene que ser un número (o dejalo vacío para no tener tope).'
+    if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1 || capacity > 100000)) return 'La capacidad tiene que ser un número entero (o dejala vacía).'
+    if (seasonId && !UUID_RE.test(seasonId)) return 'Temporada inválida.'
+    if (!STATUSES.includes(status)) return 'Estado inválido.'
+    if (hint && chars(hint) > HINT_MAX) return `La pista es demasiado larga (máximo ${HINT_MAX} caracteres).`
+    return null
+  }
+
+  if (!flyerPaths(newFlyers).every((path) => FLYER_PATH_RE.test(path))) return { error: 'El flyer no se subió correctamente. Probá de nuevo.' }
+  // Los flyers nuevos ya están en Storage: si algo falla se borran (al reintentar se suben de nuevo).
+  const failed = async (error: string) => {
+    const uploaded = flyerPaths(newFlyers)
+    if (uploaded.length > 0) await supabase.storage.from(FLYERS_BUCKET).remove(uploaded)
+    return { error }
+  }
+  const problem = invalid()
+  if (problem) return failed(problem)
 
   const startsAt = fromLocalInputs(date, startTime)
   let endsAt: string | null = null
@@ -77,78 +95,74 @@ export async function saveEvent(_prev: EventFormState, formData: FormData): Prom
     status,
     season_id: seasonId,
     rrpp_invite_quota: quota,
-    attendance_points: points,
     rrpp_total_cap: cap,
     capacity,
   }
   // Fecha secreta: lo público queda enmascarado (la base lo exige) y el nombre, la
-  // descripción y el flyer reales van a event_secrets, que solo leen los organizadores.
-  const publicFields = (flyerPath: string | null) =>
+  // descripción y los flyers reales van a event_secrets, que solo leen los organizadores.
+  const publicFields = (flyers: Flyers) =>
     locked
-      ? { ...fields, name: SECRET_EVENT_NAME, description: '', flyer_path: null, is_locked: true, hint }
-      : { ...fields, name, description, flyer_path: flyerPath, is_locked: false, hint: null }
-  const saveSecret = (eventId: string, flyerPath: string | null) =>
-    supabase.from('event_secrets').upsert({ event_id: eventId, name, description, flyer_path: flyerPath })
+      ? { ...fields, ...NO_FLYERS, name: SECRET_EVENT_NAME, description: '', is_locked: true, hint }
+      : { ...fields, ...flyers, name, description, is_locked: false, hint: null }
+  const saveSecret = (eventId: string, flyers: Flyers) =>
+    supabase.from('event_secrets').upsert({ event_id: eventId, name, description, ...flyers })
   // El slug de una fecha secreta no puede delatar el nombre.
   const baseSlug = locked ? `fecha-${date}` : `${slugify(name) || 'evento'}-${date}`
   const withSuffix = () => `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`
 
   let eventId = id
   if (!eventId) {
-    let result = await supabase.from('events').insert({ ...publicFields(newFlyer), slug: baseSlug }).select('id').single()
+    let result = await supabase.from('events').insert({ ...publicFields(newFlyers), slug: baseSlug }).select('id').single()
     if (result.error?.code === '23505') {
       // Ya existe un evento con el mismo slug (mismo nombre y fecha): se agrega un sufijo corto.
-      result = await supabase.from('events').insert({ ...publicFields(newFlyer), slug: withSuffix() }).select('id').single()
+      result = await supabase.from('events').insert({ ...publicFields(newFlyers), slug: withSuffix() }).select('id').single()
     }
     let created = result.data
-    if (created && locked && (await saveSecret(created.id, newFlyer)).error) {
+    if (created && locked && (await saveSecret(created.id, newFlyers)).error) {
       // Sin el nombre real guardado, la fecha secreta no sirve: se deshace.
       await supabase.from('events').delete().eq('id', created.id)
       created = null
     }
-    if (!created) {
-      if (newFlyer) await supabase.storage.from(FLYERS_BUCKET).remove([newFlyer])
-      return { error: 'No se pudo crear el evento. Probá de nuevo.' }
-    }
+    if (!created) return failed('No se pudo crear el evento. Probá de nuevo.')
     eventId = created.id
   } else {
     const { data: current } = await supabase
       .from('events')
-      .select('flyer_path, is_locked, secret:event_secrets(flyer_path)')
+      .select('flyer_path, flyer_square_path, is_locked, secret:event_secrets(flyer_path, flyer_square_path)')
       .eq('id', eventId)
       .maybeSingle()
-    if (!current) return { error: 'El evento ya no existe.' }
+    if (!current) return failed('El evento ya no existe.')
 
-    // Mientras está bloqueada, el flyer vigente es el guardado aparte; si no, el público
+    // Mientras está bloqueada, los flyers vigentes son los guardados aparte; si no, los públicos
     // (un secreto que hubiera quedado de antes no cuenta).
-    const currentFlyer = current.is_locked ? (current.secret?.flyer_path ?? null) : current.flyer_path
-    const flyerPath = newFlyer ?? (removeFlyer ? null : currentFlyer)
-    const failed = async () => {
-      if (newFlyer) await supabase.storage.from(FLYERS_BUCKET).remove([newFlyer])
-      return { error: 'No se pudieron guardar los cambios. Probá de nuevo.' }
+    const currentFlyers: Flyers = (current.is_locked ? current.secret : current) ?? NO_FLYERS
+    const flyers: Flyers = {
+      flyer_path: newFlyers.flyer_path ?? (removeFlyer ? null : currentFlyers.flyer_path),
+      flyer_square_path: newFlyers.flyer_square_path ?? (removeFlyerSquare ? null : currentFlyers.flyer_square_path),
     }
+    const notSaved = () => failed('No se pudieron guardar los cambios. Probá de nuevo.')
 
     if (locked && current.is_locked) {
       // Ya estaba bloqueada: primero la fecha (lo público sigue enmascarado) y después el
-      // secreto. Si falla el secreto, queda el anterior entero, con su flyer.
-      const { error } = await supabase.from('events').update(publicFields(flyerPath)).eq('id', eventId)
-      if (error || (await saveSecret(eventId, flyerPath)).error) return failed()
+      // secreto. Si falla el secreto, queda el anterior entero, con sus flyers.
+      const { error } = await supabase.from('events').update(publicFields(flyers)).eq('id', eventId)
+      if (error || (await saveSecret(eventId, flyers)).error) return notSaved()
     } else if (locked) {
       // Se bloquea ahora: primero el secreto, así el nombre real no se pierde si falla
       // el enmascarado. Si falla, se borra ese secreto recién creado.
-      if ((await saveSecret(eventId, flyerPath)).error) return failed()
-      const update = { ...publicFields(flyerPath), slug: baseSlug }
+      if ((await saveSecret(eventId, flyers)).error) return notSaved()
+      const update = { ...publicFields(flyers), slug: baseSlug }
       let { error } = await supabase.from('events').update(update).eq('id', eventId)
       if (error?.code === '23505') {
         ;({ error } = await supabase.from('events').update({ ...update, slug: withSuffix() }).eq('id', eventId))
       }
       if (error) {
         await supabase.from('event_secrets').delete().eq('event_id', eventId)
-        return failed()
+        return notSaved()
       }
     } else {
-      const { error } = await supabase.from('events').update(publicFields(flyerPath)).eq('id', eventId)
-      if (error) return failed()
+      const { error } = await supabase.from('events').update(publicFields(flyers)).eq('id', eventId)
+      if (error) return notSaved()
       // Al destrabarla desde el formulario, lo que estaba guardado ya pasó a la fecha. Si el
       // borrado fallara, el secreto que queda no se usa (todo mira is_locked).
       if (current.secret) {
@@ -156,12 +170,13 @@ export async function saveEvent(_prev: EventFormState, formData: FormData): Prom
         if (secretError) console.error('saveEvent: no se pudo borrar el secreto', eventId, secretError)
       }
     }
-    if (currentFlyer && currentFlyer !== flyerPath) {
-      await supabase.storage.from(FLYERS_BUCKET).remove([currentFlyer])
-    }
+    // Ya guardado: se borran de Storage los que se reemplazaron o se quitaron.
+    const kept = flyerPaths(flyers)
+    const stale = flyerPaths(currentFlyers).filter((path) => !kept.includes(path))
+    if (stale.length > 0) await supabase.storage.from(FLYERS_BUCKET).remove(stale)
   }
 
-  if (sectors) await syncSectors(supabase, eventId, sectors)
+  if (sectors && 'names' in sectors) await syncSectors(supabase, eventId, sectors.names)
   updateTag(EVENTS_TAG) // la web pública se actualiza al instante
   revalidatePath('/panel/eventos', 'layout') // la lista y el encabezado de la fecha
   redirect(`/panel/eventos/${eventId}`)
@@ -179,7 +194,7 @@ export async function setEventStatus(formData: FormData) {
   revalidatePath('/panel/eventos', 'layout')
 }
 
-/** Revela una fecha secreta: el nombre, la descripción y el flyer guardados pasan a la web. */
+/** Revela una fecha secreta: el nombre, la descripción y los flyers guardados pasan a la web. */
 export async function revealEvent(formData: FormData) {
   const supabase = await requireOrganizer()
   const id = String(formData.get('id') ?? '')
@@ -200,11 +215,12 @@ export async function deleteEvent(formData: FormData) {
   const { count } = await supabase.from('orders').select('id', { count: 'exact', head: true }).eq('event_id', id)
   if (count) redirect(`/panel/eventos/${id}/editar?error=ventas`)
 
-  // El flyer de una fecha secreta está en event_secrets (se borra en cascada con el evento).
-  const { data: secret } = await supabase.from('event_secrets').select('flyer_path').eq('event_id', id).maybeSingle()
-  const { data: deleted, error } = await supabase.from('events').delete().eq('id', id).select('flyer_path, season_id').maybeSingle()
+  // Al borrarla, la base devuelve los puntos de las entradas canjeadas (trigger events_deleted_rewards).
+  // Los flyers de una fecha secreta están en event_secrets (se borra en cascada con el evento).
+  const { data: secret } = await supabase.from('event_secrets').select('flyer_path, flyer_square_path').eq('event_id', id).maybeSingle()
+  const { data: deleted, error } = await supabase.from('events').delete().eq('id', id).select('flyer_path, flyer_square_path, season_id').maybeSingle()
   if (error) redirect(`/panel/eventos/${id}/editar?error=borrar`)
-  const flyers = [deleted?.flyer_path, deleted ? secret?.flyer_path : null].filter((p): p is string => Boolean(p))
+  const flyers = deleted ? [...flyerPaths(deleted), ...flyerPaths(secret)] : []
   if (flyers.length > 0) await supabase.storage.from(FLYERS_BUCKET).remove(flyers)
   updateTag(EVENTS_TAG)
   revalidatePath('/panel/eventos', 'layout')

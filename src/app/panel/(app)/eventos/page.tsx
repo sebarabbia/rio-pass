@@ -5,7 +5,7 @@ import { ActionForm } from '@/components/ActionForm'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { LockIcon } from '@/components/SealedArt'
 import { SubmitButton } from '@/components/SubmitButton'
-import { flyerUrl, upcomingSince } from '@/lib/events'
+import { anyFlyerUrl, upcomingSince } from '@/lib/events'
 import { formatShortDay, formatTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { createClient } from '@/lib/supabase/server'
@@ -29,8 +29,9 @@ type EventRow = {
   starts_at: string
   status: Database['public']['Enums']['event_status']
   flyer_path: string | null
+  flyer_square_path: string | null
   is_locked: boolean
-  secret: { name: string; flyer_path: string | null } | null
+  secret: { name: string; flyer_path: string | null; flyer_square_path: string | null } | null
 }
 
 export default function EventsPage({ searchParams }: PageProps<'/panel/eventos'>) {
@@ -74,7 +75,7 @@ async function Events({ searchParams }: { searchParams: PageProps<'/panel/evento
 
   const eventsQuery = supabase
     .from('events')
-    .select('id, name, starts_at, status, flyer_path, is_locked, secret:event_secrets(name, flyer_path)')
+    .select('id, name, starts_at, status, flyer_path, flyer_square_path, is_locked, secret:event_secrets(name, flyer_path, flyer_square_path)')
     .order('starts_at', { ascending: true })
   const [{ data, error }, { data: numberRows, error: numbersError }] = await Promise.all([
     season ? eventsQuery.eq('season_id', season.id) : eventsQuery.is('season_id', null),
@@ -235,7 +236,7 @@ function EventItem({ event, numbers }: { event: EventRow; numbers?: Numbers }) {
   // Las fechas secretas se listan con su nombre real (en la web dicen "Fecha secreta").
   const secret = event.is_locked ? event.secret : null
   const name = secret?.name ?? event.name
-  const flyer = flyerUrl(secret ? secret.flyer_path : event.flyer_path)
+  const flyer = anyFlyerUrl(secret ?? event)
   const published = event.status === 'publicado'
 
   return (

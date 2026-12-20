@@ -1,5 +1,6 @@
-// Generado desde Supabase (proyecto rio-pass). No editar a mano:
-// regenerar con `npm run db:types` después de cada migración.
+// Generado desde Supabase (proyecto rio-pass) con `npm run db:types` después de cada migración.
+// OJO: el generador no sabe qué columnas de las funciones pueden venir en null; esos "| null"
+// de la sección Functions se agregan a mano (revisar el diff al regenerar).
 export type Json =
   | string
   | number
@@ -30,6 +31,7 @@ export type Database = {
           ticket_id: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           card_id?: string | null
           created_at?: string
@@ -102,6 +104,7 @@ export type Database = {
           method: Database["public"]["Enums"]["scan_method"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_id: string
@@ -145,18 +148,22 @@ export type Database = {
           description: string
           event_id: string
           flyer_path: string | null
+          flyer_square_path: string | null
           name: string
         }
+        ComputedFields: never
         Insert: {
           description?: string
           event_id: string
           flyer_path?: string | null
+          flyer_square_path?: string | null
           name: string
         }
         Update: {
           description?: string
           event_id?: string
           flyer_path?: string | null
+          flyer_square_path?: string | null
           name?: string
         }
         Relationships: [
@@ -171,7 +178,6 @@ export type Database = {
       }
       events: {
         Row: {
-          rrpp_total_cap: number | null
           attendance_points: number
           capacity: number | null
           created_at: string
@@ -179,12 +185,14 @@ export type Database = {
           description: string
           ends_at: string | null
           flyer_path: string | null
+          flyer_square_path: string | null
           hint: string | null
           id: string
           is_locked: boolean
           name: string
           published_at: string | null
           rrpp_invite_quota: number
+          rrpp_total_cap: number | null
           season_id: string | null
           slug: string
           starts_at: string
@@ -192,8 +200,8 @@ export type Database = {
           updated_at: string
           venue: string
         }
+        ComputedFields: never
         Insert: {
-          rrpp_total_cap?: number | null
           attendance_points?: number
           capacity?: number | null
           created_at?: string
@@ -201,12 +209,14 @@ export type Database = {
           description?: string
           ends_at?: string | null
           flyer_path?: string | null
+          flyer_square_path?: string | null
           hint?: string | null
           id?: string
           is_locked?: boolean
           name: string
           published_at?: string | null
           rrpp_invite_quota?: number
+          rrpp_total_cap?: number | null
           season_id?: string | null
           slug: string
           starts_at: string
@@ -215,7 +225,6 @@ export type Database = {
           venue?: string
         }
         Update: {
-          rrpp_total_cap?: number | null
           attendance_points?: number
           capacity?: number | null
           created_at?: string
@@ -223,12 +232,14 @@ export type Database = {
           description?: string
           ends_at?: string | null
           flyer_path?: string | null
+          flyer_square_path?: string | null
           hint?: string | null
           id?: string
           is_locked?: boolean
           name?: string
           published_at?: string | null
           rrpp_invite_quota?: number
+          rrpp_total_cap?: number | null
           season_id?: string | null
           slug?: string
           starts_at?: string
@@ -271,6 +282,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           assigned_at?: string | null
           assigned_by?: string | null
@@ -332,6 +344,7 @@ export type Database = {
           ticket_type_id: string | null
           unit_price: number
         }
+        ComputedFields: never
         Insert: {
           id?: never
           name: string
@@ -376,54 +389,61 @@ export type Database = {
       }
       orders: {
         Row: {
-          mp_preference_id: string | null
-          expires_at: string | null
           attention: string | null
           created_at: string
           currency: string
           delivered_at: string | null
           delivered_by: string | null
+          discount: number
           event_id: string | null
+          expires_at: string | null
           id: string
           kind: Database["public"]["Enums"]["order_kind"]
+          mp_preference_id: string | null
           paid_at: string | null
           pickup_code: string | null
+          redemption_id: string | null
           status: Database["public"]["Enums"]["order_status"]
           total: number
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          mp_preference_id?: string | null
-          expires_at?: string | null
           attention?: string | null
           created_at?: string
           currency?: string
           delivered_at?: string | null
           delivered_by?: string | null
+          discount?: number
           event_id?: string | null
+          expires_at?: string | null
           id?: string
           kind: Database["public"]["Enums"]["order_kind"]
+          mp_preference_id?: string | null
           paid_at?: string | null
           pickup_code?: string | null
+          redemption_id?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           total?: number
           updated_at?: string
           user_id: string
         }
         Update: {
-          mp_preference_id?: string | null
-          expires_at?: string | null
           attention?: string | null
           created_at?: string
           currency?: string
           delivered_at?: string | null
           delivered_by?: string | null
+          discount?: number
           event_id?: string | null
+          expires_at?: string | null
           id?: string
           kind?: Database["public"]["Enums"]["order_kind"]
+          mp_preference_id?: string | null
           paid_at?: string | null
           pickup_code?: string | null
+          redemption_id?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           total?: number
           updated_at?: string
@@ -445,6 +465,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "orders_redemption_id_fkey"
+            columns: ["redemption_id"]
+            isOneToOne: false
+            referencedRelation: "reward_redemptions"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "orders_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
@@ -455,7 +482,6 @@ export type Database = {
       }
       payments: {
         Row: {
-          status_detail: string | null
           amount: number
           created_at: string
           currency: string
@@ -466,11 +492,12 @@ export type Database = {
           provider_preference_id: string | null
           raw: Json | null
           status: Database["public"]["Enums"]["payment_status"]
+          status_detail: string | null
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
-          status_detail?: string | null
           amount: number
           created_at?: string
           currency?: string
@@ -481,11 +508,11 @@ export type Database = {
           provider_preference_id?: string | null
           raw?: Json | null
           status?: Database["public"]["Enums"]["payment_status"]
+          status_detail?: string | null
           updated_at?: string
           user_id?: string | null
         }
         Update: {
-          status_detail?: string | null
           amount?: number
           created_at?: string
           currency?: string
@@ -496,6 +523,7 @@ export type Database = {
           provider_preference_id?: string | null
           raw?: Json | null
           status?: Database["public"]["Enums"]["payment_status"]
+          status_detail?: string | null
           updated_at?: string
           user_id?: string | null
         }
@@ -526,9 +554,12 @@ export type Database = {
           order_id: string | null
           points: number
           reason: Database["public"]["Enums"]["points_reason"]
+          redemption_id: string | null
           season_id: string
+          ticket_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -538,7 +569,9 @@ export type Database = {
           order_id?: string | null
           points: number
           reason: Database["public"]["Enums"]["points_reason"]
+          redemption_id?: string | null
           season_id: string
+          ticket_id?: string | null
           user_id: string
         }
         Update: {
@@ -550,7 +583,9 @@ export type Database = {
           order_id?: string | null
           points?: number
           reason?: Database["public"]["Enums"]["points_reason"]
+          redemption_id?: string | null
           season_id?: string
+          ticket_id?: string | null
           user_id?: string
         }
         Relationships: [
@@ -576,6 +611,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "points_ledger_redemption_id_fkey"
+            columns: ["redemption_id"]
+            isOneToOne: false
+            referencedRelation: "reward_redemptions"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "points_ledger_season_id_fkey"
             columns: ["season_id"]
             isOneToOne: false
@@ -583,8 +625,72 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "points_ledger_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "points_ledger_user_id_fkey"
             columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      points_rules: {
+        Row: {
+          asistencia: number
+          asistencia_perfecta: number
+          compra: number
+          id: boolean
+          invitado_rrpp: number
+          qr_extra: number
+          racha_2: number
+          racha_3: number
+          racha_4: number
+          racha_5: number
+          registro: number
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          asistencia?: number
+          asistencia_perfecta?: number
+          compra?: number
+          id?: boolean
+          invitado_rrpp?: number
+          qr_extra?: number
+          racha_2?: number
+          racha_3?: number
+          racha_4?: number
+          racha_5?: number
+          registro?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          asistencia?: number
+          asistencia_perfecta?: number
+          compra?: number
+          id?: boolean
+          invitado_rrpp?: number
+          qr_extra?: number
+          racha_2?: number
+          racha_3?: number
+          racha_4?: number
+          racha_5?: number
+          registro?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "points_rules_updated_by_fkey"
+            columns: ["updated_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -606,6 +712,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           created_at?: string
@@ -638,32 +745,33 @@ export type Database = {
       }
       profiles: {
         Row: {
-          manager_id: string | null
           avatar_path: string | null
           created_at: string
           email: string | null
           full_name: string
           id: string
+          manager_id: string | null
           phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          manager_id?: string | null
           avatar_path?: string | null
           created_at?: string
           email?: string | null
           full_name?: string
           id: string
+          manager_id?: string | null
           phone?: string | null
           updated_at?: string
         }
         Update: {
-          manager_id?: string | null
           avatar_path?: string | null
           created_at?: string
           email?: string | null
           full_name?: string
           id?: string
+          manager_id?: string | null
           phone?: string | null
           updated_at?: string
         }
@@ -677,6 +785,185 @@ export type Database = {
           },
         ]
       }
+      reward_redemptions: {
+        Row: {
+          cancelled_at: string | null
+          cancelled_by: string | null
+          code: string
+          created_at: string
+          delivered_at: string | null
+          delivered_by: string | null
+          discount_percent: number | null
+          event_id: string | null
+          id: string
+          kind: Database["public"]["Enums"]["reward_kind"]
+          name: string
+          order_id: string | null
+          parent_id: string | null
+          points: number
+          reward_id: string | null
+          status: Database["public"]["Enums"]["redemption_status"]
+          ticket_id: string | null
+          used_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          code?: string
+          created_at?: string
+          delivered_at?: string | null
+          delivered_by?: string | null
+          discount_percent?: number | null
+          event_id?: string | null
+          id?: string
+          kind: Database["public"]["Enums"]["reward_kind"]
+          name: string
+          order_id?: string | null
+          parent_id?: string | null
+          points?: number
+          reward_id?: string | null
+          status?: Database["public"]["Enums"]["redemption_status"]
+          ticket_id?: string | null
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          code?: string
+          created_at?: string
+          delivered_at?: string | null
+          delivered_by?: string | null
+          discount_percent?: number | null
+          event_id?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["reward_kind"]
+          name?: string
+          order_id?: string | null
+          parent_id?: string | null
+          points?: number
+          reward_id?: string | null
+          status?: Database["public"]["Enums"]["redemption_status"]
+          ticket_id?: string | null
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reward_redemptions_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_delivered_by_fkey"
+            columns: ["delivered_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "reward_redemptions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_reward_id_fkey"
+            columns: ["reward_id"]
+            isOneToOne: false
+            referencedRelation: "rewards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rewards: {
+        Row: {
+          caja_weight: number
+          created_at: string
+          description: string
+          discount_percent: number | null
+          id: string
+          is_active: boolean
+          kind: Database["public"]["Enums"]["reward_kind"]
+          name: string
+          photo_path: string | null
+          points: number
+          sort_order: number
+          stock: number | null
+          updated_at: string
+          window_end: string | null
+          window_start: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          caja_weight?: number
+          created_at?: string
+          description?: string
+          discount_percent?: number | null
+          id?: string
+          is_active?: boolean
+          kind?: Database["public"]["Enums"]["reward_kind"]
+          name: string
+          photo_path?: string | null
+          points: number
+          sort_order?: number
+          stock?: number | null
+          updated_at?: string
+          window_end?: string | null
+          window_start?: string | null
+        }
+        Update: {
+          caja_weight?: number
+          created_at?: string
+          description?: string
+          discount_percent?: number | null
+          id?: string
+          is_active?: boolean
+          kind?: Database["public"]["Enums"]["reward_kind"]
+          name?: string
+          photo_path?: string | null
+          points?: number
+          sort_order?: number
+          stock?: number | null
+          updated_at?: string
+          window_end?: string | null
+          window_start?: string | null
+        }
+        Relationships: []
+      }
       rrpp_event_access: {
         Row: {
           enabled: boolean
@@ -686,6 +973,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           enabled?: boolean
           event_id: string
@@ -702,7 +990,29 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "rrpp_event_access_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rrpp_event_access_rrpp_id_fkey"
+            columns: ["rrpp_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rrpp_event_access_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       season_prizes: {
         Row: {
@@ -716,6 +1026,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string
@@ -757,6 +1068,7 @@ export type Database = {
           name: string
           starts_on: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           ends_on: string
@@ -791,6 +1103,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           currency?: string
@@ -833,8 +1146,6 @@ export type Database = {
       }
       tickets: {
         Row: {
-          transferred_at: string | null
-          rrpp_id: string | null
           code: string
           created_at: string
           event_id: string
@@ -845,16 +1156,17 @@ export type Database = {
           issued_by: string | null
           kind: Database["public"]["Enums"]["ticket_kind"]
           order_id: string | null
+          rrpp_id: string | null
           status: Database["public"]["Enums"]["ticket_status"]
           ticket_type_id: string | null
+          transferred_at: string | null
           updated_at: string
           used_at: string | null
           used_by: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
-          transferred_at?: string | null
-          rrpp_id?: string | null
           code?: string
           created_at?: string
           event_id: string
@@ -865,16 +1177,16 @@ export type Database = {
           issued_by?: string | null
           kind: Database["public"]["Enums"]["ticket_kind"]
           order_id?: string | null
+          rrpp_id?: string | null
           status?: Database["public"]["Enums"]["ticket_status"]
           ticket_type_id?: string | null
+          transferred_at?: string | null
           updated_at?: string
           used_at?: string | null
           used_by?: string | null
           user_id?: string | null
         }
         Update: {
-          transferred_at?: string | null
-          rrpp_id?: string | null
           code?: string
           created_at?: string
           event_id?: string
@@ -885,8 +1197,10 @@ export type Database = {
           issued_by?: string | null
           kind?: Database["public"]["Enums"]["ticket_kind"]
           order_id?: string | null
+          rrpp_id?: string | null
           status?: Database["public"]["Enums"]["ticket_status"]
           ticket_type_id?: string | null
+          transferred_at?: string | null
           updated_at?: string
           used_at?: string | null
           used_by?: string | null
@@ -915,17 +1229,17 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "tickets_ticket_type_id_fkey"
-            columns: ["ticket_type_id"]
-            isOneToOne: false
-            referencedRelation: "ticket_types"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "tickets_rrpp_id_fkey"
             columns: ["rrpp_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_ticket_type_id_fkey"
+            columns: ["ticket_type_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_types"
             referencedColumns: ["id"]
           },
           {
@@ -951,6 +1265,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           granted_by?: string | null
@@ -985,6 +1300,20 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_rewards_ranking: {
+        Args: { _season_id: string }
+        Returns: {
+          attendances: number
+          balance: number
+          email: string | null
+          full_name: string
+          is_rrpp: boolean
+          phone: string | null
+          points: number
+          pos: number
+          user_id: string
+        }[]
+      }
       admin_season_ranking: {
         Args: { _league?: string; _season_id: string }
         Returns: {
@@ -997,11 +1326,51 @@ export type Database = {
           user_id: string
         }[]
       }
+      apply_mp_payment: { Args: { _payment: Json }; Returns: Json }
+      cancel_redemption: {
+        Args: { _redemption_id: string }
+        Returns: undefined
+      }
+      claim_reward_entry: {
+        Args: { _event_id: string; _redemption_id: string }
+        Returns: Json
+      }
+      create_ticket_order: {
+        Args: {
+          _buyer: string
+          _event_id: string
+          _items: Json
+          _redemption_id?: string
+        }
+        Returns: Json
+      }
+      deliver_reward: {
+        Args: { _event_id: string; _value: string }
+        Returns: Json
+      }
       door_stats: { Args: { _event_id: string }; Returns: Json }
       event_dashboard: { Args: { _event_id: string }; Returns: Json }
       event_going_counts: {
         Args: { _event_ids: string[] }
-        Returns: { event_id: string; going: number }[]
+        Returns: {
+          event_id: string
+          going: number
+        }[]
+      }
+      event_rrpp_board: {
+        Args: { _event_id: string }
+        Returns: {
+          email: string | null
+          enabled: boolean
+          extra: number
+          full_name: string
+          issued: number
+          manager_id: string | null
+          manager_name: string | null
+          phone: string | null
+          rrpp_id: string
+          used: number
+        }[]
       }
       event_sales_summary: {
         Args: { _event_id: string }
@@ -1020,94 +1389,26 @@ export type Database = {
         Args: { _event_id: string }
         Returns: {
           available: number | null
+          description: string | null
           name: string
           on_sale: boolean
           price: number
           ticket_type_id: string
         }[]
       }
-      event_rrpp_board: {
-        Args: { _event_id: string }
+      get_redemption_by_code: {
+        Args: { _code: string }
         Returns: {
-          email: string | null
-          enabled: boolean
-          extra: number
-          full_name: string
-          issued: number
-          manager_id: string | null
-          manager_name: string | null
-          phone: string | null
-          rrpp_id: string
-          used: number
-        }[]
-      }
-      my_ranking: { Args: { _season_id?: string }; Returns: Json }
-      reveal_event: { Args: { _event_id: string }; Returns: string }
-      rrpp_event_status: {
-        Args: never
-        Returns: {
-          cap: number | null
-          cap_used: number
-          enabled: boolean
-          event_id: string
-          manager_name: string | null
-          pass_code: string | null
-          quota: number
-          used: number
-        }[]
-      }
-      search_door_guests: {
-        Args: { _event_id: string; _query: string }
-        Returns: {
-          code: string
+          created_at: string
+          delivered_at: string | null
           holder: string | null
-          issuer: string | null
-          kind: Database["public"]["Enums"]["ticket_kind"]
-          sector: string | null
-          status: Database["public"]["Enums"]["ticket_status"]
-          used_at: string | null
-        }[]
-      }
-      season_ranking: {
-        Args: { _league?: string; _limit?: number; _season_id?: string }
-        Returns: {
-          attendances: number
-          is_me: boolean
+          kind: Database["public"]["Enums"]["reward_kind"]
           name: string
-          points: number
-          pos: number
+          photo_path: string | null
+          status: Database["public"]["Enums"]["redemption_status"]
+          window_end: string | null
+          window_start: string | null
         }[]
-      }
-      set_rrpp_access: {
-        Args: { _enabled: boolean; _event_id: string; _extra?: number; _rrpp_ids: string[] }
-        Returns: number
-      }
-      set_rrpp_manager: {
-        Args: { _manager_id: string | null; _rrpp_ids: string[] }
-        Returns: number
-      }
-      season_event_numbers: {
-        Args: { _season_id: string }
-        Returns: {
-          courtesies: number
-          entries: number
-          event_id: string
-          issued: number
-          sold: number
-        }[]
-      }
-      set_current_season: { Args: { _season_id: string }; Returns: undefined }
-      set_user_profile: {
-        Args: { _profile: Database["public"]["Enums"]["app_role"]; _user_id: string }
-        Returns: undefined
-      }
-      validate_access: {
-        Args: {
-          _event_id: string
-          _method: Database["public"]["Enums"]["scan_method"]
-          _value: string
-        }
-        Returns: Json
       }
       get_ticket_by_code: {
         Args: { _code: string }
@@ -1143,8 +1444,10 @@ export type Database = {
           issued_by: string | null
           kind: Database["public"]["Enums"]["ticket_kind"]
           order_id: string | null
+          rrpp_id: string | null
           status: Database["public"]["Enums"]["ticket_status"]
           ticket_type_id: string | null
+          transferred_at: string | null
           updated_at: string
           used_at: string | null
           used_by: string | null
@@ -1156,6 +1459,150 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      my_discounts: {
+        Args: { _event_id: string }
+        Returns: {
+          discount_percent: number
+          id: string
+          name: string
+        }[]
+      }
+      my_ranking: { Args: { _season_id?: string }; Returns: Json }
+      my_redemption_windows: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          redemption_id: string
+          window_end: string | null
+          window_start: string | null
+        }[]
+      }
+      my_rewards: { Args: Record<PropertyKey, never>; Returns: Json }
+      redeem_reward: {
+        Args: { _event_id?: string; _reward_id: string }
+        Returns: Json
+      }
+      reveal_event: { Args: { _event_id: string }; Returns: string }
+      reward_entry_events: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          event_id: string
+          free_left: number | null
+          name: string
+          slug: string
+          starts_at: string
+        }[]
+      }
+      rewards_catalog: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          available: boolean
+          caja_options: string[] | null
+          description: string
+          discount_percent: number | null
+          id: string
+          kind: Database["public"]["Enums"]["reward_kind"]
+          name: string
+          photo_path: string | null
+          points: number
+          stock: number | null
+          unavailable_reason: string | null
+          window_end: string | null
+          window_start: string | null
+        }[]
+      }
+      rewards_ranking: {
+        Args: { _limit?: number; _season_id?: string }
+        Returns: {
+          attendances: number
+          is_me: boolean
+          name: string
+          points: number
+          pos: number
+        }[]
+      }
+      rrpp_event_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          cap: number | null
+          cap_used: number
+          enabled: boolean
+          event_id: string
+          manager_name: string | null
+          pass_code: string | null
+          quota: number
+          used: number
+        }[]
+      }
+      search_door_guests: {
+        Args: { _event_id: string; _query: string }
+        Returns: {
+          code: string
+          holder: string | null
+          issuer: string | null
+          kind: Database["public"]["Enums"]["ticket_kind"]
+          sector: string | null
+          status: Database["public"]["Enums"]["ticket_status"]
+          used_at: string | null
+        }[]
+      }
+      season_event_numbers: {
+        Args: { _season_id: string }
+        Returns: {
+          courtesies: number
+          entries: number
+          event_id: string
+          issued: number
+          sold: number
+        }[]
+      }
+      season_ranking: {
+        Args: { _league?: string; _limit?: number; _season_id?: string }
+        Returns: {
+          attendances: number
+          is_me: boolean
+          name: string
+          points: number
+          pos: number
+        }[]
+      }
+      set_current_season: { Args: { _season_id: string }; Returns: undefined }
+      set_rrpp_access: {
+        Args: {
+          _enabled: boolean
+          _event_id: string
+          _extra?: number
+          _rrpp_ids: string[]
+        }
+        Returns: number
+      }
+      set_rrpp_manager: {
+        Args: { _manager_id: string | null; _rrpp_ids: string[] }
+        Returns: number
+      }
+      set_user_profile: {
+        Args: {
+          _profile: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: undefined
+      }
+      transfer_ticket: {
+        Args: {
+          _from: string
+          _ticket_id: string
+          _to_email: string
+          _to_name?: string
+        }
+        Returns: Json
+      }
+      validate_access: {
+        Args: {
+          _event_id: string
+          _method: Database["public"]["Enums"]["scan_method"]
+          _value: string
+        }
+        Returns: Json
       }
       void_ticket: { Args: { _ticket_id: string }; Returns: undefined }
     }
@@ -1177,10 +1624,24 @@ export type Database = {
         | "rechazado"
         | "reembolsado"
         | "cancelado"
-      points_reason: "asistencia" | "compra" | "ajuste" | "premio"
+      points_reason:
+        | "asistencia"
+        | "compra"
+        | "ajuste"
+        | "premio"
+        | "registro"
+        | "racha"
+        | "asistencia_perfecta"
+        | "qr_extra"
+        | "invitado_rrpp"
+        | "devolucion"
+        | "canje"
+        | "canje_devolucion"
+      redemption_status: "pendiente" | "entregado" | "usado" | "cancelado"
+      reward_kind: "retiro" | "entrada" | "descuento" | "caja"
       scan_method: "qr" | "nfc" | "manual"
       scan_result: "permitido" | "rechazado"
-      ticket_kind: "entrada" | "invitacion" | "rrpp"
+      ticket_kind: "entrada" | "invitacion" | "rrpp" | "premio"
       ticket_status: "valido" | "usado" | "anulado"
     }
     CompositeTypes: {
@@ -1328,10 +1789,25 @@ export const Constants = {
         "reembolsado",
         "cancelado",
       ],
-      points_reason: ["asistencia", "compra", "ajuste", "premio"],
+      points_reason: [
+        "asistencia",
+        "compra",
+        "ajuste",
+        "premio",
+        "registro",
+        "racha",
+        "asistencia_perfecta",
+        "qr_extra",
+        "invitado_rrpp",
+        "devolucion",
+        "canje",
+        "canje_devolucion",
+      ],
+      redemption_status: ["pendiente", "entregado", "usado", "cancelado"],
+      reward_kind: ["retiro", "entrada", "descuento", "caja"],
       scan_method: ["qr", "nfc", "manual"],
       scan_result: ["permitido", "rechazado"],
-      ticket_kind: ["entrada", "invitacion", "rrpp"],
+      ticket_kind: ["entrada", "invitacion", "rrpp", "premio"],
       ticket_status: ["valido", "usado", "anulado"],
     },
   },

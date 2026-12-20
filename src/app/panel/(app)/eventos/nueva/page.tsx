@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
+import { sectorSuggestions } from '@/lib/event-defaults'
 import { requireStaff } from '@/lib/panel'
 import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../_components/PanelLoading'
@@ -40,7 +41,11 @@ async function NewEvent({ searchParams }: { searchParams: PageProps<'/panel/even
   const [query] = await Promise.all([searchParams, requireStaff('/panel/eventos/nueva')])
 
   const supabase = await createClient()
-  const { data } = await supabase.from('seasons').select('id, name, is_current').order('starts_on', { ascending: false })
+  const [{ data }, { data: used }] = await Promise.all([
+    supabase.from('seasons').select('id, name, is_current').order('starts_on', { ascending: false }),
+    // Sectores de las últimas fechas, para ofrecerlos con un toque.
+    supabase.from('ticket_types').select('name').order('created_at', { ascending: false }).limit(200),
+  ])
   const seasons = data ?? []
 
   // Se abre con la temporada que se estaba mirando en la lista (o la actual).
@@ -53,7 +58,12 @@ async function NewEvent({ searchParams }: { searchParams: PageProps<'/panel/even
   return (
     <>
       <PageHead back={back} />
-      <EventForm seasons={seasons} defaultSeasonId={seasonId} cancelHref={back} />
+      <EventForm
+        seasons={seasons}
+        defaultSeasonId={seasonId}
+        sectorOptions={sectorSuggestions((used ?? []).map((t) => t.name))}
+        cancelHref={back}
+      />
     </>
   )
 }

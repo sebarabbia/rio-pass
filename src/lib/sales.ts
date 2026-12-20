@@ -11,7 +11,14 @@ type Supabase = Awaited<ReturnType<typeof createClient>>
 
 export const MAX_PER_ORDER = 6
 
-export type OfferItem = { ticket_type_id: string; name: string; price: number; available: number | null; on_sale: boolean }
+export type OfferItem = {
+  ticket_type_id: string
+  name: string
+  description: string | null
+  price: number
+  available: number | null
+  on_sale: boolean
+}
 
 /** Sectores a la venta de una fecha, con disponibilidad al momento (una consulta por request). */
 export const getTicketOffer = cache(async (eventId: string): Promise<OfferItem[]> => {
@@ -29,7 +36,11 @@ const ERRORS: Record<string, string> = {
   sin_cupo: 'No quedan suficientes entradas en ese sector. Probá con menos o con otro sector.',
   maximo_por_compra: `Podés comprar hasta ${MAX_PER_ORDER} entradas por compra.`,
   cantidad_invalida: 'Elegí cuántas entradas querés.',
+  precio_cambio: 'El precio cambió mientras elegías. Revisá el total y volvé a tocar pagar.',
+  compra_reemplazada: 'Abriste otra compra al mismo tiempo. Seguí con esa o volvé a tocar pagar.',
   pedido_vacio: 'Elegí al menos una entrada.',
+  descuento_no_disponible: 'Ese descuento ya se usó o no está disponible. Probá sin él.',
+  descuento_en_uso: 'Ese descuento está reservado en otra compra sin terminar. Esperá 15 minutos o comprá sin él.',
   entrada_no_transferible: 'Esa entrada no se puede pasar.',
   entrada_no_valida: 'Esa entrada ya se usó o fue anulada.',
   evento_pasado: 'La fecha ya pasó.',
@@ -65,8 +76,19 @@ async function callPagos<T>(supabase: Supabase, body: Record<string, unknown>): 
   return { ok: true, ...(data as T) }
 }
 
-export function startCheckout(supabase: Supabase, eventId: string, items: { ticket_type_id: string; quantity: number }[]) {
-  return callPagos<{ order_id: string; init_point: string }>(supabase, { action: 'checkout', event_id: eventId, items })
+/** redemptionId: un canje de descuento de RIO REWARDS para aplicar a esta compra (opcional). */
+export function startCheckout(
+  supabase: Supabase,
+  eventId: string,
+  items: { ticket_type_id: string; quantity: number }[],
+  redemptionId: string | null = null,
+) {
+  return callPagos<{ order_id: string; init_point: string; discount?: number }>(supabase, {
+    action: 'checkout',
+    event_id: eventId,
+    items,
+    redemption_id: redemptionId,
+  })
 }
 
 export function syncOrder(supabase: Supabase, orderId: string, paymentId?: string | null) {

@@ -3,10 +3,12 @@
 import Link from 'next/link'
 import { useActionState, useRef, useState, useTransition, type FormEvent } from 'react'
 import { LockIcon } from '@/components/SealedArt'
-import { DEFAULT_ATTENDANCE_POINTS, DEFAULT_RRPP_CAP, DEFAULT_RRPP_QUOTA, DEFAULT_SECTORS, DEFAULT_VENUE, HINT_MAX, SECRET_EVENT_NAME } from '@/lib/event-defaults'
-import { compressImage, formatBytes, type CompressedImage } from '@/lib/image'
+import { DEFAULT_RRPP_CAP, DEFAULT_RRPP_QUOTA, DEFAULT_VENUE, HINT_MAX, SECRET_EVENT_NAME, sectorSuggestions } from '@/lib/event-defaults'
+import type { CompressedImage } from '@/lib/image'
 import { createClient } from '@/lib/supabase/client'
 import { saveEvent, type EventFormState } from './actions'
+import { FlyerField } from './FlyerField'
+import { SectorPicker } from './SectorPicker'
 
 export type EventFormValues = {
   id: string
@@ -17,11 +19,11 @@ export type EventFormValues = {
   description: string
   status: 'borrador' | 'publicado' | 'cancelado'
   flyerUrl: string | null
+  flyerSquareUrl: string | null
   venue: string
   quota: number
   cap: number | null
   capacity: number | null
-  points: number
   seasonId: string | null
   locked: boolean
   hint: string
@@ -35,74 +37,61 @@ type Props = {
   seasons: Season[]
   /** Al crear: la temporada elegida de entrada ('' = sin temporada). Si falta, la actual. */
   defaultSeasonId?: string
+  /** Al crear: sectores que se ofrecen para tildar. */
+  sectorOptions?: string[]
   cancelHref: string
 }
 
-export function EventForm({ initial, seasons, defaultSeasonId, cancelHref }: Props) {
+export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = sectorSuggestions([]), cancelHref }: Props) {
   const [state, formAction] = useActionState<EventFormState, FormData>(saveEvent, {})
   const [isPending, startTransition] = useTransition()
   const [uploading, setUploading] = useState(false)
-  const [optimizing, setOptimizing] = useState(false)
-  const [flyerInfo, setFlyerInfo] = useState<string | null>(null)
+  const [optimizingFlyer, setOptimizingFlyer] = useState(false)
+  const [optimizingSquare, setOptimizingSquare] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
-  const [preview, setPreview] = useState<string | null>(initial?.flyerUrl ?? null)
-  const [removeFlyer, setRemoveFlyer] = useState(false)
+  // El original que queda a la vista: es lo que se recorta si no hay uno cuadrado.
+  const [flyerPreview, setFlyerPreview] = useState<string | null>(initial?.flyerUrl ?? null)
   const [locked, setLocked] = useState(initial?.locked ?? false)
   const flyer = useRef<CompressedImage | null>(null)
+  const flyerSquare = useRef<CompressedImage | null>(null)
+  const optimizing = optimizingFlyer || optimizingSquare
   const busy = uploading || optimizing || isPending
   const defaultSeason = initial ? (initial.seasonId ?? '') : (defaultSeasonId ?? seasons.find((s) => s.is_current)?.id ?? '')
-  // Con "Quitar el flyer actual" marcado (y sin uno nuevo), la vista previa se apaga.
-  const removingCurrent = removeFlyer && preview === (initial?.flyerUrl ?? null)
 
-  // Cualquier foto sirve: se achica y recomprime en el celular antes de subirla.
-  async function onFlyerChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    setLocalError(null)
-    setFlyerInfo(null)
-    flyer.current = null
-    if (!file) return setPreview(initial?.flyerUrl ?? null)
-    if (!file.type.startsWith('image/')) {
-      e.target.value = ''
-      return setLocalError('El flyer tiene que ser una imagen.')
+  // Los flyers se suben directo del navegador a Supabase Storage (las políticas RLS
+  // verifican que seas organizador) y al servidor solo viajan sus rutas. Así no
+  // chocamos con el límite de tamaño de las Server Actions / Vercel.
+  async function uploadFlyers(formData: FormData) {
+    const images = [
+      { field: 'flyerPath', image: flyer.current },
+      { field: 'flyerSquarePath', image: flyerSquare.current },
+    ]
+    const storage = createClient().storage.from('event-flyers')
+    const uploaded: string[] = []
+    for (const { field, image } of images) {
+      if (!image) continue
+      const path = `${crypto.randomUUID()}.${image.ext}`
+      const { error } = await storage.upload(path, image.file, { contentType: image.file.type, cacheControl: '31536000' })
+      if (error) {
+        if (uploaded.length > 0) await storage.remove(uploaded) // que no quede una suelta
+        return false
+      }
+      uploaded.push(path)
+      formData.set(field, path)
     }
-    setOptimizing(true)
-    try {
-      const result = await compressImage(file)
-      flyer.current = result
-      setPreview(URL.createObjectURL(result.file))
-      setFlyerInfo(
-        result.file.size < result.originalBytes
-          ? `Optimizado: de ${formatBytes(result.originalBytes)} a ${formatBytes(result.file.size)}.`
-          : `Listo (${formatBytes(result.file.size)}).`,
-      )
-    } catch {
-      e.target.value = ''
-      setPreview(initial?.flyerUrl ?? null)
-      setLocalError('No se pudo abrir esa imagen. Probá exportarla como JPG o PNG.')
-    } finally {
-      setOptimizing(false)
-    }
+    return true
   }
 
-  // El flyer se sube directo del navegador a Supabase Storage (las políticas RLS
-  // verifican que seas organizador) y al servidor solo viaja su ruta. Así no
-  // chocamos con el límite de tamaño de las Server Actions / Vercel.
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setLocalError(null)
     const formData = new FormData(e.currentTarget)
-    formData.delete('flyer')
 
-    if (flyer.current) {
+    if (flyer.current || flyerSquare.current) {
       setUploading(true)
-      const { file, ext } = flyer.current
-      const path = `${crypto.randomUUID()}.${ext}`
-      const { error } = await createClient()
-        .storage.from('event-flyers')
-        .upload(path, file, { contentType: file.type, cacheControl: '31536000' })
+      const ok = await uploadFlyers(formData)
       setUploading(false)
-      if (error) return setLocalError('No se pudo subir el flyer. Revisá tu conexión y probá de nuevo.')
-      formData.set('flyerPath', path)
+      if (!ok) return setLocalError('No se pudo subir el flyer. Revisá tu conexión y probá de nuevo.')
     }
 
     startTransition(() => formAction(formData))
@@ -189,31 +178,43 @@ export function EventForm({ initial, seasons, defaultSeasonId, cancelHref }: Pro
           <h2 id="ef-flyer" className="pn-panel-title">
             Flyer y texto
           </h2>
-          <div className="pn-ev-flyer">
-            <div className={`pn-ev-flyer-preview${removingCurrent ? ' is-removed' : ''}`}>
-              {preview ? (
-                // eslint-disable-next-line @next/next/no-img-element -- vista previa local
-                <img src={preview} alt="Vista previa del flyer" />
-              ) : (
-                <span>Sin flyer</span>
-              )}
-            </div>
-            <div className="pn-field">
-              <label htmlFor="flyer" className="pn-label">
-                Flyer
-              </label>
-              <input id="flyer" name="flyer" type="file" className="pn-ev-file" accept="image/*" onChange={onFlyerChange} aria-describedby="flyer-help" />
-              <p id="flyer-help" className="pn-hint" aria-live="polite">
-                {optimizing ? 'Optimizando imagen…' : (flyerInfo ?? 'Cualquier imagen: se achica sola antes de subirse. Ideal vertical (4:5).')}
-              </p>
-              {initial?.flyerUrl && (
-                <label className="pn-check">
-                  <input type="checkbox" name="removeFlyer" checked={removeFlyer} onChange={(e) => setRemoveFlyer(e.target.checked)} />
-                  <span>Quitar el flyer actual</span>
-                </label>
-              )}
-            </div>
-          </div>
+          <FlyerField
+            id="flyer"
+            label="Flyer original"
+            hint="Cualquier imagen: se achica sola antes de subirse. Ideal vertical (4:5). Se ve en la home y al compartir el link."
+            currentUrl={initial?.flyerUrl ?? null}
+            removeName="removeFlyer"
+            removeLabel="Quitar el flyer actual"
+            onImage={(image) => {
+              flyer.current = image
+            }}
+            onPreview={setFlyerPreview}
+            onBusy={setOptimizingFlyer}
+          />
+          <FlyerField
+            id="flyerSquare"
+            square
+            label={
+              <>
+                Flyer cuadrado (para la página de la fecha) <span className="pn-ev-opt">(opcional)</span>
+              </>
+            }
+            hint="Es lo primero que se ve en la página de la fecha. Si la imagen no es cuadrada, se recorta al centro."
+            currentUrl={initial?.flyerSquareUrl ?? null}
+            removeName="removeFlyerSquare"
+            removeLabel="Quitar el flyer cuadrado actual"
+            fallbackUrl={flyerPreview}
+            fallbackNote="Sin uno cuadrado, en la página se usa el original recortado así, desde arriba."
+            currentNotice={
+              flyerPreview !== (initial?.flyerUrl ?? null)
+                ? 'Cambiaste el flyer original y este cuadrado sigue siendo el de antes. Subí uno nuevo o quitalo.'
+                : null
+            }
+            onImage={(image) => {
+              flyerSquare.current = image
+            }}
+            onBusy={setOptimizingSquare}
+          />
 
           <div className="pn-field">
             <label htmlFor="description" className="pn-label">
@@ -238,15 +239,7 @@ export function EventForm({ initial, seasons, defaultSeasonId, cancelHref }: Pro
               .
             </p>
           ) : (
-            <div className="pn-field">
-              <label htmlFor="sectors" className="pn-label">
-                Sectores
-              </label>
-              <input id="sectors" name="sectors" maxLength={200} defaultValue={DEFAULT_SECTORS.join(', ')} aria-describedby="sectors-help" />
-              <p id="sectors-help" className="pn-hint">
-                Separados por coma. Se muestran en la web y se eligen al generar cada QR. Los precios y cupos se cargan después, en Entradas.
-              </p>
-            </div>
+            <SectorPicker suggestions={sectorOptions} />
           )}
 
           <div className="pn-field">
@@ -278,7 +271,7 @@ export function EventForm({ initial, seasons, defaultSeasonId, cancelHref }: Pro
             </div>
             <div className="pn-field">
               <label htmlFor="cap" className="pn-label">
-                Tope total de QR de RRPP
+                Tope de QR sin cargo
               </label>
               <input
                 id="cap"
@@ -294,18 +287,17 @@ export function EventForm({ initial, seasons, defaultSeasonId, cancelHref }: Pro
             </div>
           </div>
           <p id="quota-help" className="pn-hint">
-            Los QR por RRPP incluyen el suyo. Al llegar al tope (propios y regalados), nadie puede regalar más. Vacío es sin tope.
+            Los QR por RRPP incluyen el suyo. El tope suma los QR de RRPP (propios y regalados) y las entradas canjeadas con
+            puntos: al llegar, no se puede regalar ni canjear más. Vacío es sin tope.
           </p>
 
-          <div className="pn-field">
-            <label htmlFor="points" className="pn-label">
-              Puntos por venir
-            </label>
-            <input id="points" name="points" type="number" inputMode="numeric" min={0} max={1000} defaultValue={initial?.points ?? DEFAULT_ATTENDANCE_POINTS} required aria-describedby="points-help" />
-            <p id="points-help" className="pn-hint">
-              Se suman al validar el ingreso en la puerta (una vez por persona). Una fecha especial puede valer más.
-            </p>
-          </div>
+          <p className="pn-hint">
+            Los puntos que suma cada persona son iguales en todas las fechas: se cambian en{' '}
+            <Link href="/panel/puntos/reglas" className="pn-link">
+              Reglas de puntos
+            </Link>
+            .
+          </p>
         </section>
 
         <section className="pn-panel" aria-labelledby="ef-publicacion">
@@ -330,11 +322,17 @@ export function EventForm({ initial, seasons, defaultSeasonId, cancelHref }: Pro
             <label htmlFor="status" className="pn-label">
               Estado
             </label>
-            <select id="status" name="status" defaultValue={initial?.status ?? 'borrador'}>
+            <select id="status" name="status" defaultValue={initial?.status ?? 'borrador'} aria-describedby={initial ? 'status-hint' : undefined}>
               <option value="borrador">Borrador (no se ve en la web)</option>
               <option value="publicado">Publicada (visible para todos)</option>
               <option value="cancelado">Cancelada (no se ve en la web)</option>
             </select>
+            {initial && (
+              <span id="status-hint" className="pn-hint">
+                Al cancelarla, las entradas canjeadas se anulan y los puntos vuelven solos. Las compras se devuelven desde
+                Vendidas y cortesías.
+              </span>
+            )}
           </div>
         </section>
       </div>

@@ -28,22 +28,27 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promi
 
 /**
  * Achica y recomprime una imagen hasta que pese menos de ~1,5 MB.
+ * Con `square` la recorta al cuadrado central (flyer cuadrado, fotos de premios).
  * Prefiere WebP (más liviano); si el navegador no lo sabe generar, usa JPEG.
  * Lanza un error si el navegador no puede abrir el formato (p. ej. HEIC en Chrome).
  */
-export async function compressImage(input: File): Promise<CompressedImage> {
+export async function compressImage(input: File, { square = false }: { square?: boolean } = {}): Promise<CompressedImage> {
   const img = await loadImage(input)
-  let scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight))
+  const side = Math.min(img.naturalWidth, img.naturalHeight)
+  const crop = square
+    ? { x: (img.naturalWidth - side) / 2, y: (img.naturalHeight - side) / 2, width: side, height: side }
+    : { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight }
+  let scale = Math.min(1, MAX_SIDE / Math.max(crop.width, crop.height))
 
   for (let attempt = 0; attempt < 4; attempt++) {
     const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+    canvas.width = Math.max(1, Math.round(crop.width * scale))
+    canvas.height = Math.max(1, Math.round(crop.height * scale))
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('No se pudo procesar la imagen')
     ctx.fillStyle = '#ffffff' // por si es un PNG con transparencia
     ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height)
 
     for (const quality of QUALITIES) {
       let blob = await toBlob(canvas, 'image/webp', quality)

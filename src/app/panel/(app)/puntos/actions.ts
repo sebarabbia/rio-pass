@@ -1,7 +1,8 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, updateTag } from 'next/cache'
 import { requireOrganizer } from '@/lib/organizer'
+import { PODIUM_TAG } from '@/lib/rewards'
 
 export type AdjustPointsState = {
   error?: string
@@ -14,8 +15,8 @@ const UUID_RE = /^[0-9a-f-]{36}$/
 
 /**
  * Carga un movimiento manual de puntos: un ajuste (+ o -, para corregir) o un
- * bonus (motivo "premio", siempre positivo). Los puntos de asistencia los suma
- * solo la puerta. RLS también exige organizador y motivo ajuste/premio.
+ * bonus (motivo "premio", siempre positivo). Los demás puntos los suma la base
+ * según las reglas. RLS también exige organizador y motivo ajuste/premio.
  */
 export async function adjustPoints(_prev: AdjustPointsState, formData: FormData): Promise<AdjustPointsState> {
   const supabase = await requireOrganizer()
@@ -42,6 +43,7 @@ export async function adjustPoints(_prev: AdjustPointsState, formData: FormData)
   if (error) return { error: 'No se pudieron cargar los puntos.', values }
 
   revalidatePath('/panel/puntos', 'layout')
-  revalidatePath('/ranking')
+  revalidatePath('/rewards')
+  updateTag(PODIUM_TAG) // la home muestra los primeros puestos
   return { message: `Movimiento cargado: ${points > 0 ? `+${points}` : points} puntos` }
 }

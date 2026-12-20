@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { getEventDashboard, type EventDashboard, type OriginCounts } from '@/lib/dashboard'
+import { freeQrUsed, getEventDashboard, type EventDashboard, type OriginCounts } from '@/lib/dashboard'
 import { formatMoney } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { PanelLoading } from '../../../_components/PanelLoading'
@@ -44,7 +44,7 @@ async function Summary({ params }: Props) {
   const base = `/panel/eventos/${id}`
   const empty = dash.tickets.issued === 0
   // Sin QR igual puede haber algo que contar (p. ej. lecturas rechazadas en la puerta).
-  const moved = dash.revenue.orders > 0 || dash.door.allowed > 0 || dash.door.rejected > 0
+  const moved = dash.revenue.orders > 0 || dash.door.allowed > 0 || dash.door.rejected > 0 || hasRewards(dash)
 
   return (
     <>
@@ -114,6 +114,10 @@ function Hero({ dash, base }: DashBase) {
 
 // ---------------------------------------------------------------- Cifras secundarias
 
+function hasRewards({ rewards }: EventDashboard) {
+  return rewards.redeemed > 0 || rewards.delivered > 0
+}
+
 function Figures({ dash }: Dash) {
   const { issued } = dash.tickets
   const { allowed, rejected } = dash.door
@@ -135,6 +139,17 @@ function Figures({ dash }: Dash) {
       sub: reads > 0 ? `de ${plural(reads, 'lectura', 'lecturas')}` : 'Sin lecturas todavía',
     },
   ]
+  if (hasRewards(dash)) {
+    const { redeemed, delivered } = dash.rewards
+    items.push({
+      key: 'premios',
+      label: 'Premios entregados',
+      value: formatCount(delivered),
+      // No es un "X de Y": los canjes de la fecha incluyen entradas libres, que no se entregan, y no
+      // incluyen cajas sorpresa, que no son de una fecha aunque su premio se retire esa noche.
+      sub: redeemed > 0 ? `${plural(redeemed, 'canje', 'canjes')} para esta fecha, con entradas libres y sin cajas sorpresa` : null,
+    })
+  }
 
   return (
     <section className="pn-panel is-flush pn-rs-figs-panel" aria-label="Números de la fecha">
@@ -175,7 +190,7 @@ function ByDay({ dash }: Dash) {
         {weekly && <p className="pn-panel-note">Por semana</p>}
       </div>
       {present.length === 0 ? (
-        <p className="pn-muted">Todavía no hay compras, cortesías ni invitados de RRPP.</p>
+        <p className="pn-muted">Todavía no hay compras, cortesías, invitados de RRPP ni entradas canjeadas.</p>
       ) : (
         <>
           <Legend items={present.map((o) => ({ key: o, label: ORIGIN_LABEL[o] }))} />
@@ -366,7 +381,8 @@ function TopRrpp({ dash, base }: DashBase) {
           <h2 id="rs-rrpp" className="pn-panel-title">RRPP que más traen</h2>
           {cap !== null && (
             <p className="pn-panel-note">
-              {formatCount(dash.by_origin.rrpp)} de {formatCount(cap)} lugares para invitados de RRPP
+              {formatCount(freeQrUsed(dash.by_origin))} de {formatCount(cap)} QR sin cargo: invitados y pases de RRPP, y entradas
+              canjeadas
             </p>
           )}
         </div>

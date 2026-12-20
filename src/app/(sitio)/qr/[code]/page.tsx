@@ -4,11 +4,18 @@ import { cache, Suspense } from 'react'
 import { Logo } from '@/components/Logo'
 import { PageLoading } from '@/components/PageStates'
 import { formatLongDay, formatShortDay, formatTime } from '@/lib/format'
+import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createPublicClient } from '@/lib/supabase/public'
 
 const CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
-const KIND_LABEL = { invitacion: 'Invitación', entrada: 'Entrada', rrpp: 'QR de RRPP' } as const
+// Lo que dice arriba de la entrada.
+const TICKET_TAG: Record<TicketKind, string> = {
+  invitacion: 'Invitación sin cargo',
+  entrada: 'Entrada',
+  rrpp: 'RRPP · intransferible',
+  premio: 'Entrada canjeada con puntos',
+}
 
 // Se usa en la metadata (vista previa de WhatsApp) y en la página: una sola consulta por request.
 const getTicket = cache(async (code: string) => {
@@ -22,7 +29,7 @@ export async function generateMetadata({ params }: PageProps<'/qr/[code]'>): Pro
   const ticket = await getTicket(code)
   const robots = { index: false, follow: false }
   if (!ticket) return { title: 'QR no encontrado', robots }
-  const kind = KIND_LABEL[ticket.kind]
+  const kind = TICKET_KIND_LABEL[ticket.kind]
   const title = `${kind} · ${ticket.event_name}`
   const description = `${ticket.holder_name ? `${ticket.holder_name}: ` : ''}${formatLongDay(ticket.event_starts_at)} · ${formatTime(ticket.event_starts_at)} h · ${ticket.event_venue}. Mostrá tu QR en la puerta.`
   return { title, description, robots, openGraph: { title, description }, twitter: { title, description } }
@@ -56,9 +63,7 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
         <div className="ticket-top">
           <div className="ticket-brand">
             <Logo className="ticket-logo" title="Rio" />
-            <span className="ticket-kind">
-              {ticket.kind === 'invitacion' ? 'Invitación sin cargo' : ticket.kind === 'rrpp' ? 'RRPP · intransferible' : 'Entrada'}
-            </span>
+            <span className="ticket-kind">{TICKET_TAG[ticket.kind]}</span>
           </div>
           <h1 className="ticket-event">{ticket.event_name}</h1>
           <dl className="ticket-meta">
@@ -99,10 +104,16 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
       <Link href={`/eventos/${ticket.event_slug}`} className="btn btn-secondary btn-block">
         Ver el evento
       </Link>
-      <p className="muted small center-text">
-        Con cuenta en Rio Pass sumás puntos cada noche que venís y entrás al <Link href="/ranking">ranking</Link>.{' '}
-        <Link href="/registro">Creá tu cuenta</Link>.
-      </p>
+      {ticket.kind === 'premio' ? (
+        <p className="muted small center-text">
+          Esta entrada se canjeó con puntos. <Link href="/rewards">Mirá qué más se puede canjear en RIO REWARDS</Link>.
+        </p>
+      ) : (
+        <p className="muted small center-text">
+          Cada noche que venís suma puntos, y los puntos se cambian por premios.{' '}
+          <Link href="/rewards">Sumá puntos en RIO REWARDS</Link> o <Link href="/registro">creá tu cuenta</Link>.
+        </p>
+      )}
     </div>
   )
 }

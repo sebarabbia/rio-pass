@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath, updateTag } from 'next/cache'
+import { chars, cleanSectorName, SECTOR_DESCRIPTION_MAX, SECTOR_NAME_MAX } from '@/lib/event-defaults'
 import { EVENTS_TAG } from '@/lib/events'
 import { fromLocalDateTime } from '@/lib/format'
 import { requireOrganizer } from '@/lib/organizer'
@@ -25,15 +26,17 @@ function parsePrice(raw: string) {
 
 type SectorFields = {
   name: string
+  description: string | null
   price: number
   quantity: number | null
   sales_start_at: string | null
   sales_end_at: string | null
 }
 
-/** Nombre, precio, cupo online y ventana de venta de un sector, validados. */
+/** Nombre, descripción, precio, cupo online y ventana de venta de un sector, validados. */
 function readSector(formData: FormData): { error: string } | { fields: SectorFields } {
-  const name = String(formData.get('name') ?? '').trim().replace(/\s+/g, ' ')
+  const name = cleanSectorName(String(formData.get('name') ?? ''))
+  const description = String(formData.get('description') ?? '').trim().replace(/\s+/g, ' ') || null
   const price = parsePrice(String(formData.get('price') ?? ''))
   const quantityRaw = String(formData.get('quantity') ?? '').trim()
   const quantity = quantityRaw === '' ? null : Number(quantityRaw)
@@ -42,7 +45,8 @@ function readSector(formData: FormData): { error: string } | { fields: SectorFie
   const salesStart = startsRaw ? fromLocalDateTime(startsRaw) : null
   const salesEnd = endsRaw ? fromLocalDateTime(endsRaw) : null
 
-  if (name.length < 2 || name.length > 60) return { error: 'El nombre del sector tiene que tener entre 2 y 60 letras.' }
+  if (chars(name) < 2 || chars(name) > SECTOR_NAME_MAX) return { error: `El nombre del sector tiene que tener entre 2 y ${SECTOR_NAME_MAX} letras.` }
+  if (description && chars(description) > SECTOR_DESCRIPTION_MAX) return { error: `La descripción puede tener hasta ${SECTOR_DESCRIPTION_MAX} caracteres.` }
   if (!Number.isFinite(price) || price < 0 || price > 10_000_000) return { error: 'No se entiende el precio. Escribilo así: 5000 o 5.000.' }
   if (price > 0 && price < 100) return { error: `¿Seguro que la entrada vale $ ${price}? Si son miles, escribilo completo: ${price}000.` }
   if (quantity !== null && (!Number.isInteger(quantity) || quantity < 0 || quantity > 100_000)) {
@@ -51,7 +55,7 @@ function readSector(formData: FormData): { error: string } | { fields: SectorFie
   if ((startsRaw && !salesStart) || (endsRaw && !salesEnd)) return { error: 'Revisá las fechas de la venta.' }
   if (salesStart && salesEnd && salesEnd <= salesStart) return { error: 'El fin de la venta tiene que ser después del inicio.' }
 
-  return { fields: { name, price, quantity, sales_start_at: salesStart, sales_end_at: salesEnd } }
+  return { fields: { name, description, price, quantity, sales_start_at: salesStart, sales_end_at: salesEnd } }
 }
 
 /** Los nombres no se repiten en una fecha (sin importar mayúsculas), ni con los desactivados. */
@@ -94,7 +98,7 @@ function revalidate(eventId: string) {
   updateTag(EVENTS_TAG)
 }
 
-/** Nombre, precio, cupo online y ventana de venta de un sector. */
+/** Nombre, descripción, precio, cupo online y ventana de venta de un sector. */
 export async function updateTicketType(formData: FormData): Promise<Result> {
   const supabase = await requireOrganizer()
   const id = String(formData.get('id') ?? '')

@@ -228,7 +228,15 @@
 }
 .pn .pn-ev-flyer-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .pn .pn-ev-flyer-preview.is-removed img { opacity: 0.3; }
-.pn .pn-ev-file { max-width: 100%; color: var(--pn-gray); font: inherit; font-size: 0.875rem; }
+/* Igual que en la web: si se usa el original, se ve desde arriba. */
+.pn .pn-ev-flyer-preview.is-square { aspect-ratio: 1; }
+.pn .pn-ev-flyer-preview.is-square img { object-position: top; }
+.pn .pn-ev-flyer + .pn-ev-flyer { padding-top: 18px; border-top: 1px solid var(--pn-line-soft); }
+.pn .pn-ev-flyer-state { display: grid; gap: 6px; }
+.pn .pn-ev-flyer-state:empty { display: none; }
+/* El input de archivo tiene un ancho mínimo propio: sin esto, en el celular ensancha la página. */
+.pn .pn-ev-flyer .pn-field { grid-template-columns: minmax(0, 1fr); }
+.pn .pn-ev-file { width: 100%; max-width: 100%; color: var(--pn-gray); font: inherit; font-size: 0.875rem; }
 .pn .pn-ev-file::file-selector-button {
   margin-right: 12px;
   min-height: 36px;
@@ -245,6 +253,52 @@
 @media (max-width: 479px) {
   .pn .pn-ev-flyer { grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
   .pn .pn-ev-flyer-preview { width: 88px; }
+}
+
+/* Sectores de una fecha nueva: se tildan los que van. */
+.pn .pn-sectors { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.pn .pn-sectors > legend { padding: 0; margin-bottom: 8px; }
+.pn .pn-sector-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pn .pn-sector {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid var(--pn-input);
+  border-radius: 8px;
+  background: var(--pn-paper);
+  font-size: 0.875rem;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.pn .pn-sector:hover { border-color: var(--pn-gray); }
+.pn .pn-sector.is-on { border-color: var(--pn-slate); background: var(--pn-line-soft); font-weight: 600; }
+.pn .pn-sector label { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; padding: 6px 12px 6px 10px; cursor: pointer; }
+.pn .pn-sector label > span { min-width: 0; overflow-wrap: anywhere; }
+.pn .pn-sector input { flex: none; margin: 0; }
+.pn .pn-sector label:has(input:disabled) { color: var(--pn-gray); cursor: not-allowed; }
+.pn .pn-sector button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--pn-input);
+  border-radius: 0 7px 7px 0;
+  background: none;
+  color: var(--pn-gray);
+  cursor: pointer;
+}
+.pn .pn-sector button:hover { background: var(--pn-bad-soft); color: var(--pn-bad); }
+.pn .pn-sector-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.pn .pn-sector-add .pn-btn { min-height: 40px; }
+.pn .pn-sectors [role='status']:empty { display: none; }
+@media (max-width: 719px) {
+  .pn .pn-sector label { min-height: 44px; }
+  .pn .pn-sector button { width: 44px; }
+  .pn .pn-sector-add :is(input, .pn-btn) { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pn .pn-sector { transition: none; }
 }
 
 /* ---------------------------------------------------------------- Editar: revelar y eliminar */

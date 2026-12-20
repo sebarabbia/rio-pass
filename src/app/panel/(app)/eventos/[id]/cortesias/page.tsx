@@ -39,7 +39,7 @@ async function Courtesies({ params, searchParams }: Props) {
   if (legacy.size > 1) redirect(`/panel/eventos/${id}/vendidas?${legacy.toString()}`)
 
   const supabase = await createClient()
-  // Cortesías del panel: invitaciones que no son de un RRPP.
+  // Cortesías del panel: invitaciones que no son de un RRPP (las entradas canjeadas con puntos son kind 'premio').
   const [{ data: event }, { data: tickets }, { count }, origin] = await Promise.all([
     supabase.from('events').select('id, name, starts_at, ticket_types(id, name, sort_order, is_active)').eq('id', id).maybeSingle(),
     supabase
@@ -79,8 +79,8 @@ async function Courtesies({ params, searchParams }: Props) {
           <h2 id="h-enviar" className="pn-panel-title">Enviar una cortesía</h2>
         </div>
         <p className="pn-muted pn-small">
-          Como organizador regalás sin límite y tus cortesías no cuentan para el tope de RRPP. El QR queda en la cuenta del
-          invitado y se lo mandás por WhatsApp.
+          Como organizador regalás sin límite y tus cortesías no cuentan para el tope de QR sin cargo. El QR queda en la
+          cuenta del invitado y se lo mandás por WhatsApp.
         </p>
         {/* Fecha secreta: los mensajes a los invitados usan el nombre público ("Fecha secreta"). */}
         <InvitationForm eventId={event.id} eventName={event.name} when={when} origin={origin} sectors={sectors} />

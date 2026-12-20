@@ -166,6 +166,7 @@ type OrderDraft = {
   superseded_preferences?: string[]
   order_id: string
   total: number
+  discount: number
   expires_at: string
   event_name: string
   buyer_email: string | null
@@ -173,11 +174,18 @@ type OrderDraft = {
   items: { ticket_type_id: string; name: string; quantity: number; unit_price: number }[]
 }
 
-async function checkout(userId: string, eventId: unknown, items: unknown) {
+async function checkout(userId: string, eventId: unknown, items: unknown, redemptionId: unknown) {
   if (!MP_TOKEN) throw new AppError('mp_no_configurado', 503)
   if (typeof eventId !== 'string' || !UUID_RE.test(eventId) || !Array.isArray(items)) throw new AppError('pedido_vacio')
+  // Canje de descuento RIO REWARDS (opcional): la base valida que sea de esta persona y que no se haya usado.
+  if (redemptionId != null && (typeof redemptionId !== 'string' || !UUID_RE.test(redemptionId))) throw new AppError('descuento_no_disponible')
 
-  const { data, error } = await admin.rpc('create_ticket_order', { _buyer: userId, _event_id: eventId, _items: items })
+  const { data, error } = await admin.rpc('create_ticket_order', {
+    _buyer: userId,
+    _event_id: eventId,
+    _items: items,
+    _redemption_id: redemptionId ?? null,
+  })
   if (error) throw new AppError(error.message?.match(/^[a-z_]+$/) ? error.message : 'pedido_invalido')
   const order = data as OrderDraft
 
@@ -219,21 +227,37 @@ async function checkout(userId: string, eventId: unknown, items: unknown) {
   } catch (err) {
     // Si Mercado Pago no creó el pago, se libera la reserva al toque (no 15 minutos después).
     await admin.from('orders').update({ status: 'cancelado' }).eq('id', order.order_id).eq('status', 'pendiente')
+    await expirePreferences(order.superseded_preferences ?? [])
     throw err
   }
-  await admin.from('orders').update({ mp_preference_id: created.id }).eq('id', order.order_id)
+  // Con dos compras casi a la vez, la otra pudo cancelar este pedido mientras respondía Mercado
+  // Pago: ese link también se vence, para que no se pague dos veces con el mismo descuento.
+  const { data: alive, error: saveError } = await admin
+    .from('orders')
+    .update({ mp_preference_id: created.id })
+    .eq('id', order.order_id)
+    .eq('status', 'pendiente')
+    .select('id')
+    .maybeSingle()
+  const replaced = !saveError && !alive
   // Las reservas anteriores de esta persona ya se liberaron: se vencen sus pagos en
   // Mercado Pago para que no se paguen sin cupo (si falla, queda el aviso "sin_cupo").
+  await expirePreferences([...(order.superseded_preferences ?? []), ...(replaced ? [created.id] : [])])
+  if (replaced) throw new AppError('compra_reemplazada')
+  // init_point sirve tanto con credenciales de prueba como de producción (sandbox_init_point ya no se usa).
+  return { order_id: order.order_id, init_point: created.init_point, discount: Number(order.discount) }
+}
+
+/** Vence links de pago en Mercado Pago. Si alguno falla, se sigue: un pago tardío queda avisado en Vendidas. */
+async function expirePreferences(ids: string[]) {
   await Promise.allSettled(
-    (order.superseded_preferences ?? []).map((id) =>
+    ids.map((id) =>
       mp(`/checkout/preferences/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: JSON.stringify({ expires: true, expiration_date_to: mpDate(new Date()) }),
       }),
     ),
   )
-  // init_point sirve tanto con credenciales de prueba como de producción (sandbox_init_point ya no se usa).
-  return { order_id: order.order_id, init_point: created.init_point }
 }
 
 async function loadOrder(orderId: unknown, user: { id: string; isOrganizer: boolean }) {
@@ -339,7 +363,7 @@ Deno.serve(async (req) => {
       case 'status':
         return json({ configured: Boolean(MP_TOKEN), test_mode: TEST_MODE })
       case 'checkout':
-        return json(await checkout(user.id, body.event_id, body.items))
+        return json(await checkout(user.id, body.event_id, body.items, body.redemption_id))
       case 'sync':
         return json(await sync(user, body.order_id, body.payment_id))
       case 'refund':

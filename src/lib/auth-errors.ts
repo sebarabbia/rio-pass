@@ -9,7 +9,9 @@ export function safeNext(value: FormDataEntryValue | string | null | undefined, 
   try {
     const url = new URL(next, 'https://rio.invalid')
     if (url.origin !== 'https://rio.invalid') return fallback
-    return url.pathname + url.search + url.hash
+    // Al resolver "/.//otro.com" o "/x/..//otro.com" la ruta queda "//otro.com": también es otro sitio.
+    const path = url.pathname + url.search + url.hash
+    return path.startsWith('//') ? fallback : path
   } catch {
     return fallback
   }

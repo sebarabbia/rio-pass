@@ -54,7 +54,7 @@ img { max-width: 100%; display: block; }
 ::selection { background: rgba(255, 255, 255, 0.25); }
 
 /* Cormorant usa números "antiguos" por defecto (el 1 parece una I). */
-.page-title, .hero-title, .event-name, .card-title, .points-value, .section-title { font-variant-numeric: lining-nums; }
+.page-title, .hero-title, .event-name, .card-title, .section-title { font-variant-numeric: lining-nums; }
 
 .mono { font-family: var(--mono); letter-spacing: 0.03em; }
 .muted { color: var(--muted); }
@@ -240,8 +240,6 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .event-card:hover { border-color: var(--line-strong); }
 .event-flyer { aspect-ratio: 4 / 5; background: var(--bg-deep); }
 .event-flyer img { width: 100%; height: 100%; object-fit: cover; }
-.event-flyer-empty { width: 100%; height: 100%; min-height: 200px; display: grid; place-items: center; background: var(--bg-deep); }
-.event-flyer-logo { width: 40%; height: auto; color: rgba(255, 255, 255, 0.35); }
 .event-body { padding: 14px 16px 18px; display: grid; gap: 4px; }
 .event-date { color: var(--muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; }
 .event-name { font-family: var(--serif); font-size: 1.7rem; font-weight: 600; line-height: 1.1; }
@@ -252,7 +250,6 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .event-detail { gap: 12px; }
 .event-detail-flyer { margin: 6px 0 8px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-deep); }
 .event-detail-flyer img { width: 100%; height: auto; }
-.event-detail-flyer .event-flyer-empty { aspect-ratio: 16 / 9; }
 .event-detail-time { color: var(--text-2); }
 .event-detail-description { white-space: pre-line; color: var(--text-2); }
 .notice { display: grid; gap: 6px; margin-top: 8px; }
@@ -269,8 +266,6 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .pill-ok { background: var(--ok-soft); color: var(--ok-text); }
 .pill-bad { background: var(--bad-soft); color: var(--bad-text); }
 .pill-muted { background: var(--surface-strong); color: var(--muted); }
-.points-card { display: grid; gap: 4px; text-align: center; padding: 24px 18px; }
-.points-value { font-family: var(--serif); font-size: 4rem; font-weight: 600; line-height: 1; }
 .points-label { color: var(--muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; margin-bottom: 8px; }
 
 /* ---------------------------------------------------------------- Panel organizador */
@@ -419,6 +414,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .door-log.is-ok .door-log-mark { background: var(--ok-soft); color: var(--ok-text); }
 .door-log.is-bad .door-log-mark { background: var(--bad-soft); color: var(--bad-text); }
 .door-log.is-rrpp .door-log-mark { background: rgba(96, 140, 255, 0.18); color: #9db8ff; }
+.door-log.is-prize .door-log-mark { background: var(--sand); color: var(--bone-ink); }
 .door-log-body { flex: 1; min-width: 0; }
 .door-log-main { font-weight: 700; overflow-wrap: anywhere; }
 .door-log-time { flex: none; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
@@ -440,6 +436,15 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .door-result.is-ok { background: #138a4e; }
 .door-result.is-bad { background: #c62828; }
 .door-result.is-rrpp { background: #1d4ed8; } /* RRPP: azul, para distinguirlos de un vistazo */
+/* Premio para entregar: arena con texto oscuro (no es un ingreso) y el nombre del premio bien grande. */
+.door-result.is-prize { background: var(--sand); color: var(--bone-ink); overflow-y: auto; }
+.door-result.is-prize .door-result-icon { width: min(26vw, 108px); }
+.door-result.is-prize .door-result-title { font-family: var(--sans); font-size: clamp(1.3rem, 5.6vw, 2rem); font-weight: 800; line-height: 1.1; letter-spacing: 0.06em; }
+.door-result.is-prize .door-result-name { font-family: var(--sans); font-size: clamp(1.2rem, 5.2vw, 1.8rem); font-weight: 700; line-height: 1.2; }
+.door-result.is-prize .door-result-progress { background: rgba(31, 43, 46, 0.2); }
+.door-result.is-prize .door-result-hint { opacity: 1; }
+.door-result-prize { width: 100%; font-family: var(--serif); font-size: clamp(3rem, 15vw, 6.4rem); font-weight: 700; line-height: 0.95; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
+.door-result-for { display: block; font-size: 1rem; font-weight: 600; }
 .door-result-logo { width: 64px; height: auto; opacity: 0.85; }
 .door-result-inner { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; width: 100%; animation: door-pop 0.2s ease-out; }
 @keyframes door-pop { from { transform: scale(0.95); opacity: 0.5; } }
@@ -476,26 +481,18 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .ranking-row.is-podium .ranking-pos { color: var(--text); font-size: 2rem; }
 .ranking-row.is-me { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
 .ranking-you { padding: 2px 8px; border-radius: 999px; background: var(--text); color: var(--ink); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
-.ranking-cut { display: flex; align-items: center; gap: 12px; margin: 10px 0 2px; color: var(--muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; }
-.ranking-cut::before, .ranking-cut::after { content: ''; flex: 1; height: 1px; background: var(--line-strong); }
 .ranking.is-compact .ranking-row { padding: 10px 14px; }
 .ranking-teaser { display: grid; gap: 14px; }
 .ranking-teaser .section-title { margin-bottom: 0; }
 .ranking-teaser .btn { justify-self: start; }
 
 /* Mi posición */
-.my-rank { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; text-align: center; }
-.my-rank-stat, .rrpp-rank-stat { display: grid; gap: 2px; }
+.rrpp-rank-stat { display: grid; gap: 2px; }
 .my-rank-label { color: var(--muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; }
 .my-rank-value { font-family: var(--serif); font-size: 2.6rem; font-weight: 600; line-height: 1; font-variant-numeric: lining-nums; }
-.my-rank-msg { grid-column: 1 / -1; color: var(--text-2); }
-.my-rank-cta { display: grid; justify-items: center; gap: 12px; text-align: center; }
-.my-rank-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .rrpp-rank { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
 
 /* Puntos en la cuenta y en el panel */
-.points-rank { font-weight: 600; }
-.points-link { justify-self: center; margin-top: 8px; }
 .movements { gap: 0; margin-top: 10px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); }
 .movement { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); font-size: 0.92rem; }
 .movement:first-child { border-top: 0; }
@@ -576,9 +573,6 @@ a.link-hint { display: inline-block; text-decoration: none; }
 .ticket-tips { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 
 /* Página del evento */
-.event-detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.event-detail-actions .btn-primary { grid-column: 1 / -1; }
-.event-detail-actions .share-actions { display: contents; }
 
 /* Panel: números por noche, fechas anteriores, eliminar */
 .event-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
@@ -589,8 +583,9 @@ a.link-hint { display: inline-block; text-decoration: none; }
 .danger-zone { display: grid; gap: 10px; justify-items: start; margin-top: 12px; border-color: rgba(255, 163, 163, 0.3); }
 
 /* Panel más ancho en la compu (la barra de arriba se alinea con el contenido) */
-.main:has(.page.wide) { max-width: 1040px; }
-body:has(.page.wide) .topbar-inner { max-width: 1040px; }
+/* El :not() saltea la página anterior, que Next deja oculta en el DOM al navegar. */
+.main:has(.page.wide:not([style*='display: none'])) { max-width: 1040px; }
+body:has(.page.wide:not([style*='display: none'])) .topbar-inner { max-width: 1040px; }
 @media (min-width: 900px) {
   .admin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
@@ -629,8 +624,9 @@ body:has(.page.wide) .topbar-inner { max-width: 1040px; }
    marquesina de fechas y agenda editorial en vez de tarjetas repetidas.
    ============================================================================= */
 
-/* Grano de película: textura sutil sobre todo el sitio (no en la puerta). */
-body:has(.topbar)::after {
+/* Grano de película: textura sutil sobre todo el sitio (no en la puerta ni en el panel: por eso el
+   :not(), que saltea la web cuando Next la deja oculta en el DOM). */
+body:has(.topbar:not([style*='display: none']))::after {
   content: '';
   position: fixed;
   inset: 0;
@@ -654,7 +650,7 @@ body:has(.topbar)::after {
 .section-head { display: grid; gap: 12px; margin-bottom: 28px; }
 
 /* En la home las secciones van a todo el ancho; cada una centra su contenido. */
-.main:has(> .hero2) { max-width: none; }
+.main:has(> .hero2:not([style*='display: none'])) { max-width: none; }
 .hero2, .agenda, .band-light, .footer2 { --gutter: max(20px, calc((100% - 1120px) / 2)); }
 
 /* ---------------------------------------------------------------- Primera pantalla */
@@ -776,7 +772,6 @@ body:has(.topbar)::after {
 .band-light-inner { display: grid; gap: 40px; }
 .band-light-text { max-width: 40ch; margin: 16px 0 24px; color: #4b5759; }
 .band-light-side { display: grid; align-items: center; }
-.big-outline { display: block; color: transparent; font-family: var(--serif); font-size: clamp(10rem, 46vw, 19rem); font-weight: 600; line-height: 0.78; text-align: center; -webkit-text-stroke: 1.5px var(--bone-ink); font-variant-numeric: lining-nums; }
 .band-light .ranking-row { border-color: rgba(31, 43, 46, 0.16); background: transparent; }
 .band-light .ranking-row.is-podium { border-color: rgba(31, 43, 46, 0.32); background: rgba(31, 43, 46, 0.04); }
 .band-light .ranking-pos { color: #7a5b22; }
@@ -807,37 +802,6 @@ body:has(.topbar)::after {
 @keyframes reveal-up { from { opacity: 0; transform: translateY(36px); } }
 
 /* ---------------------------------------------------------------- Página de la fecha */
-.main:has(> .event2) { max-width: 1120px; }
-.event2 { display: grid; gap: 24px; padding: 18px 20px 72px; }
-.event2-flyer { margin: 0; }
-.event2-paper { display: block; padding: 8px; background: var(--bone); transform: rotate(-1.2deg); }
-.event2-paper img { display: block; width: 100%; height: auto; }
-.event2-paper .event-flyer-empty { aspect-ratio: 4 / 5; }
-.event2-info { display: grid; gap: 20px; align-content: start; min-width: 0; }
-.event2-date { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
-.event2-day { font-family: var(--serif); font-size: clamp(6.4rem, 32vw, 10rem); font-weight: 600; line-height: 0.76; font-variant-numeric: lining-nums; }
-.event2-month { padding-bottom: 6px; color: var(--sand); font-size: 0.9rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.18em; line-height: 1.35; text-transform: uppercase; }
-.event2-countdown { align-self: center; margin-left: auto; padding: 5px 11px; border: 1px solid var(--sand); color: var(--sand); font-size: 0.75rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.14em; text-transform: uppercase; }
-.event2-title { font-family: var(--serif); font-size: clamp(2.9rem, 12.5vw, 5.4rem); font-weight: 600; line-height: 0.9; letter-spacing: -0.02em; overflow-wrap: anywhere; }
-.spec { margin: 0; border-top: 1px solid var(--line-strong); }
-.spec div { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.spec dt { padding-top: 3px; color: var(--muted); font-size: 0.75rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.2em; text-transform: uppercase; }
-.spec dd { margin: 0; color: var(--text-2); }
-.spec dd:first-letter { text-transform: uppercase; }
-.event2-description { padding-left: 16px; border-left: 2px solid var(--sand); color: var(--text-2); font-size: 1.02rem; white-space: pre-line; }
-.steps { display: grid; gap: 16px; margin-top: 8px; padding: 24px 22px; background: var(--night); }
-.steps-title { font-family: var(--serif); font-size: 2.3rem; font-weight: 600; line-height: 1; }
-.steps-title em { color: var(--sand); font-style: italic; font-weight: 500; }
-.steps-list { list-style: none; display: grid; gap: 14px; margin: 0; padding: 0; }
-.steps-list li { display: grid; grid-template-columns: 2.8rem minmax(0, 1fr); align-items: baseline; gap: 10px; }
-.steps-n { color: var(--sand); font-family: var(--serif); font-size: 2rem; line-height: 1; font-variant-numeric: lining-nums; }
-.steps-list p { color: var(--text-2); }
-.steps-list a { color: var(--text); }
-@media (min-width: 900px) {
-  .event2 { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); column-gap: 64px; padding-top: 28px; }
-  .event2-back { grid-column: 1 / -1; }
-  .event2-flyer { position: sticky; top: 96px; align-self: start; }
-}
 
 /* ---------------------------------------------------------------- Fechas secretas */
 .sealed {
@@ -861,9 +825,6 @@ body:has(.topbar)::after {
 .poster-hint { font-family: var(--serif); font-size: 1.15rem; font-style: italic; line-height: 1.2; color: #5a4a2c; }
 .agenda-row.is-locked .agenda-name { font-style: italic; font-weight: 500; }
 .agenda-hint { color: var(--sand); font-family: var(--serif); font-size: 1.1rem; font-style: italic; line-height: 1.25; }
-.event2-secret { display: grid; gap: 8px; }
-.event2-hint { padding-left: 16px; border-left: 2px solid var(--sand); font-family: var(--serif); font-size: 1.55rem; font-style: italic; line-height: 1.2; }
-.event2-hint-label { display: block; margin-bottom: 4px; color: var(--sand); font-family: var(--sans); font-size: 0.75rem; font-style: normal; font-weight: 700; font-stretch: 86%; letter-spacing: 0.22em; text-transform: uppercase; }
 .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .pill-secret { display: inline-flex; align-items: center; gap: 6px; background: rgba(226, 197, 140, 0.14); color: var(--sand); }
 .pill-secret svg { width: 10px; height: auto; }
@@ -892,7 +853,6 @@ body:has(.topbar)::after {
 .ranking-row { padding: 14px 4px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
 .ranking-row.is-podium { background: transparent; border-color: var(--line); }
 .ranking-row.is-me { margin: 0 -8px; padding-inline: 12px; box-shadow: none; background: rgba(226, 197, 140, 0.1); border-color: transparent; }
-.ranking-cut { margin: 14px 0 8px; color: var(--sand); }
 .ranking.is-compact { border-top-color: rgba(31, 43, 46, 0.25); }
 .podium { list-style: none; display: grid; gap: 0; margin: 4px 0 0; padding: 0; border-top: 1px solid var(--line-strong); }
 .podium-item { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr) auto; align-items: end; gap: 16px; padding: 14px 0 16px; border-bottom: 1px solid var(--line-strong); }
@@ -909,7 +869,6 @@ body:has(.topbar)::after {
   .podium-item.is-1 .podium-pos { font-size: 9rem; }
   .podium-name { font-size: 2.6rem; }
 }
-.my-rank { background: var(--night); border-color: transparent; }
 
 /* ---------------------------------------------------------------- QR: entrada de papel con troquel */
 .ticket-page { justify-items: stretch; text-align: center; }
@@ -957,29 +916,9 @@ body:has(.topbar)::after {
 
 /* ---------------------------------------------------------------- Venta online */
 .buy { display: grid; gap: 14px; padding: 22px 20px 20px; background: var(--bone); color: var(--bone-ink); scroll-margin-top: 90px; }
-.buy-title { font-family: var(--serif); font-size: 2.4rem; font-weight: 600; line-height: 1; }
-.buy-title em { color: #7a5b22; font-style: italic; font-weight: 500; }
-.buy-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgba(31, 43, 46, 0.2); }
-.buy-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 0; border-bottom: 1px solid rgba(31, 43, 46, 0.14); }
-.buy-row.is-off { opacity: 0.55; }
-.buy-info { display: grid; gap: 4px; min-width: 0; }
-.buy-name { font-family: var(--serif); font-size: 1.5rem; font-weight: 600; line-height: 1.05; }
-.buy-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.buy-price { font-weight: 700; font-variant-numeric: tabular-nums; }
-.buy-badge { padding: 2px 8px; border: 1px solid rgba(31, 43, 46, 0.3); font-size: 0.75rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.12em; text-transform: uppercase; }
-.buy-badge.is-low { border-color: #8a4b12; color: #8a4b12; }
-.buy-badge.is-out { border-color: #8f1d1d; color: #8f1d1d; }
-.stepper { display: inline-flex; flex: none; align-items: center; border: 1px solid rgba(31, 43, 46, 0.35); }
-.stepper button { width: 44px; height: 44px; border: 0; background: transparent; color: var(--bone-ink); font: inherit; font-size: 1.3rem; cursor: pointer; touch-action: manipulation; }
-.stepper button:disabled { opacity: 0.3; cursor: default; }
-.stepper output { min-width: 2ch; text-align: center; font-family: var(--serif); font-size: 1.5rem; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
-.buy-foot { display: grid; gap: 10px; }
-.buy-total { display: flex; align-items: baseline; justify-content: space-between; font-size: 0.85rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.16em; text-transform: uppercase; }
-.buy-total strong { font-family: var(--serif); font-size: 2rem; font-weight: 600; letter-spacing: 0; text-transform: none; font-variant-numeric: lining-nums; }
 .buy .btn-primary { background: var(--bone-ink); color: var(--bone); }
 .buy .btn-primary:disabled { opacity: 0.45; }
 .buy .form-error { color: #8f1d1d; }
-.buy-note { color: #56615f; font-size: 0.85rem; }
 
 /* Después de pagar */
 .order-page { gap: 18px; }
@@ -1010,14 +949,3 @@ body:has(.topbar)::after {
 
 /* ---- Ranking: premios de la temporada */
 .prizes { display: grid; gap: 14px; margin-top: 20px; }
-.prizes-title { font-family: var(--serif); font-size: 2rem; font-weight: 600; line-height: 1; font-variant-numeric: lining-nums; }
-.prizes-title em { color: var(--sand); font-style: italic; font-weight: 500; }
-.prizes-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-strong); }
-.prizes-row { display: grid; gap: 2px 20px; padding: 14px 0 16px; border-bottom: 1px solid var(--line); }
-.prizes-pos { color: var(--sand); font-family: var(--serif); font-size: 1.3rem; font-style: italic; font-weight: 500; line-height: 1.2; font-variant-numeric: lining-nums; }
-.prizes-body { display: grid; gap: 4px; min-width: 0; }
-.prizes-name { font-family: var(--serif); font-size: 1.6rem; font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
-.prizes-desc { color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
-@media (min-width: 560px) {
-  .prizes-row { grid-template-columns: 9.5rem minmax(0, 1fr); align-items: baseline; }
-}

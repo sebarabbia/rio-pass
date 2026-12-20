@@ -6,14 +6,14 @@ import type { Tables } from '@/lib/database.types'
 
 export type PublicEvent = Pick<
   Tables<'events'>,
-  'id' | 'slug' | 'name' | 'description' | 'starts_at' | 'ends_at' | 'flyer_path' | 'venue' | 'is_locked' | 'hint'
+  'id' | 'slug' | 'name' | 'description' | 'starts_at' | 'ends_at' | 'flyer_path' | 'flyer_square_path' | 'venue' | 'is_locked' | 'hint'
 > & { sectors: string[]; going: number }
 
 // Los sectores salen de ticket_types: RLS solo deja ver los activos de eventos publicados.
 // Las fechas secretas (is_locked) llegan ya enmascaradas: el nombre real está en
 // event_secrets, que solo leen los organizadores.
 const PUBLIC_EVENT_COLUMNS =
-  'id, slug, name, description, starts_at, ends_at, flyer_path, venue, is_locked, hint, ticket_types(name, sort_order)'
+  'id, slug, name, description, starts_at, ends_at, flyer_path, flyer_square_path, venue, is_locked, hint, ticket_types(name, sort_order)'
 
 type EventWithTypes = Omit<PublicEvent, 'sectors' | 'going'> & { ticket_types: { name: string; sort_order: number }[] }
 
@@ -40,6 +40,11 @@ export const FLYERS_BUCKET = 'event-flyers'
 export function flyerUrl(path: string | null) {
   if (!path) return null
   return `${SUPABASE_URL}/storage/v1/object/public/${FLYERS_BUCKET}/${path}`
+}
+
+/** El flyer para listas y miniaturas: el original o, si solo se cargó el cuadrado, ese. */
+export function anyFlyerUrl(flyers: { flyer_path: string | null; flyer_square_path: string | null }) {
+  return flyerUrl(flyers.flyer_path ?? flyers.flyer_square_path)
 }
 
 /** Desde cuándo un evento cuenta como "próximo": incluye los que empezaron hace menos de 12 h. */

@@ -2,10 +2,17 @@
 
 import { useMemo, useState } from 'react'
 import { formatTime } from '@/lib/format'
+import { TICKET_KIND_LABEL } from '@/lib/rewards-shared'
 import { createClient } from '@/lib/supabase/client'
 import type { Database } from '@/lib/database.types'
 
 type Guest = Database['public']['Functions']['search_door_guests']['Returns'][number]
+
+/** "General · de Juan P.". Una entrada canjeada figura emitida por su dueño: ahí se dice qué es. */
+function guestDetail(g: Guest) {
+  const from = g.kind === 'premio' ? TICKET_KIND_LABEL.premio : g.issuer ? `de ${g.issuer}` : null
+  return [g.sector, from].filter(Boolean).join(' · ') || TICKET_KIND_LABEL[g.kind]
+}
 
 /**
  * Buscar un invitado por nombre: para quien no puede mostrar el QR (sin batería,
@@ -77,7 +84,7 @@ export function GuestSearch({ eventId, onAdmit }: { eventId: string; onAdmit: (c
               <li key={g.code} className="guest-row">
                 <div className="guest-info">
                   <p className="guest-name">{g.holder ?? 'Sin nombre'}</p>
-                  <p className="muted small">{[g.sector, g.issuer ? `de ${g.issuer}` : null].filter(Boolean).join(' · ') || 'Invitación'}</p>
+                  <p className="muted small">{guestDetail(g)}</p>
                 </div>
                 {g.status === 'valido' ? (
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => void admit(g)}>

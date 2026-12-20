@@ -6,15 +6,17 @@ import { logout } from '@/app/auth/actions'
 import { Logo } from '@/components/Logo'
 import { formatShortDay, formatTime } from '@/lib/format'
 import { nfcErrorMessage, nfcSupported, startNfcScan } from '@/lib/nfc'
+import { formatPoints, TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { createClient } from '@/lib/supabase/client'
 import { GuestSearch } from './GuestSearch'
 
 type DoorEvent = { id: string; name: string; starts_at: string; ends_at: string | null; venue: string }
 type ScanMethod = 'qr' | 'nfc' | 'manual'
+/** Lo que devuelven validate_access (ingresos) y deliver_reward (kind 'canje': premios). */
 type DoorResult = {
   result: 'permitido' | 'rechazado'
   reason: string | null
-  kind: 'invitacion' | 'entrada' | 'tarjeta' | 'rrpp' | null
+  kind: TicketKind | 'tarjeta' | 'canje' | null
   holder: string | null
   sector: string | null
   previous_at: string | null
@@ -22,10 +24,28 @@ type DoorResult = {
   count: number
   points: number | null
   rrpp: boolean | null
+  /** Solo en un canje: qué premio es y su horario de retiro ("02:00 a 04:00"). */
+  prize?: string | null
+  window?: string | null
 }
-// rrpp: ingreso válido de un RRPP (la pantalla se pone azul en vez de verde).
-type Shown = { key: number; ok: boolean; rrpp?: boolean; title: string; name: string | null; detail: string | null; points?: number | null }
+type Shown = {
+  key: number
+  ok: boolean
+  /** Ingreso válido de un RRPP: la pantalla se pone azul en vez de verde. */
+  rrpp?: boolean
+  /** Premio para entregar: la pantalla es arena y no cuenta como ingreso. */
+  prize?: string
+  title: string
+  name: string | null
+  detail: string | null
+  points?: number | null
+  /** Cuánto queda en pantalla (ms). */
+  ms: number
+}
 type LogEntry = Shown & { at: number; method: ScanMethod }
+type LastRead = { value: string; at: number }
+/** Desde que se mandó una entrega hasta que falló la conexión (ms). */
+type Attempt = { from: number; to: number }
 
 type DetectedBarcode = { rawValue: string }
 type BarcodeDetectorCtor = {
@@ -34,9 +54,18 @@ type BarcodeDetectorCtor = {
 }
 
 const RESULT_MS = 2600 // cuánto queda el resultado en pantalla
+const PRIZE_MS = 12_000 // un premio: hay que leerlo e ir a buscarlo (o se cierra con un toque)
+const CANJE_REJECT_MS = 5000 // un canje que no se entrega: hay que explicarle por qué a la persona
 const DEDUPE_MS = 4000 // la misma lectura repetida en este lapso se ignora
+const CLOCK_SKEW_MS = 10_000 // diferencia tolerada entre el reloj del celular y el de la base
+const HOUR = 60 * 60 * 1000
 const EVENT_KEY = 'rioPass.puerta.evento'
-const KIND_LABEL = { invitacion: 'Invitación', entrada: 'Entrada', tarjeta: 'Tarjeta', rrpp: 'QR de RRPP' } as const
+const KIND_LABEL: Record<NonNullable<DoorResult['kind']>, string> = { ...TICKET_KIND_LABEL, tarjeta: 'Tarjeta', canje: 'Canje' }
+
+/** El código de un canje, venga del QR (URL completa) o tipeado a mano. */
+function redemptionCode(value: string) {
+  return value.replace(/^.*\/canje\//, '').replace(/[?#/].*$/, '')
+}
 
 // ---------- Textos del resultado ----------
 function describe(r: DoorResult, key: number): Shown {
@@ -47,6 +76,7 @@ function describe(r: DoorResult, key: number): Shown {
     return {
       key,
       ok: true,
+      ms: RESULT_MS,
       rrpp,
       title: rrpp ? 'Acceso RRPP' : 'Acceso permitido',
       name: r.holder,
@@ -54,7 +84,7 @@ function describe(r: DoorResult, key: number): Shown {
       points: r.points,
     }
   }
-  const bad = (title: string, detail: string | null = null, name: string | null = r.holder): Shown => ({ key, ok: false, title, name, detail })
+  const bad = (title: string, detail: string | null = null, name: string | null = r.holder): Shown => ({ key, ok: false, ms: RESULT_MS, title, name, detail })
   switch (r.reason) {
     case 'ya_usado':
       return bad('Ya usado', at ? `Este QR ya entró a las ${at} h` : 'Este QR ya se usó')
@@ -63,7 +93,7 @@ function describe(r: DoorResult, key: number): Shown {
     case 'anulado':
       return bad('QR anulado', 'Fue anulado y no permite el ingreso')
     case 'no_registrado':
-      return bad('QR no válido', 'No es un QR de Rio Pass', null)
+      return bad('QR no válido', 'No es un QR de Rio', null)
     case 'ya_ingreso':
       return bad('Ya ingresó', at ? `Esta tarjeta entró a las ${at} h` : 'Esta tarjeta ya entró esta noche')
     case 'bloqueada':
@@ -75,6 +105,58 @@ function describe(r: DoorResult, key: number): Shown {
     default:
       return bad('No se pudo leer', 'Probá de nuevo', null)
   }
+}
+
+/**
+ * Resultado de un QR de canje (deliver_reward). `lost`: las veces que desde este celular se mandó
+ * la entrega de este mismo QR y quedó sin respuesta por la conexión. Si la base la registró en
+ * alguna de esas, el premio figura entregado pero la persona no lo recibió. En otro momento, lo
+ * entregó otro celular.
+ */
+function describeCanje(r: DoorResult, key: number, lost: Attempt[]): Shown {
+  const prize = r.prize ?? 'Premio'
+  if (r.result === 'permitido') {
+    return { key, ok: true, ms: PRIZE_MS, prize, title: 'Entregá el premio', name: r.holder, detail: 'Dale el ticket o el producto' }
+  }
+  const bad = (title: string, detail: string, name: string | null = r.holder): Shown => ({ key, ok: false, ms: CANJE_REJECT_MS, title, name, detail })
+  switch (r.reason) {
+    case 'canje_no_registrado':
+      return bad('Canje no válido', 'No es un canje de Rio', null)
+    case 'canje_anulado':
+      return bad('Canje anulado', `${prize}: se canceló, no lo entregues`)
+    case 'canje_ya_entregado': {
+      if (!r.previous_at) return bad('Ya entregado', `${prize}: ya se lo dieron`)
+      const delivered = new Date(r.previous_at).getTime()
+      const time = formatTime(r.previous_at)
+      if (lost.some((a) => delivered >= a.from - CLOCK_SKEW_MS && delivered <= a.to + CLOCK_SKEW_MS)) {
+        return bad('Ya entregado', `${prize}: se registró recién (${time} h), cuando falló la conexión. Si no se lo diste, dáselo`)
+      }
+      // Un canje puede ser de otra noche: la hora sola confundiría.
+      const otherNight = Date.now() - delivered > 12 * HOUR
+      return bad('Ya entregado', `${prize}: se entregó ${otherNight ? `el ${formatShortDay(r.previous_at)} ` : ''}a las ${time} h`)
+    }
+    case 'canje_no_se_retira':
+      return bad('No se retira acá', `${prize}: se usa en la web, desde su cuenta`)
+    case 'canje_no_es_esta_noche':
+      return bad('No es esta noche', 'La fecha elegida no está en curso: fijate arriba si es la correcta')
+    case 'canje_fuera_de_horario':
+      return bad('Fuera de horario', r.window ? `${prize}: se retira de ${r.window}` : `${prize}: todavía no se puede retirar`)
+    default:
+      return bad('No se pudo leer', 'No entregues nada: probá de nuevo', null)
+  }
+}
+
+/** Color de la pantalla y del registro según el resultado. */
+function tone(s: Shown) {
+  if (!s.ok) return 'is-bad'
+  return s.prize ? 'is-prize' : s.rrpp ? 'is-rrpp' : 'is-ok'
+}
+
+/** Segunda línea del registro de lecturas. */
+function logDetail(s: Shown) {
+  if (s.prize) return `Premio entregado · ${s.prize}`
+  if (s.ok) return s.detail ?? 'Permitido'
+  return s.name ? s.title : (s.detail ?? s.title)
 }
 
 function cameraErrorMessage(err: unknown) {
@@ -95,7 +177,6 @@ const subscribeMinute = (cb: () => void) => {
 const getMinute = () => Math.floor(Date.now() / 60_000)
 const getServerMinute = () => 0
 
-const HOUR = 60 * 60 * 1000
 /** La fecha "es esta noche" desde 6 h antes de abrir hasta 2 h después del cierre (o 12 h si no tiene cierre). */
 function isTonight(event: DoorEvent, now: number) {
   const start = new Date(event.starts_at).getTime()
@@ -123,6 +204,7 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
   const [nfcOn, setNfcOn] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [repeated, setRepeated] = useState<ScanMethod | null>(null) // se volvió a leer lo mismo: no se valida
   const [shown, setShown] = useState<Shown | null>(null)
   const [log, setLog] = useState<LogEntry[]>([])
 
@@ -131,8 +213,10 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
   const loopRef = useRef<number | undefined>(undefined)
   const nfcAbortRef = useRef<AbortController | null>(null)
   const pausedRef = useRef(false)
-  const lastRef = useRef<{ value: string; at: number } | null>(null)
+  const lastRef = useRef<LastRead | null>(null)
+  const lostDeliveriesRef = useRef(new Map<string, Attempt[]>()) // entregas sin respuesta, por código del canje
   const hideTimerRef = useRef<number | undefined>(undefined)
+  const repeatedTimerRef = useRef<number | undefined>(undefined)
   const keyRef = useRef(0)
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
   const audioRef = useRef<AudioContext | null>(null)
@@ -163,9 +247,9 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
     }
   }, [])
 
-  const feedback = useCallback((ok: boolean) => {
+  const feedback = useCallback((ok: boolean, prize: boolean) => {
     try {
-      navigator.vibrate?.(ok ? 150 : [250, 100, 250])
+      navigator.vibrate?.(prize ? [120, 70, 120, 70, 120] : ok ? 150 : [250, 100, 250])
     } catch {
       /* opcional */
     }
@@ -173,7 +257,11 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
     if (!ctx) return
     try {
       const t0 = ctx.currentTime
-      const tones: [number, number, number][] = ok ? [[988, 0, 0.11], [1319, 0.12, 0.22]] : [[196, 0, 0.2], [196, 0.26, 0.34]]
+      const tones: [number, number, number][] = prize
+        ? [[784, 0, 0.11], [988, 0.12, 0.11], [1319, 0.24, 0.11], [1568, 0.36, 0.28]]
+        : ok
+          ? [[988, 0, 0.11], [1319, 0.12, 0.22]]
+          : [[196, 0, 0.2], [196, 0.26, 0.34]]
       for (const [freq, start, dur] of tones) {
         const osc = ctx.createOscillator()
         const gain = ctx.createGain()
@@ -211,6 +299,9 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
   const hide = useCallback(() => {
     window.clearTimeout(hideTimerRef.current)
     setShown(null)
+    // El mismo QR se ignora desde que se cierra el resultado, no desde que se leyó: con la red lenta o
+    // en un canje, si sigue frente a la cámara saltaría "Ya usado" encima de lo que se acaba de validar.
+    if (lastRef.current) lastRef.current.at = Date.now()
     pausedRef.current = false
   }, [])
 
@@ -218,9 +309,9 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
     (s: Shown, method: ScanMethod) => {
       setShown(s)
       setLog((prev) => [{ ...s, at: Date.now(), method }, ...prev].slice(0, 15))
-      feedback(s.ok)
+      feedback(s.ok, !!s.prize)
       window.clearTimeout(hideTimerRef.current)
-      hideTimerRef.current = window.setTimeout(hide, RESULT_MS)
+      hideTimerRef.current = window.setTimeout(hide, s.ms)
     },
     [feedback, hide],
   )
@@ -231,31 +322,69 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
       const value = raw.trim()
       if (!eventId || !value || pausedRef.current) return
       const now = Date.now()
-      if (method !== 'manual' && lastRef.current?.value === value && now - lastRef.current.at < DEDUPE_MS) return
+      const last = lastRef.current
+      if (method !== 'manual' && last?.value === value && now - last.at < DEDUPE_MS) {
+        // Se avisa por qué no responde. Un QR no se vuelve a leer hasta que lo saquen de la cámara;
+        // una tarjeta se apoya a propósito, así que alcanza con que pase el plazo.
+        if (method === 'qr') last.at = now
+        setRepeated(method)
+        window.clearTimeout(repeatedTimerRef.current)
+        repeatedTimerRef.current = window.setTimeout(() => setRepeated(null), method === 'qr' ? 900 : 2500)
+        return
+      }
       lastRef.current = { value, at: now }
       pausedRef.current = true
+      setRepeated(null)
       setBusy(true)
-      const { data, error } = await supabase.rpc('validate_access', { _event_id: eventId, _method: method, _value: value })
+
+      // Un QR de canje (/canje/<código>) es un premio para entregar, no un ingreso. Si tipearon
+      // el código suelto, la base avisa que es un canje y se entrega con el mismo valor.
+      const deliver = () => supabase.rpc('deliver_reward', { _event_id: eventId, _value: value })
+      let canje = method !== 'nfc' && value.includes('/canje/')
+      let { data, error } = canje
+        ? await deliver()
+        : await supabase.rpc('validate_access', { _event_id: eventId, _method: method, _value: value })
+      if (!canje && !error && (data as DoorResult | null)?.reason === 'es_canje') {
+        canje = true
+        ;({ data, error } = await deliver())
+      }
       setBusy(false)
       keyRef.current += 1
+
       if (error || !data) {
         lastRef.current = null // que se pueda reintentar
+        // Pudo haberse registrado igual: se recuerda para explicarlo si al reintentar ya figura entregado.
+        if (canje) {
+          const code = redemptionCode(value)
+          const lost = lostDeliveriesRef.current.get(code) ?? []
+          lostDeliveriesRef.current.set(code, [...lost, { from: now, to: Date.now() }])
+        }
         const offline = typeof navigator !== 'undefined' && !navigator.onLine
+        const retry = offline ? 'Revisá el wifi o los datos y volvé a escanear' : 'No se pudo validar. Probá de nuevo'
         show(
           {
             key: keyRef.current,
             ok: false,
+            ms: canje ? CANJE_REJECT_MS : RESULT_MS,
             title: offline ? 'Sin conexión' : 'Error',
             name: null,
-            detail: offline ? 'Revisá el wifi o los datos y volvé a escanear' : 'No se pudo validar. Probá de nuevo',
+            detail: canje ? 'No entregues el premio todavía: volvé a escanear el QR' : retry,
           },
           method,
         )
         return
       }
+
       const result = data as unknown as DoorResult
-      setCount(result.count)
-      show(describe(result, keyRef.current), method)
+      setCount(result.count) // ingresos de la fecha: un canje no lo cambia
+      if (!canje) {
+        show(describe(result, keyRef.current), method)
+        return
+      }
+      const code = redemptionCode(value)
+      const lost = lostDeliveriesRef.current.get(code) ?? []
+      lostDeliveriesRef.current.delete(code)
+      show(describeCanje(result, keyRef.current, lost), method)
     },
     [eventId, supabase, show],
   )
@@ -353,21 +482,26 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
     }
   }
 
-  // Apagar todo al salir de la pantalla.
+  // Apagar todo al salir de la pantalla. Next la deja oculta con su estado: si no se limpia, al
+  // volver el botón diría que sigue leyendo tarjetas con el lector apagado.
   useEffect(() => {
     return () => {
       stopCamera()
       nfcAbortRef.current?.abort()
+      setNfcOn(false)
       void keepAwake(false)
-      window.clearTimeout(hideTimerRef.current)
+      hide()
+      window.clearTimeout(repeatedTimerRef.current)
+      setRepeated(null)
     }
-  }, [stopCamera, keepAwake])
+  }, [stopCamera, keepAwake, hide])
 
   function onEventChange(id: string) {
     setChosen(id)
     setCount(null)
     setLog([])
     lastRef.current = null
+    lostDeliveriesRef.current.clear()
     try {
       localStorage.setItem(EVENT_KEY, id)
     } catch {
@@ -426,7 +560,7 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
       <div className={`door-camera${cameraOn ? ' is-on' : ''}`}>
         <video ref={videoRef} playsInline muted aria-label="Cámara para escanear QR" />
         <span className="door-camera-frame" aria-hidden="true" />
-        {busy && <span className="door-busy">Validando…</span>}
+        {(busy || repeated === 'qr') && <span className="door-busy">{busy ? 'Validando…' : 'Ese QR ya se leyó'}</span>}
       </div>
 
       <div className="door-actions">
@@ -439,7 +573,11 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
           </button>
         )}
       </div>
-      {nfcOn && <p className="door-hint">Apoyá la tarjeta en el dorso del celular. Queda escuchando: una tras otra.</p>}
+      {nfcOn && (
+        <p className="door-hint" role="status">
+          {repeated === 'nfc' ? 'Esa tarjeta se leyó recién. Esperá unos segundos y apoyala de nuevo.' : 'Apoyá la tarjeta en el dorso del celular. Queda escuchando: una tras otra.'}
+        </p>
+      )}
       {notice && <p className="door-notice" role="status">{notice}</p>}
 
       <GuestSearch key={eventId} eventId={eventId} onAdmit={(code) => validate('manual', code)} />
@@ -459,13 +597,11 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
         ) : (
           <ul className="list">
             {log.map((entry) => (
-              <li key={entry.key} className={`door-log ${entry.ok ? (entry.rrpp ? 'is-rrpp' : 'is-ok') : 'is-bad'}`}>
+              <li key={entry.key} className={`door-log ${tone(entry)}`}>
                 <span className="door-log-mark" aria-hidden="true">{entry.ok ? '✓' : '✕'}</span>
                 <div className="door-log-body">
                   <p className="door-log-main">{entry.name ?? entry.title}</p>
-                  <p className="muted small">
-                    {entry.ok ? entry.detail ?? 'Permitido' : entry.name ? entry.title : entry.detail ?? entry.title}
-                  </p>
+                  <p className="muted small">{logDetail(entry)}</p>
                 </div>
                 <span className="door-log-time">{formatTime(new Date(entry.at).toISOString())}</span>
               </li>
@@ -474,28 +610,41 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
         )}
       </section>
 
-      {shown && (
-        <div className={`door-result ${shown.ok ? (shown.rrpp ? 'is-rrpp' : 'is-ok') : 'is-bad'}`} role="alert" onClick={hide}>
-          <Logo className="door-result-logo" />
-          <div className="door-result-inner" key={shown.key}>
-            <div className="door-result-icon" aria-hidden="true">
-              {shown.ok ? (
-                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M11 25l8.5 8.5L37 15" /></svg>
-              ) : (
-                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"><path d="M15 15l18 18M33 15L15 33" /></svg>
-              )}
-            </div>
-            <p className="door-result-title">{shown.title}</p>
-            {shown.name && <p className="door-result-name">{shown.name}</p>}
-            {shown.detail && <p className="door-result-detail">{shown.detail}</p>}
-            {shown.points ? <p className="door-result-points">+{shown.points} puntos</p> : null}
-          </div>
-          <div className="door-result-progress">
-            <span key={shown.key} style={{ animationDuration: `${RESULT_MS}ms` }} />
-          </div>
-          <p className="door-result-hint">Tocá para seguir</p>
+      {shown && <ResultScreen shown={shown} onClose={hide} />}
+    </div>
+  )
+}
+
+/** Resultado a pantalla completa. Se cierra solo o con un toque. */
+function ResultScreen({ shown, onClose }: { shown: Shown; onClose: () => void }) {
+  return (
+    <div className={`door-result ${tone(shown)}`} role="alert" onClick={onClose}>
+      <Logo className="door-result-logo" />
+      <div className="door-result-inner" key={shown.key}>
+        <div className="door-result-icon" aria-hidden="true">
+          {shown.prize ? (
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 23v16h30V23M6 15h36v8H6zM24 15v24M24 15c-3-8-13-8-11-2 .6 1.8 5 2 11 2zM24 15c3-8 13-8 11-2-.6 1.8-5 2-11 2z" /></svg>
+          ) : shown.ok ? (
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M11 25l8.5 8.5L37 15" /></svg>
+          ) : (
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"><path d="M15 15l18 18M33 15L15 33" /></svg>
+          )}
         </div>
-      )}
+        <p className="door-result-title">{shown.title}</p>
+        {shown.prize && <p className="door-result-prize">{shown.prize}</p>}
+        {shown.name && (
+          <p className="door-result-name">
+            {shown.prize && <span className="door-result-for">A nombre de </span>}
+            {shown.name}
+          </p>
+        )}
+        {shown.detail && <p className="door-result-detail">{shown.detail}</p>}
+        {shown.points ? <p className="door-result-points">+{formatPoints(shown.points)}</p> : null}
+      </div>
+      <div className="door-result-progress">
+        <span key={shown.key} style={{ animationDuration: `${shown.ms}ms` }} />
+      </div>
+      <p className="door-result-hint">{shown.prize ? 'Tocá cuando se lo diste' : 'Tocá para seguir'}</p>
     </div>
   )
 }

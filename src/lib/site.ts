@@ -39,6 +39,11 @@ export function ticketUrl(origin: string, code: string) {
   return `${origin}/qr/${code}`
 }
 
+/** Link de un canje de RIO REWARDS: es lo que codifica el QR que se muestra en la puerta para retirar el premio. */
+export function canjeUrl(origin: string, code: string) {
+  return `${origin}/canje/${code}`
+}
+
 /** QR en SVG (negro sobre blanco, con margen) listo para insertar en la página. */
 export function qrSvg(text: string) {
   return QRCode.toString(text, { type: 'svg', errorCorrectionLevel: 'M', margin: 2, color: { dark: '#000000', light: '#ffffff' } })

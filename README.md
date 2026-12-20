@@ -1,6 +1,6 @@
 # Rio Pass
 
-Plataforma web del boliche Rio (Paraná): eventos, cuentas, invitaciones QR, tarjetas NFC de RRPP, puntos y, a futuro, venta de entradas y bebidas. Ver [ROADMAP.md](ROADMAP.md).
+Plataforma web del boliche Rio (Paraná): eventos, cuentas, invitaciones QR, tarjetas NFC de RRPP, venta de entradas, puntos y premios (RIO REWARDS) y, a futuro, bebidas. Ver [ROADMAP.md](ROADMAP.md) y [RIO-REWARDS.md](RIO-REWARDS.md).
 
 ## Stack
 
@@ -16,7 +16,7 @@ docs/                        Demo NFC original (HTML estático, GitHub Pages)
 supabase/migrations/         Esquema completo en SQL (ya aplicado al proyecto)
 src/proxy.ts                 Refresca la sesión y protege /cuenta, /rrpp, /compra y /panel
 next.config.ts               Redirige las direcciones viejas (/organizador/*, /puerta) al panel
-src/lib/                     Clientes Supabase, auth (usuario + roles), eventos, ranking, fechas, QR, WhatsApp, NFC, imágenes
+src/lib/                     Clientes Supabase, auth (usuario + roles), eventos, RIO REWARDS, fechas, QR, WhatsApp, NFC, imágenes
 src/components/              Logo, header, tarjetas, formularios e invitaciones (compartidos)
 src/actions/                 Server Actions compartidas (invitaciones)
 src/app/
@@ -29,7 +29,7 @@ src/app/
       eventos/[id]/          Pestañas de cada fecha: Resumen (números y gráficos), Editar,
                              Entradas, Vendidas y cortesías, Enviar cortesías, RRPP
       rrpp/, usuarios/       Listas de RRPP (alta masiva, responsables) y de usuarios (perfiles)
-      puntos/                Ranking por temporada y liga, movimientos y Premios
+      puntos/                RIO REWARDS: ranking, premios, canjes, reglas y movimientos por persona
       tarjetas/              Tarjetas NFC (oculto en el menú, por ahora sin uso)
     puerta/                  App de la puerta a pantalla completa (acreditador)
     panel.css, styles/       Estética propia del panel (clara, con barra lateral noche)
@@ -38,7 +38,8 @@ src/app/
     page.tsx                 Home pública con próximas fechas
     eventos/[slug]/          Detalle público (lugar, sectores, cómo entrar)
     qr/[code]/               Pantalla del QR que recibe el invitado (link de WhatsApp)
-    ranking/                 Ranking de la temporada (top 10 con premio, tu puesto)
+    rewards/                 RIO REWARDS: premios para canjear, ranking y cómo se suman puntos
+    canje/[code]/            Pantalla del QR de un canje (se muestra en la puerta)
     compra/[orderId]/        Vuelta de Mercado Pago: estado del pago y las entradas compradas
     registro/, ingresar/     Alta e inicio de sesión (Google, o email + contraseña)
     recuperar/, activar/     Recuperar contraseña o activar una cuenta creada por Rio (manda el mail)
@@ -64,16 +65,19 @@ Otros comandos: `npm run build`, `npm run lint`, `npm run typecheck`, `npm run d
 Las migraciones en `supabase/migrations/` ya están aplicadas al proyecto `rio-pass`. Para otro proyecto: `npx supabase link --project-ref <ref>` y `npx supabase db push` (o pegarlas en orden en el SQL Editor).
 
 - **Roles** (`user_roles`): cliente, rrpp, organizador, acreditador, barra. Un usuario puede tener varios. Todo usuario nuevo nace `cliente`; el organizador asigna el resto desde **Panel → Usuarios**.
-- **Tablas**: `profiles`, `seasons`, `events`, `ticket_types` (sectores), `tickets` (QR), `nfc_cards`, `access_scans`, `attendances`, `points_ledger`, `products`, `orders`, `order_items`, `payments`. Todas con RLS.
+- **Tablas**: `profiles`, `seasons`, `events`, `ticket_types` (sectores), `tickets` (QR), `nfc_cards`, `access_scans`, `attendances`, `points_ledger`, `points_rules`, `rewards`, `reward_redemptions`, `products`, `orders`, `order_items`, `payments`. Todas con RLS.
 - **Funciones** (validan permisos por dentro, por eso el asesor de Supabase las marca como "SECURITY DEFINER ejecutable", es intencional):
   - `issue_invitation`: emite un QR. Organizador sin límite; RRPP solo en fechas publicadas y dentro de su cupo (`events.rrpp_invite_quota`), de forma atómica.
   - `void_ticket`: anula un QR sin usar (el RRPP solo los suyos).
   - `get_ticket_by_code`: datos públicos de un QR a partir de su código (sin email ni teléfono).
   - `validate_access`: valida un ingreso en la puerta (QR, código o tarjeta NFC) de forma atómica.
   - `door_stats`: contador de ingresos de la noche.
-  - `season_ranking`: ranking de la temporada (solo nombre corto y total; la liga RRPP solo para RRPP y organizadores).
-  - `my_ranking`: puntos, puesto y distancia al top 10 del usuario logueado.
-  - `admin_season_ranking`: ranking con nombre completo y contacto, solo organizador.
+  - `deliver_reward`: entrega un premio en la puerta a partir del QR de canje, una sola vez y en su horario.
+  - `rewards_catalog`, `reward_entry_events`: premios con su disponibilidad del momento y fechas para una entrada libre (públicas).
+  - `redeem_reward`, `claim_reward_entry`, `my_discounts`, `my_rewards`, `my_redemption_windows`: canjear, elegir la fecha de una entrada que salió en la caja, descuentos y saldo del usuario logueado.
+  - `get_redemption_by_code`: datos públicos de un canje a partir de su código.
+  - `rewards_ranking`: ranking único de la temporada (nombre completo y puntos, sin datos de contacto).
+  - `admin_rewards_ranking`, `cancel_redemption`: ranking con contacto y saldo, y cancelar un canje. Solo organizador.
   - `search_door_guests`: busca QR de un evento por nombre del titular, solo acreditador u organizador.
   - `set_user_profile`, `set_rrpp_manager`, `set_rrpp_access`, `event_rrpp_board`: perfiles, responsables y habilitación de RRPP (organizador).
   - `rrpp_event_status`: estado del RRPP en cada fecha (habilitado, cupo, tope, su QR).
@@ -88,8 +92,8 @@ Cada persona tiene **una sola cuenta y un solo perfil** (se cambia en Panel → 
 
 | Perfil | Qué suma |
 | --- | --- |
-| Cliente | Nada más: fechas, sus QR, puntos y ranking (a futuro, su tarjeta NFC comprada). |
-| RRPP | Panel RRPP: su QR propio por fecha y QR para regalar. Ranking de RRPP. |
+| Cliente | Nada más: fechas, sus QR, puntos, premios y ranking (a futuro, su tarjeta NFC comprada). |
+| RRPP | Panel RRPP: su QR propio por fecha y QR para regalar. Suma puntos por cada invitado que entra. |
 | Acreditador | La puerta (`/panel/puerta`). |
 | Organizador | Todo el panel (`/panel`), la puerta y QR sin límite. |
 
@@ -99,16 +103,16 @@ Organizadores y personal de puerta trabajan en **/panel**, separado de la web de
 
 - **Eventos:** por defecto las fechas de la temporada actual (2027). El selector de temporada permite cambiar de temporada, crear una nueva y marcarla como actual. Cada fecha muestra QR emitidos, vendidas, cortesías e ingresos.
 - **Cada fecha** tiene pestañas: **Resumen** (QR por origen, vendidas, recaudado, ingresos y gráficos por día, sector y media hora; función `event_dashboard`), **Editar**, **Entradas** (sectores, precios, cupos y ventana de venta), **Vendidas y cortesías** (compras con devolución y todos los QR con filtros), **Enviar cortesías** y **RRPP** (habilitar, cupos y extras).
-- **RRPP** y **Usuarios** en formato lista. **Puntos**: ranking como antes y **Premios** por temporada y liga (tabla `season_prizes`, se muestran en `/ranking`).
+- **RRPP** y **Usuarios** en formato lista. **Puntos** (RIO REWARDS): **Ranking** por temporada, **Premios** (nombre, foto, puntos, horario y stock), **Canjes** y **Reglas** (cuánto suma cada acción).
 - Las direcciones viejas (`/organizador/...`, `/puerta`) redirigen al panel. La app instalada de la puerta sigue funcionando.
 
 ## RRPP e invitaciones QR
 
 1. **Alta:** Panel → RRPP → *Cargar RRPP*: se pega la lista de Excel/Sheets (nombre, email, celular). Se crea la cuenta de cada uno (Edge Function `cuentas`, con la clave de servicio que solo vive en Supabase) y queda a cargo del organizador elegido. Cada RRPP activa su cuenta en **/activar** eligiendo su contraseña.
 2. **Habilitación por fecha:** Panel → Eventos → una fecha → **RRPP**: cada organizador ve por defecto su grupo y habilita a quienes hicieron la primera difusión (de a uno o todos los de la lista). Al habilitar se crea el **QR propio** del RRPP (intransferible, en su cuenta). Se pueden dar **QR extra** (+1) a quien se lo merece y avisarle por WhatsApp.
-3. **Cupo y tope:** cada RRPP habilitado tiene `events.rrpp_invite_quota` QR (5, incluye el suyo) + extra. La fecha tiene un **tope total** (`events.rrpp_total_cap`, 1000): al llegar, nadie puede regalar más. Los QR de los organizadores no tienen límite ni cuentan para el tope. Todo se valida en la base (`issue_invitation`, con bloqueo por fecha).
+3. **Cupo y tope:** cada RRPP habilitado tiene `events.rrpp_invite_quota` QR (5, incluye el suyo) + extra. La fecha tiene un **tope total** de QR sin cargo (`events.rrpp_total_cap`, 1000), que comparten los RRPP (invitados y pases) y las entradas canjeadas con puntos: al llegar, nadie puede regalar ni canjear más. Los QR de los organizadores no tienen límite ni cuentan para el tope. Todo se valida en la base (`issue_invitation`, con bloqueo por fecha).
 4. **Regalar un QR:** nombre y **email obligatorios** (una persona, un QR por fecha). Si el email no tiene cuenta, se le crea una y el QR queda ahí; la persona la activa en /activar. Se comparte por WhatsApp u otra app con el link `/qr/<código>`.
-5. **Control:** Panel → Eventos → una fecha → **Vendidas y cortesías**: todos los QR de la fecha, con búsqueda, filtro (compras / cortesías / invitados de RRPP / pases de RRPP / un RRPP) y anulación.
+5. **Control:** Panel → Eventos → una fecha → **Vendidas y cortesías**: todos los QR de la fecha, con búsqueda, filtro (compras / cortesías / invitados de RRPP / pases de RRPP / canjeadas con puntos / un RRPP) y anulación.
 
 En la web, cada fecha muestra cuántos QR se entregaron ("🔥 N ya tienen su QR", desde 15).
 
@@ -117,16 +121,18 @@ En la web, cada fecha muestra cuántos QR se entregaron ("🔥 N ya tienen su QR
 1. El organizador asigna el rol **Acreditador** al personal de puerta (Panel → Usuarios) y, cuando se usen, carga las tarjetas de los RRPP (`/panel/tarjetas`, oculto en el menú por ahora: se pueden leer apoyándolas en un Android con Chrome).
 2. En la puerta se abre **/panel/puerta** desde el celular (o la app instalada), se elige la fecha y se toca **Escanear QR** (cámara) o **Leer tarjetas NFC** (solo Chrome en Android). También se puede tipear el código.
 3. Cada lectura muestra pantalla completa verde (con nombre y sector), **azul si es un RRPP**, o roja con el motivo: ya usado (y a qué hora), otra fecha, anulado, QR no válido, tarjeta bloqueada / sin asignar / no reconocida, o ya ingresó esta noche.
-4. Los QR son de un solo uso. Las tarjetas entran una vez por noche (anti-passback). Cada ingreso queda registrado como asistencia, que es la base de los puntos (Etapa 4).
+4. Un **QR de canje** pone la pantalla color arena con el premio para entregar. No cuenta como ingreso. Si no corresponde, sale en rojo con el motivo: ya entregado (y a qué hora), fuera de horario, anulado o no se retira en la puerta.
+5. Los QR son de un solo uso. Las tarjetas entran una vez por noche (anti-passback). Cada ingreso queda registrado como asistencia, que es la base de los puntos (Etapa 4).
 
-## Puntos y ranking (Etapa 4)
+## Puntos y premios (RIO REWARDS)
 
-- Cada ingreso validado en la puerta de alguien con cuenta suma los **puntos del evento** (`events.attendance_points`, 10 por defecto; se cambia en el formulario del evento). Una vez por evento, en la temporada del evento (si no tiene, la que incluye su fecha, o la actual). Lo hace un trigger sobre `attendances`, así que vale para QR y tarjetas.
-- Un invitado que entró con QR **sin cuenta** recibe esos puntos cuando se registra con el email de la invitación.
-- **Dos ligas**: clientes (pública, en `/ranking` y en la home) y RRPP (interna: la ven solo RRPP y organizadores; un cliente no sabe que existe). Los RRPP vienen todas las noches con su tarjeta y se quedarían con el premio de los clientes.
-- El ranking público muestra solo "Nombre I." y el total. A igual puntaje va primero quien llegó antes a ese total, así el top 10 nunca queda empatado.
-- **Mi cuenta → Mis puntos**: total, puesto, cuánto falta para el top 10 y últimos movimientos. La puerta muestra "+10 puntos" al validar.
-- **Panel → Puntos**: ranking completo por temporada y liga, y los **premios** de cada temporada (se ven en `/ranking`); en cada persona, sus movimientos y un formulario para cargar un **premio** (bonus) o un **ajuste** (+/-, con nota). Los movimientos no se borran: se corrigen con otro en sentido contrario.
+Las reglas, los premios y las decisiones tomadas están en [RIO-REWARDS.md](RIO-REWARDS.md). Lo técnico:
+
+- **Cuánto suma cada acción** está en `points_rules` (una sola fila, se edita en Panel → Puntos → Reglas) y vale igual para todos los eventos: `events.attendance_points` ya no se usa. Cada movimiento queda en `points_ledger`, con índices únicos para que nada sume dos veces.
+- **Asistencia y rachas** las suma un trigger sobre `attendances`, así que valen para QR y tarjetas. Van a la temporada del evento (si no tiene, la que incluye su fecha, o la actual). Un invitado que entró con QR **sin cuenta** las recibe cuando se registra con el email de la invitación. La puerta muestra los puntos que sumó al validar.
+- **Ranking único**, sin ligas, con nombre completo y los puntos ganados en la temporada. Canjear no baja el puesto. El personal (organizador, puerta, barra) no compite; los RRPP sí. A igual puntaje va primero quien llegó antes a ese total.
+- **Canjes** (`reward_redemptions`): los de retiro generan un QR `/canje/<código>` que se entrega en la puerta con `deliver_reward`. Horario, cupo, stock y saldo se validan en la base.
+- **Movimientos a mano:** en Panel → Puntos, en cada persona, se carga un bonus o un **ajuste** (+/-, con nota). Los movimientos no se borran: se corrigen con otro en sentido contrario.
 
 ## Venta de entradas (Mercado Pago)
 

@@ -1,9 +1,15 @@
 import Link from 'next/link'
-import type { League } from '@/lib/ranking'
 
-// Piezas comunes de Puntos: encabezado, pestañas (Ranking / Premios) y los
-// selectores de temporada y liga, que son links (?temporada=, ?liga=rrpp).
+// Piezas comunes de Puntos: encabezado con sus pestañas y el selector de temporada (?temporada=).
 
+const TABS = [
+  { key: 'ranking', href: '/panel/puntos', label: 'Ranking' },
+  { key: 'premios', href: '/panel/puntos/premios', label: 'Premios' },
+  { key: 'canjes', href: '/panel/puntos/canjes', label: 'Canjes' },
+  { key: 'reglas', href: '/panel/puntos/reglas', label: 'Reglas' },
+] as const
+
+export type PuntosTab = (typeof TABS)[number]['key']
 export type SeasonOption = { id: string; name: string; is_current: boolean }
 
 /** La temporada pedida por URL; si no, la actual; si no, la más nueva. */
@@ -16,39 +22,29 @@ export function seasonLabel(name: string) {
   return /^\d{4}$/.test(name.trim()) ? `Temporada ${name.trim()}` : name
 }
 
-/** Link dentro de Puntos que conserva la temporada (si no es la actual) y la liga. */
-export function puntosHref(path: string, season: SeasonOption | undefined, league: League) {
-  const q = new URLSearchParams()
-  if (season && !season.is_current) q.set('temporada', season.id)
-  if (league === 'rrpp') q.set('liga', 'rrpp')
-  const qs = q.toString()
-  return qs ? `${path}?${qs}` : path
+/** Link dentro de Puntos que conserva la temporada (si no es la actual). */
+export function seasonHref(path: string, season: SeasonOption | undefined) {
+  return season && !season.is_current ? `${path}?temporada=${season.id}` : path
 }
 
-export function PuntosHead() {
+/** Título, bajada de la sección y pestañas. */
+export function PuntosHeader({ current, children }: { current: PuntosTab; children: React.ReactNode }) {
   return (
-    <header className="pn-head">
-      <div className="pn-stack gn-head-text">
-        <h1 className="pn-title">Puntos</h1>
-        <p className="pn-sub">
-          Cada ingreso validado en la puerta suma los puntos del evento (10 por defecto; se cambia al editar cada fecha).
-          Tocá a alguien para ver sus movimientos o cargarle un bonus o un ajuste.
-        </p>
-      </div>
-    </header>
-  )
-}
-
-export function PuntosTabs({ current, season, league }: { current: 'ranking' | 'premios'; season?: SeasonOption; league: League }) {
-  return (
-    <nav className="pn-tabs" aria-label="Secciones de puntos">
-      <Link href={puntosHref('/panel/puntos', season, league)} aria-current={current === 'ranking' ? 'page' : undefined}>
-        Ranking
-      </Link>
-      <Link href={puntosHref('/panel/puntos/premios', season, league)} aria-current={current === 'premios' ? 'page' : undefined}>
-        Premios
-      </Link>
-    </nav>
+    <>
+      <header className="pn-head">
+        <div className="pn-stack gn-head-text">
+          <h1 className="pn-title">Puntos</h1>
+          <p className="pn-sub">{children}</p>
+        </div>
+      </header>
+      <nav className="pn-tabs" aria-label="Secciones de puntos">
+        {TABS.map((tab) => (
+          <Link key={tab.key} href={tab.href} aria-current={current === tab.key ? 'page' : undefined}>
+            {tab.label}
+          </Link>
+        ))}
+      </nav>
+    </>
   )
 }
 
@@ -70,34 +66,14 @@ export function LinkSwitch({ label, items }: { label: string; items: { key: stri
   )
 }
 
-/** Selectores de temporada (si hay más de una) y de liga para una página de Puntos. */
-export function PuntosFilters({
-  path,
-  seasons,
-  season,
-  league,
-}: {
-  path: string
-  seasons: SeasonOption[]
-  season: SeasonOption
-  league: League
-}) {
+/** Selector de temporada; con una sola no hace falta y no se muestra. */
+export function SeasonSwitch({ path, seasons, season }: { path: string; seasons: SeasonOption[]; season: SeasonOption }) {
+  if (seasons.length < 2) return null
   return (
-    <div className="gn-toolbar">
-      {seasons.length > 1 && (
-        <LinkSwitch
-          label="Temporada"
-          items={seasons.map((s) => ({ key: s.id, href: puntosHref(path, s, league), label: s.name, current: s.id === season.id }))}
-        />
-      )}
-      <LinkSwitch
-        label="Liga"
-        items={[
-          { key: 'clientes', href: puntosHref(path, season, 'clientes'), label: 'Clientes', current: league === 'clientes' },
-          { key: 'rrpp', href: puntosHref(path, season, 'rrpp'), label: 'RRPP', current: league === 'rrpp' },
-        ]}
-      />
-    </div>
+    <LinkSwitch
+      label="Temporada"
+      items={seasons.map((s) => ({ key: s.id, href: seasonHref(path, s), label: s.name, current: s.id === season.id }))}
+    />
   )
 }
 
@@ -108,7 +84,7 @@ export function NoSeasons() {
       <div className="pn-empty">
         <strong>Todavía no hay temporadas.</strong>
         <p>Los puntos se cuentan por temporada: creá la primera desde el selector de temporada en Eventos.</p>
-        <Link href="/panel/eventos" className="pn-btn">
+        <Link href="/panel/eventos" className="pn-btn gn-tap">
           Ir a Eventos
         </Link>
       </div>

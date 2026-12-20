@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { PageLoading } from '@/components/PageStates'
 import { hasRole, requireUser } from '@/lib/auth'
-import { flyerUrl, upcomingSince } from '@/lib/events'
+import { anyFlyerUrl, upcomingSince } from '@/lib/events'
 import { firstName, formatShortDay, formatTime } from '@/lib/format'
-import { getMyRanking } from '@/lib/ranking'
+import { getMyRewards, getPointsRules } from '@/lib/rewards'
+import { formatPoints } from '@/lib/rewards-shared'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Panel RRPP' }
@@ -24,15 +25,17 @@ async function RrppHome() {
   if (!hasRole(user, 'rrpp')) notFound()
 
   const supabase = await createClient()
-  const [{ data: events }, { data: statuses }, me] = await Promise.all([
+  const [{ data: events }, { data: statuses }, me, rules] = await Promise.all([
     supabase
       .from('events')
-      .select('id, name, starts_at, flyer_path')
+      .select('id, name, starts_at, flyer_path, flyer_square_path')
       .eq('status', 'publicado')
       .gte('starts_at', upcomingSince())
       .order('starts_at', { ascending: true }),
     supabase.rpc('rrpp_event_status'),
-    getMyRanking(),
+    // Si los puntos fallan, las fechas para invitar se ven igual.
+    getMyRewards().catch(() => null),
+    getPointsRules().catch(() => null),
   ])
   const statusByEvent = new Map((statuses ?? []).map((s) => [s.event_id, s]))
   const manager = statuses?.find((s) => s.manager_name)?.manager_name
@@ -48,18 +51,24 @@ async function RrppHome() {
       </p>
 
       {me && (
-        <Link href="/ranking?liga=rrpp" className="card link-card rrpp-rank">
-          <span className="rrpp-rank-stat">
-            <span className="my-rank-label">Ranking RRPP</span>
-            <span className="my-rank-value">{me.position ? `#${me.position}` : '–'}</span>
-          </span>
+        <Link href="/rewards#ranking" className="card link-card rrpp-rank">
+          {!me.staff && (
+            <span className="rrpp-rank-stat">
+              <span className="my-rank-label">Puesto</span>
+              <span className="my-rank-value">{me.position ? `#${me.position}` : '–'}</span>
+            </span>
+          )}
           <span className="rrpp-rank-stat">
             <span className="my-rank-label">Noches</span>
             <span className="my-rank-value">{me.attendances}</span>
           </span>
           <span className="rrpp-rank-stat">
             <span className="my-rank-label">Puntos</span>
-            <span className="my-rank-value">{me.points}</span>
+            <span className="my-rank-value">{me.season_points.toLocaleString('es-AR')}</span>
+          </span>
+          <span className="rw-rrpp-note">
+            {rules && rules.invitado_rrpp > 0 ? `Cada invitado tuyo que entra te suma ${formatPoints(rules.invitado_rrpp)}. ` : ''}
+            <span className="link-hint">Ver el ranking →</span>
           </span>
         </Link>
       )}
@@ -73,7 +82,7 @@ async function RrppHome() {
         <ul className="list">
           {events.map((event) => {
             const status = statusByEvent.get(event.id)
-            const flyer = flyerUrl(event.flyer_path)
+            const flyer = anyFlyerUrl(event)
             const enabled = !!status?.enabled
             const left = status ? Math.max(0, status.quota - status.used) : 0
             const capLeft = status?.cap != null ? Math.max(0, status.cap - status.cap_used) : null

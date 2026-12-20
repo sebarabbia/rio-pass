@@ -45,19 +45,23 @@ async function EventRrpp({ params, searchParams }: Props) {
   const q = rawQ.trim().toLowerCase()
 
   const supabase = await createClient()
-  const [{ data: event }, { data: board, error }, organizers, origin, { data: passes }] = await Promise.all([
+  const [{ data: event }, { data: board, error }, organizers, origin, { data: passes }, { count: redeemedCount }] = await Promise.all([
     supabase.from('events').select('id, name, starts_at, rrpp_invite_quota, rrpp_total_cap').eq('id', id).maybeSingle(),
     supabase.rpc('event_rrpp_board', { _event_id: id }),
     getOrganizers(supabase),
     getOrigin(),
     // El pase propio de cada RRPP también cuenta en "issued": se separa para mostrar cuántos invitó.
     supabase.from('tickets').select('rrpp_id, status').eq('event_id', id).eq('kind', 'rrpp').neq('status', 'anulado'),
+    // Las entradas canjeadas con puntos comparten el tope con los QR de RRPP.
+    supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('event_id', id).eq('kind', 'premio').neq('status', 'anulado'),
   ])
   if (!event) notFound()
 
   const passOf = new Map((passes ?? []).map((p) => [p.rrpp_id, p.status]))
   const all = board ?? []
-  const capUsed = all.reduce((sum, r) => sum + r.issued, 0)
+  const issued = all.reduce((sum, r) => sum + r.issued, 0)
+  const redeemed = redeemedCount ?? 0
+  const capUsed = issued + redeemed
   const passCount = all.filter((r) => passOf.has(r.rrpp_id)).length
   const enabledCount = all.filter((r) => r.enabled).length
   const rows = all.filter((r) => {
@@ -82,7 +86,7 @@ async function EventRrpp({ params, searchParams }: Props) {
       <section className="pn-panel fe-cap" aria-labelledby="h-cupo">
         <div className="fe-cap-top">
           <div className="fe-cap-main">
-            <h2 id="h-cupo" className="pn-panel-title">QR de RRPP en esta fecha</h2>
+            <h2 id="h-cupo" className="pn-panel-title">QR sin cargo en esta fecha</h2>
             <p className="fe-cap-figure">
               <span className="fe-cap-big pn-num">{capUsed.toLocaleString('es-AR')}</span>
               <span className="pn-muted">{cap != null ? `de ${cap.toLocaleString('es-AR')} del tope` : 'sin tope'}</span>
@@ -95,8 +99,14 @@ async function EventRrpp({ params, searchParams }: Props) {
             </div>
             <div>
               <dt>Invitados</dt>
-              <dd className="pn-num">{capUsed - passCount}</dd>
+              <dd className="pn-num">{issued - passCount}</dd>
             </div>
+            {redeemed > 0 && (
+              <div>
+                <dt>Canjeadas con puntos</dt>
+                <dd className="pn-num">{redeemed}</dd>
+              </div>
+            )}
             <div>
               <dt>Habilitados</dt>
               <dd className="pn-num">

@@ -2,95 +2,82 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { PanelLoading } from '@/app/panel/_components/PanelLoading'
 import { requireStaff } from '@/lib/panel'
-import { formatPrizePositions, PRIZE_POSITIONS, type League } from '@/lib/ranking'
+import { boxOdds } from '@/lib/rewards-shared'
 import { createClient } from '@/lib/supabase/server'
-import { NoSeasons, pickSeason, PuntosFilters, PuntosHead, PuntosTabs, seasonLabel } from '../PuntosNav'
-import { PrizeForm } from './PrizeForm'
-import { PrizeItem } from './PrizeItem'
+import { PuntosHeader } from '../PuntosNav'
+import { BoxSummary, formatChance } from './BoxSummary'
+import { REWARD_COLUMNS, type Reward } from './fields'
+import { NewReward } from './NewReward'
+import { RewardCard } from './RewardCard'
 
 export const metadata: Metadata = { title: 'Premios' }
 
-export default function PrizesPage({ searchParams }: PageProps<'/panel/puntos/premios'>) {
+export default function RewardsPage() {
   return (
     <Suspense fallback={<PanelLoading label="Cargando los premios…" />}>
-      <Prizes searchParams={searchParams} />
+      <Rewards />
     </Suspense>
   )
 }
 
-async function Prizes({ searchParams }: { searchParams: PageProps<'/panel/puntos/premios'>['searchParams'] }) {
+async function Rewards() {
   await requireStaff('/panel/puntos/premios')
 
-  const params = await searchParams
-  const league: League = params.liga === 'rrpp' ? 'rrpp' : 'clientes'
+  // Sin caché: el panel siempre ve lo último que se cargó (RLS le muestra también los pausados).
   const supabase = await createClient()
-  const { data: seasons } = await supabase.from('seasons').select('id, name, is_current').order('starts_on', { ascending: false })
-  const season = pickSeason(seasons, params.temporada)
-
-  if (!seasons || !season) {
-    return (
-      <>
-        <PuntosHead />
-        <PuntosTabs current="premios" league={league} />
-        <NoSeasons />
-      </>
-    )
-  }
-
-  // Sin caché: el panel siempre ve lo último que se cargó.
-  const { data: prizes, error } = await supabase
-    .from('season_prizes')
-    .select('id, position_from, position_to, title, description')
-    .eq('season_id', season.id)
-    .eq('league', league)
-    .order('position_from')
-  const list = prizes ?? []
-  const nextFree = list.reduce((max, p) => Math.max(max, p.position_to), 0) + 1
-  const name = seasonLabel(season.name)
+  const { data, error } = await supabase.from('rewards').select(REWARD_COLUMNS).order('sort_order').order('points').order('name')
 
   return (
     <>
-      <PuntosHead />
-      <PuntosTabs current="premios" season={season} league={league} />
-      <PuntosFilters path="/panel/puntos/premios" seasons={seasons} season={season} league={league} />
+      <PuntosHeader current="premios">Lo que la gente puede canjear con sus puntos. Los premios activos se ven en la web.</PuntosHeader>
+      {error ? (
+        <p className="pn-error" role="alert">
+          No se pudieron cargar los premios: {error.message}
+        </p>
+      ) : (
+        <RewardsView rewards={data} />
+      )}
+    </>
+  )
+}
 
-      {error && <p className="pn-error" role="alert">No se pudieron cargar los premios: {error.message}</p>}
+function RewardsView({ rewards }: { rewards: Reward[] }) {
+  const { odds, expected } = boxOdds(rewards)
+  const chances = new Map(odds.map((o) => [o.reward.id, formatChance(o.chance)]))
+  const boxes = rewards.filter((r) => r.kind === 'caja')
+  const losing = boxes.filter((r) => r.is_active && expected > r.points)
+  const nextOrder = Math.min(rewards.reduce((max, r) => Math.max(max, r.sort_order), 0) + 10, 9999)
 
-      <div className="gn-prizes-layout">
-        <section className="pn-panel is-flush" aria-labelledby="h-prizes">
-          <div className="pn-panel-head">
-            <h2 id="h-prizes" className="pn-panel-title">
-              {league === 'rrpp' ? 'Premios de RRPP' : 'Premios de clientes'}
-            </h2>
-            <p className="pn-panel-note">{name}</p>
+  return (
+    <>
+      {losing.length > 0 && (
+        <p className="pn-notice" role="status">
+          <strong>La caja sorpresa le sale cara a Rio.</strong> En promedio entrega premios que valen más puntos de los que cuesta{' '}
+          {losing.map((r) => `“${r.name}”`).join(', ')}. Subile el precio o hacé que los premios caros salgan menos seguido.{' '}
+          <a href="#caja">Ver las probabilidades</a>
+        </p>
+      )}
+
+      <NewReward nextOrder={nextOrder} />
+
+      <section className="pn-stack" aria-labelledby="h-catalogo">
+        <h2 id="h-catalogo" className="pn-panel-title">
+          Catálogo <span className="gn-title-count">{rewards.length}</span>
+        </h2>
+        {rewards.length === 0 ? (
+          <div className="pn-panel">
+            <p className="pn-muted">Todavía no hay premios. Con “Crear premio” cargás el primero: nombre, foto y cuántos puntos vale.</p>
           </div>
-          {list.length === 0 ? (
-            <div className="pn-empty">
-              <p>Todavía no cargaste premios para {name}. Agregá el primero con el formulario.</p>
-            </div>
-          ) : (
-            <ul className="gn-prizes">
-              {list.map((prize) => (
-                <PrizeItem key={prize.id} prize={prize} positions={formatPrizePositions(prize.position_from, prize.position_to)} />
-              ))}
-            </ul>
-          )}
-        </section>
+        ) : (
+          <ul className="gn-rewards">
+            {rewards.map((reward) => (
+              <RewardCard key={reward.id} reward={reward} boxChance={chances.get(reward.id) ?? null} />
+            ))}
+          </ul>
+        )}
+      </section>
 
-        <section className="pn-panel" aria-labelledby="h-new-prize">
-          <div className="pn-panel-head">
-            <h2 id="h-new-prize" className="pn-panel-title">
-              Agregar premio
-            </h2>
-          </div>
-          <PrizeForm key={`${season.id}-${league}`} seasonId={season.id} league={league} suggestedFrom={Math.min(nextFree, 1000)} />
-          <p className="pn-hint">
-            {league === 'rrpp'
-              ? 'Los premios de RRPP se ven solo en el ranking interno (RRPP y organizadores).'
-              : `Se ven en el ranking de la web, debajo de la tabla. La web marca la zona de premio hasta el puesto ${PRIZE_POSITIONS}.`}
-          </p>
-        </section>
-      </div>
+      <BoxSummary boxes={boxes} odds={odds} expected={expected} />
     </>
   )
 }

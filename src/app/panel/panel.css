@@ -46,7 +46,7 @@
 :where(.pn, .pn-gate) a { color: inherit; }
 
 /* Con el panel abierto, el documento entero es claro (scroll elástico, barras). */
-html:has(.pn, .pn-gate) { color-scheme: light; background: #eef2f2; }
+html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light; background: #eef2f2; }
 
 /* ---------------------------------------------------------------- Barra lateral */
 .pn-side {

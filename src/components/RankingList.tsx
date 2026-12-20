@@ -1,6 +1,6 @@
-import { PRIZE_POSITIONS, type RankingRow } from '@/lib/ranking'
+import type { RankingRow } from '@/lib/rewards-shared'
 
-/** Lista del ranking. Marca el podio, la fila propia y dónde termina la zona de premio. */
+/** Lista del ranking, con nombre completo. Marca el podio y la fila propia. */
 export function RankingList({ rows, compact = false }: { rows: RankingRow[]; compact?: boolean }) {
   return (
     <ol className={`ranking${compact ? ' is-compact' : ''}`}>
@@ -13,13 +13,10 @@ export function RankingList({ rows, compact = false }: { rows: RankingRow[]; com
               {row.is_me && <span className="ranking-you">Vos</span>}
             </span>
             <span className="ranking-points">
-              {row.points}
+              {row.points.toLocaleString('es-AR')}
               <small> pts</small>
             </span>
           </div>
-          {!compact && row.pos === PRIZE_POSITIONS && rows.some((r) => r.pos > PRIZE_POSITIONS) && (
-            <p className="ranking-cut">Zona de premio ↑</p>
-          )}
         </li>
       ))}
     </ol>

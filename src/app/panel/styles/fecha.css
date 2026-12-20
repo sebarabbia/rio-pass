@@ -116,6 +116,35 @@
 .pn .fe-form-foot .pn-hint { flex: 1 1 320px; max-width: 72ch; }
 .pn .fe-form-foot .pn-btn { flex: none; }
 
+.pn .fe-sector-desc { min-height: 64px; }
+
+/* Sectores habituales para elegir con un toque al crear uno. */
+.pn .fe-suggest { display: grid; gap: 8px; }
+.pn .fe-suggest-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.pn .fe-suggest-chip {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 14px;
+  border: 1px solid var(--pn-input);
+  border-radius: 8px;
+  background: var(--pn-paper);
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.pn .fe-suggest-chip:hover { border-color: var(--pn-gray); background: var(--pn-hover); }
+.pn .fe-suggest-chip[aria-pressed='true'] { border-color: var(--pn-slate); background: var(--pn-slate); color: #fff; }
+@media (max-width: 719px) {
+  .pn .fe-suggest-chip { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pn .fe-suggest-chip { transition: none; }
+}
+
 /* ---------------------------------------------------------------- Vendidas y cortesías */
 /* Una sola franja de números partida por filetes (no tarjetas sueltas). */
 .pn .fe-strip {

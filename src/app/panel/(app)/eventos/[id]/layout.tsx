@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { LockIcon } from '@/components/SealedArt'
-import { flyerUrl } from '@/lib/events'
+import { anyFlyerUrl } from '@/lib/events'
 import { formatLongDay, formatTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { createClient } from '@/lib/supabase/server'
@@ -38,7 +38,7 @@ async function EventHead({ params }: { params: LayoutProps<'/panel/eventos/[id]'
   const supabase = await createClient()
   const { data: event } = await supabase
     .from('events')
-    .select('id, slug, name, starts_at, ends_at, status, flyer_path, is_locked, venue, secret:event_secrets(name, flyer_path)')
+    .select('id, slug, name, starts_at, ends_at, status, flyer_path, flyer_square_path, is_locked, venue, secret:event_secrets(name, flyer_path, flyer_square_path)')
     .eq('id', id)
     .maybeSingle()
   if (!event) notFound()
@@ -46,7 +46,7 @@ async function EventHead({ params }: { params: LayoutProps<'/panel/eventos/[id]'
   // En una fecha secreta el panel muestra lo real; la web, "Fecha secreta".
   const secret = event.is_locked ? event.secret : null
   const name = secret?.name ?? event.name
-  const flyer = flyerUrl(secret ? secret.flyer_path : event.flyer_path)
+  const flyer = anyFlyerUrl(secret ?? event)
 
   return (
     <>

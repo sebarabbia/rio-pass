@@ -1,20 +1,23 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useRef, useState } from 'react'
 import { SubmitButton } from '@/components/SubmitButton'
 import { toast } from '@/components/Toast'
+import { sameSector, SECTOR_DESCRIPTION_MAX, SECTOR_NAME_MAX } from '@/lib/event-defaults'
 import { createTicketType, updateTicketType } from './actions'
 
-export type SectorValues = { name: string; price: string; quantity: string; salesStart: string; salesEnd: string }
+export type SectorValues = { name: string; description: string; price: string; quantity: string; salesStart: string; salesEnd: string }
 
 type Props = {
   eventId: string
   /** Sin id es el formulario de "Nuevo sector". */
   id?: string
   initial?: SectorValues
+  /** Al crear: sectores habituales que esta fecha todavía no tiene. */
+  suggestions?: string[]
 }
 
-const EMPTY: SectorValues = { name: '', price: '', quantity: '', salesStart: '', salesEnd: '' }
+const EMPTY: SectorValues = { name: '', description: '', price: '', quantity: '', salesStart: '', salesEnd: '' }
 
 // Los redirect()/notFound() de Next viajan como errores con este prefijo: hay que dejarlos pasar.
 function isNextControlFlow(err: unknown) {
@@ -23,15 +26,25 @@ function isNextControlFlow(err: unknown) {
 
 function valuesOf(formData: FormData): SectorValues {
   const get = (key: string) => String(formData.get(key) ?? '')
-  return { name: get('name'), price: get('price'), quantity: get('quantity'), salesStart: get('salesStart'), salesEnd: get('salesEnd') }
+  return {
+    name: get('name'),
+    description: get('description'),
+    price: get('price'),
+    quantity: get('quantity'),
+    salesStart: get('salesStart'),
+    salesEnd: get('salesEnd'),
+  }
 }
 
 /**
  * Datos de un sector (eTicket). Si la acción devuelve un error, el formulario
  * conserva lo que se escribió; si sale bien, avisa y vuelve a lo guardado.
  */
-export function SectorForm({ eventId, id, initial = EMPTY }: Props) {
+export function SectorForm({ eventId, id, initial = EMPTY, suggestions = [] }: Props) {
   const isNew = !id
+  const nameInput = useRef<HTMLInputElement>(null)
+  // Lo que dice el campo del nombre, para marcar la sugerencia elegida.
+  const [typedName, setTypedName] = useState('')
   const [kept, formAction] = useActionState(async (_prev: SectorValues | null, formData: FormData) => {
     try {
       const result = await (isNew ? createTicketType(formData) : updateTicketType(formData))
@@ -40,6 +53,7 @@ export function SectorForm({ eventId, id, initial = EMPTY }: Props) {
         return valuesOf(formData)
       }
       toast(isNew ? 'Sector creado' : 'Cambios guardados')
+      setTypedName('')
       return null
     } catch (err) {
       if (isNextControlFlow(err)) throw err
@@ -51,15 +65,46 @@ export function SectorForm({ eventId, id, initial = EMPTY }: Props) {
   const values = kept ?? initial
   const key = id ?? 'nuevo'
   const hint = `${key}-hint`
+  const descriptionHint = `${key}-desc-hint`
+
+  // Tocar la elegida la destilda.
+  function pick(name: string) {
+    const next = sameSector(typedName.trim(), name) ? '' : name
+    if (nameInput.current) nameInput.current.value = next
+    setTypedName(next)
+  }
 
   return (
     <form action={formAction} className="pn-form fe-sector-form" noValidate>
       <input type="hidden" name="eventId" value={eventId} />
       {id && <input type="hidden" name="id" value={id} />}
+      {suggestions.length > 0 && (
+        <div className="fe-suggest" role="group" aria-labelledby={`${key}-suggest`}>
+          <p id={`${key}-suggest`} className="pn-label">
+            Elegí uno de los habituales o escribí otro
+          </p>
+          <div className="fe-suggest-list">
+            {suggestions.map((name) => (
+              <button key={name} type="button" className="fe-suggest-chip" aria-pressed={sameSector(typedName.trim(), name)} onClick={() => pick(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="pn-form-row">
         <label className="pn-field">
           <span>Nombre</span>
-          <input name="name" defaultValue={values.name} maxLength={60} required autoComplete="off" placeholder={isNew ? 'Ej.: Preventa o Mesa VIP' : undefined} />
+          <input
+            ref={nameInput}
+            name="name"
+            defaultValue={values.name}
+            maxLength={SECTOR_NAME_MAX}
+            required
+            autoComplete="off"
+            placeholder={isNew ? 'Ej.: Preventa o Mesa VIP' : undefined}
+            onChange={(e) => setTypedName(e.target.value)}
+          />
         </label>
         <label className="pn-field">
           <span>Precio</span>
@@ -69,6 +114,24 @@ export function SectorForm({ eventId, id, initial = EMPTY }: Props) {
           <span>Cupo online</span>
           <input name="quantity" type="number" inputMode="numeric" min={0} max={100000} defaultValue={values.quantity} placeholder="Sin tope" aria-describedby={hint} />
         </label>
+      </div>
+      <div className="pn-field">
+        <label htmlFor={`${key}-desc`} className="pn-label">
+          Descripción <span className="pn-ev-opt">(opcional)</span>
+        </label>
+        <textarea
+          id={`${key}-desc`}
+          name="description"
+          className="fe-sector-desc"
+          rows={2}
+          maxLength={SECTOR_DESCRIPTION_MAX}
+          defaultValue={values.description}
+          placeholder="Ej.: Ingreso hasta las 2 h. Incluye una consumición."
+          aria-describedby={descriptionHint}
+        />
+        <p id={descriptionHint} className="pn-hint">
+          Se ve en la web, debajo del nombre. Hasta {SECTOR_DESCRIPTION_MAX} caracteres.
+        </p>
       </div>
       <div className="pn-form-row">
         <label className="pn-field">

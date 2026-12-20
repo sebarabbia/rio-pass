@@ -4,12 +4,14 @@ import { Countdown } from '@/components/Countdown'
 import { Logo } from '@/components/Logo'
 import { Marquee } from '@/components/Marquee'
 import { RankingList } from '@/components/RankingList'
+import { RewardEarn } from '@/components/RewardEarn'
 import { RiverLine } from '@/components/RiverLine'
 import { SealedArt } from '@/components/SealedArt'
 import { getCurrentUser } from '@/lib/auth'
-import { flyerUrl, getUpcomingEvents, GOING_MIN, type PublicEvent } from '@/lib/events'
+import { anyFlyerUrl, getUpcomingEvents, GOING_MIN, type PublicEvent } from '@/lib/events'
 import { dateParts, firstName, formatShortDay, formatTime } from '@/lib/format'
-import { getPublicPodium, PRIZE_POSITIONS } from '@/lib/ranking'
+import { getPointsRules, getPublicPodium } from '@/lib/rewards'
+import { earnRules } from '@/lib/rewards-shared'
 
 export default function HomePage() {
   return (
@@ -35,7 +37,7 @@ export default function HomePage() {
       </section>
 
       <Suspense fallback={null}>
-        <RankingTeaser />
+        <RewardsTeaser />
       </Suspense>
     </>
   )
@@ -53,7 +55,7 @@ async function Hero() {
       <div className="hero2-copy">
         <p className="eyebrow hero2-in" style={{ '--i': 0 } as React.CSSProperties}>Temporada de verano · Paraná</p>
         <h1 className="hero2-title hero2-in" style={{ '--i': 1 } as React.CSSProperties}>
-          Las noches de <em>Rio</em>, en un solo lugar.
+          Los viernes son más lindos en <em>Rio</em>.
         </h1>
         <div className="hero2-in" style={{ '--i': 2 } as React.CSSProperties}>
           <Suspense fallback={<div className="hero-actions is-placeholder" aria-hidden="true" />}>
@@ -73,7 +75,7 @@ function HeroShell() {
       <div className="hero2-copy">
         <p className="eyebrow">Temporada de verano · Paraná</p>
         <h1 className="hero2-title">
-          Las noches de <em>Rio</em>, en un solo lugar.
+          Los viernes son más lindos en <em>Rio</em>.
         </h1>
       </div>
     </section>
@@ -82,7 +84,7 @@ function HeroShell() {
 
 /** La próxima fecha como afiche impreso (marco de papel y epígrafe), apenas inclinado. */
 function NextPoster({ event }: { event: PublicEvent }) {
-  const flyer = flyerUrl(event.flyer_path)
+  const flyer = anyFlyerUrl(event)
   const { day, month, weekday } = dateParts(event.starts_at)
   return (
     <Link href={`/eventos/${event.slug}`} className="poster hero2-in" style={{ '--i': 2 } as React.CSSProperties}>
@@ -139,7 +141,7 @@ async function HeroActions() {
       <p className="hero2-sub">{name ? `Hola, ${name}. ` : ''}Tus QR y tus puntos están en tu cuenta.</p>
       <div className="hero-actions">
         <Link href="/cuenta" className="btn btn-primary">Mis QR</Link>
-        <Link href="/ranking" className="btn btn-secondary">Ranking</Link>
+        <Link href="/rewards" className="btn btn-secondary">RIO REWARDS</Link>
       </div>
     </>
   )
@@ -149,7 +151,7 @@ async function HeroActions() {
 
 async function DatesMarquee() {
   const events = await getUpcomingEvents()
-  return <Marquee items={events.map((e) => `${formatShortDay(e.starts_at)} — ${e.is_locked ? `${e.name} 🔒` : e.name}`)} />
+  return <Marquee items={events.map((e) => `${formatShortDay(e.starts_at)} — ${e.name}`)} />
 }
 
 async function Agenda() {
@@ -165,7 +167,7 @@ async function Agenda() {
   return (
     <ol className="agenda-list">
       {events.map((event, i) => {
-        const flyer = flyerUrl(event.flyer_path)
+        const flyer = anyFlyerUrl(event)
         const { day, month, weekday } = dateParts(event.starts_at)
         return (
           <li key={event.id} className="reveal">
@@ -223,29 +225,28 @@ function AgendaSkeleton() {
   )
 }
 
-// ---------------------------------------------------------------- Ranking
+// ---------------------------------------------------------------- RIO REWARDS
 
-/** Banda clara (corta el ritmo oscuro): el podio de la temporada e invitación al ranking. */
-async function RankingTeaser() {
-  const { season, rows } = await getPublicPodium()
-  if (!season) return null
+/** Banda clara (corta el ritmo oscuro): qué es RIO REWARDS y cómo viene el ranking. */
+async function RewardsTeaser() {
+  const [{ season, rows }, rules] = await Promise.all([getPublicPodium(), getPointsRules()])
   return (
-    <section className="band-light" aria-labelledby="ranking-title">
+    <section className="band-light" aria-labelledby="rewards-title">
       <div className="band-light-inner">
         <div className="band-light-copy reveal">
-          <p className="eyebrow">Ranking {season}</p>
-          <h2 id="ranking-title" className="section-display">
-            El top {PRIZE_POSITIONS} se lleva <em>premio</em>.
+          <p className="eyebrow">{season ? `Puntos y premios · ${season}` : 'Puntos y premios'}</p>
+          <h2 id="rewards-title" className="section-display">
+            Sumá puntos para <em>RIO REWARDS</em>.
           </h2>
-          <p className="band-light-text">Cada noche que venís sumás puntos. Al final de la temporada, premiamos a los diez primeros.</p>
-          <Link href="/ranking" className="btn btn-ink">Ver ranking</Link>
+          <p className="band-light-text">
+            Cada noche que venís y cada entrada que comprás suman puntos. Los canjeás por premios: una cerveza, merch de Rio o una
+            entrada sin cargo.
+          </p>
+          <Link href="/rewards" className="btn btn-ink">Ver los premios</Link>
         </div>
-        <div className="band-light-side reveal" aria-hidden={rows.length === 0}>
-          {rows.length > 0 ? (
-            <RankingList rows={rows} compact />
-          ) : (
-            <span className="big-outline">{PRIZE_POSITIONS}</span>
-          )}
+        <div className="band-light-side reveal">
+          {/* Antes de que haya ranking, se muestra cuánto suma cada cosa. */}
+          {rows.length > 0 ? <RankingList rows={rows} compact /> : <RewardEarn rules={earnRules(rules).slice(0, 3)} />}
         </div>
       </div>
     </section>

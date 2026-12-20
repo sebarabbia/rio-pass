@@ -1,25 +1,49 @@
 // Valores por defecto de los eventos de Rio (compartidos entre cliente y servidor).
 export const DEFAULT_VENUE = 'Complejo Arenas · Playas del Thompson'
-export const DEFAULT_SECTORS = ['Sector General', 'Sector VIP +25']
 export const DEFAULT_RRPP_QUOTA = 5 // incluye el QR propio del RRPP
-export const DEFAULT_RRPP_CAP = 1000 // tope total de QR de RRPP por fecha
-export const DEFAULT_ATTENDANCE_POINTS = 10 // igual que el default de events.attendance_points
+export const DEFAULT_RRPP_CAP = 1000 // tope de QR sin cargo por fecha (RRPP y entradas canjeadas con puntos)
 
 // Fechas secretas: en la web se ven con este nombre y una pista hasta que se revelan.
 // Tiene que coincidir con la restricción events_bloqueada_sin_pistas de la base.
 export const SECRET_EVENT_NAME = 'Fecha secreta'
 export const HINT_MAX = 160
 
-/** "Sector General, Sector VIP +25" -> ["Sector General", "Sector VIP +25"] (sin repetidos, máx. 8). */
-export function parseSectors(text: string) {
-  const seen = new Set<string>()
+// ---------------------------------------------------------------- Sectores
+
+/** Los de siempre: vienen tildados al crear una fecha. */
+export const DEFAULT_SECTORS = ['Sector General', 'Sector VIP +25']
+/** Otros que suelen hacer falta: se ofrecen sin tildar. */
+export const SUGGESTED_SECTORS = ['Preventa', 'Mesa VIP']
+export const MAX_SECTORS = 8
+export const SECTOR_NAME_MAX = 60
+export const SECTOR_DESCRIPTION_MAX = 300
+
+/** Largo como lo cuenta Postgres (char_length): un emoji vale 1, no 2 como en .length. */
+export const chars = (text: string) => [...text].length
+
+export const cleanSectorName = (raw: string) => raw.trim().replace(/\s+/g, ' ')
+export const sameSector = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+/** Saca vacíos y repetidos sin importar mayúsculas (queda el primero que aparece). */
+function uniqueSectors(raw: string[]) {
   const names: string[] = []
-  for (const raw of text.split(',')) {
-    const name = raw.trim().replace(/\s+/g, ' ').slice(0, 60)
-    if (name && !seen.has(name.toLowerCase())) {
-      seen.add(name.toLowerCase())
-      names.push(name)
-    }
+  for (const name of raw.map(cleanSectorName)) {
+    if (name && !names.some((n) => sameSector(n, name))) names.push(name)
   }
-  return names.slice(0, 8)
+  return names
+}
+
+/** Lo que se ofrece para tildar: los habituales, los ya usados en otras fechas y los sugeridos. */
+export function sectorSuggestions(used: string[], max = 12) {
+  return uniqueSectors([...DEFAULT_SECTORS, ...used, ...SUGGESTED_SECTORS]).slice(0, max)
+}
+
+/** Sectores elegidos al crear una fecha (varios campos "sector"), validados. */
+export function readSectorNames(values: FormDataEntryValue[]): { names: string[] } | { error: string } {
+  const names = uniqueSectors(values.map(String))
+  if (names.length === 0) return { error: 'Elegí al menos un sector para la fecha.' }
+  if (names.length > MAX_SECTORS) return { error: `Elegí hasta ${MAX_SECTORS} sectores.` }
+  const wrong = names.find((name) => chars(name) < 2 || chars(name) > SECTOR_NAME_MAX)
+  if (wrong) return { error: `El nombre de cada sector tiene que tener entre 2 y ${SECTOR_NAME_MAX} letras. Revisá «${wrong}».` }
+  return { names }
 }

@@ -18,11 +18,11 @@ Esquema completo con RLS, registro e inicio de sesión, web pública de eventos,
 - Panel → Tarjetas: cargar tarjetas (leyéndolas por NFC o tipeando el número), asignarlas a RRPP, bloquear y eliminar.
 
 ## Etapa 4: Puntos y ranking (hecha)
-- Cada asistencia suma `events.attendance_points` (configurable por evento) en `points_ledger`, una vez por evento, con un trigger sobre `attendances`. La puerta muestra los puntos sumados.
+Las reglas, el ranking y los premios de esta etapa se reemplazaron por RIO REWARDS (más abajo). Sigue vigente:
+- Cada asistencia suma puntos en `points_ledger`, una vez por evento, con un trigger sobre `attendances`. La puerta muestra los puntos sumados.
 - Invitados sin cuenta: al registrarse con el email de la invitación reciben la asistencia y los puntos.
-- Ranking por temporada en dos ligas (clientes pública, RRPP interna) con funciones que exponen solo nombre corto y total. Página `/ranking`, podio en la home, puesto y movimientos en "Mi cuenta", estadística en el panel RRPP.
-- Panel → Puntos: ranking completo y carga de premios/ajustes por persona.
-- Pendiente para cuando termine la temporada: cerrar la temporada y registrar los premios del top 10 (hoy se ve el top 10 en el panel y se entregan a mano).
+- Podio en la home, puesto y movimientos en "Mi cuenta".
+- Panel → Puntos: ranking completo y carga de bonus o ajustes por persona.
 
 ## Auditoría UX/UI (hecha)
 Recuperar y cambiar contraseña, vista previa con flyer en los links de WhatsApp, consejo de sacar captura al QR, home más compacta con botones según la sesión, "Tu próxima entrada" en Mi cuenta, RRPP con compartir nativo, panel de eventos con próximas/anteriores y números por noche, búsqueda por nombre y aviso de fecha en la puerta, compartir y "Cómo llegar" en cada evento, avisos "Listo" en el panel, textos de 12 px mínimo, panel más ancho en compu y app instalable (sitio y puerta).
@@ -46,7 +46,16 @@ Recuperar y cambiar contraseña, vista previa con flyer en los links de WhatsApp
 - QR en Mi cuenta, pasar una entrada a otra persona por email (el QR cambia), devolución desde el panel y resumen de lo recaudado.
 - Pendiente: venta de tarjetas (cuando esté la Etapa 6).
 
+## RIO REWARDS (publicado)
+Detalle en [RIO-REWARDS.md](RIO-REWARDS.md).
+- Reglas de puntos editables, rachas y asistencia perfecta.
+- Ranking único, sin ligas y con nombre completo. Ya no hay premios por puesto: los puntos se canjean.
+- Catálogo de premios con foto, horario y stock; canje con QR y entrega en la puerta.
+- Entrada libre dentro del tope de QR sin cargo, descuento al comprar y caja sorpresa.
+- Si se cancela o se elimina una fecha, las entradas canjeadas se anulan y los puntos vuelven solos.
+- Pendiente: cargar fotos y stock de los premios; publicar la Edge Function `pagos` con el descuento (hasta entonces, la web avisa que el descuento no está disponible y no cobra).
+
 ## Etapa 8 (opcional): Bebidas y barra exprés
 - Carta (`products`) y compra con Mercado Pago, igual que las entradas. El pedido pagado genera un `pickup_code` (QR).
 - Rol barra: lista de pedidos pagados del evento; marcar como entregado (ya habilitado por RLS solo para ese cambio).
-- Sumar puntos por compra (`points_ledger`, reason `compra`).
+- Sumar puntos por compra, como una regla más de RIO REWARDS (`points_rules`).

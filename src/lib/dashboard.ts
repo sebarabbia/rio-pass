@@ -2,14 +2,14 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 
 // Números de una fecha para el Resumen del panel: todo sale de event_dashboard()
-// (una sola consulta, solo organizadores). Ver la migración panel_metricas_pases_rrpp.
+// (una sola consulta, solo organizadores). Ver la migración rio_rewards.
 
 /**
  * De dónde salió cada QR (sin contar los anulados):
  * compra = compra online · organizador = cortesía del panel · rrpp = invitado de un RRPP ·
- * pase = el QR propio del RRPP (no es un invitado).
+ * pase = el QR propio del RRPP (no es un invitado) · premio = entrada libre canjeada con puntos.
  */
-export type Origin = 'compra' | 'organizador' | 'rrpp' | 'pase'
+export type Origin = 'compra' | 'organizador' | 'rrpp' | 'pase' | 'premio'
 export type OriginCounts = Record<Origin, number>
 
 export type DashboardSector = OriginCounts & {
@@ -22,10 +22,11 @@ export type DashboardSector = OriginCounts & {
 }
 
 /** QR emitidos por día (hora argentina). Los pases de RRPP no van acá. */
-export type DashboardDay = { day: string; compra: number; organizador: number; rrpp: number }
+export type DashboardDay = { day: string; compra: number; organizador: number; rrpp: number; premio: number }
 
 export type EventDashboard = {
   capacity: number | null
+  /** Tope de QR sin cargo de la fecha: lo comparten RRPP (invitados y pases) y entradas canjeadas (ver freeQrUsed). */
   rrpp_total_cap: number | null
   starts_at: string
   ends_at: string | null
@@ -43,6 +44,13 @@ export type EventDashboard = {
   entries_by_slot: { slot: string; count: number }[]
   /** Hasta 8 RRPP con más invitados (sin contar su pase). */
   top_rrpp: { rrpp_id: string; full_name: string; issued: number; used: number }[]
+  /** RIO REWARDS en esta fecha: canjes con puntos (premios y entradas libres) y premios entregados en la puerta. */
+  rewards: { redeemed: number; delivered: number }
+}
+
+/** QR que ocupan el tope de QR sin cargo: igual que private.free_qr_left en la base. */
+export function freeQrUsed(counts: OriginCounts) {
+  return counts.rrpp + counts.pase + counts.premio
 }
 
 /** Resumen de una fecha (null si la fecha no existe). Solo para organizadores. */
@@ -78,13 +86,20 @@ function str(value: unknown): string {
 }
 
 function origins(value: Obj): OriginCounts {
-  return { compra: num(value.compra), organizador: num(value.organizador), rrpp: num(value.rrpp), pase: num(value.pase) }
+  return {
+    compra: num(value.compra),
+    organizador: num(value.organizador),
+    rrpp: num(value.rrpp),
+    pase: num(value.pase),
+    premio: num(value.premio),
+  }
 }
 
 function normalize(raw: Obj): EventDashboard {
   const tickets = obj(raw.tickets)
   const revenue = obj(raw.revenue)
   const door = obj(raw.door)
+  const rewards = obj(raw.rewards)
   return {
     capacity: numOrNull(raw.capacity),
     rrpp_total_cap: numOrNull(raw.rrpp_total_cap),
@@ -100,7 +115,13 @@ function normalize(raw: Obj): EventDashboard {
       active: s.active !== false,
       used: num(s.used),
     })),
-    by_day: list(raw.by_day).map((d) => ({ day: str(d.day), compra: num(d.compra), organizador: num(d.organizador), rrpp: num(d.rrpp) })),
+    by_day: list(raw.by_day).map((d) => ({
+      day: str(d.day),
+      compra: num(d.compra),
+      organizador: num(d.organizador),
+      rrpp: num(d.rrpp),
+      premio: num(d.premio),
+    })),
     revenue: { total: num(revenue.total), orders: num(revenue.orders) },
     revenue_by_day: list(raw.revenue_by_day).map((d) => ({ day: str(d.day), amount: num(d.amount) })),
     door: { allowed: num(door.allowed), rejected: num(door.rejected), qr: num(door.qr), nfc: num(door.nfc) },
@@ -111,5 +132,6 @@ function normalize(raw: Obj): EventDashboard {
       issued: num(r.issued),
       used: num(r.used),
     })),
+    rewards: { redeemed: num(rewards.redeemed), delivered: num(rewards.delivered) },
   }
 }

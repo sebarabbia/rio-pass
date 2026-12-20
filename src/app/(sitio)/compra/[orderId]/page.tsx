@@ -6,6 +6,7 @@ import { AutoRefresh } from '@/components/AutoRefresh'
 import { PageLoading } from '@/components/PageStates'
 import { requireUser } from '@/lib/auth'
 import { formatLongDay, formatMoney, formatTime } from '@/lib/format'
+import { formatPoints } from '@/lib/rewards-shared'
 import { hasExpired, syncOrder } from '@/lib/sales'
 import { createClient } from '@/lib/supabase/server'
 
@@ -32,7 +33,7 @@ async function Order({ params, searchParams }: Props) {
   const load = () =>
     supabase
       .from('orders')
-      .select('id, status, total, expires_at, created_at, events(name, slug, starts_at), order_items(name, quantity, unit_price), payments(status, created_at)')
+      .select('id, status, total, discount, expires_at, created_at, events(name, slug, starts_at), order_items(name, quantity, unit_price), payments(status, created_at)')
       .eq('id', orderId)
       .maybeSingle()
   let { data: order } = await load()
@@ -49,10 +50,14 @@ async function Order({ params, searchParams }: Props) {
     order = (await load()).data ?? order
   }
 
-  const { data: tickets } =
+  const [{ data: tickets }, { data: earned }] =
     order.status === 'pagado'
-      ? await supabase.from('tickets').select('id, code, status, ticket_types(name)').eq('order_id', orderId).order('created_at')
-      : { data: [] }
+      ? await Promise.all([
+          supabase.from('tickets').select('id, code, status, ticket_types(name)').eq('order_id', orderId).order('created_at'),
+          supabase.from('points_ledger').select('points').eq('order_id', orderId).eq('reason', 'compra'),
+        ])
+      : [{ data: [] }, { data: [] }]
+  const points = (earned ?? []).reduce((sum, movement) => sum + movement.points, 0)
 
   const event = order.events
   const lastPayment = [...(order.payments ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
@@ -130,7 +135,16 @@ async function Order({ params, searchParams }: Props) {
           <span>Total</span>
           <strong>{formatMoney(order.total)}</strong>
         </p>
+        {/* El renglón de esa entrada ya viene con el precio rebajado: acá solo se cuenta cuánto fue. */}
+        {Number(order.discount) > 0 && <p className="order-saving">Incluye tu descuento RIO REWARDS de {formatMoney(order.discount)}.</p>}
       </section>
+
+      {points > 0 && (
+        <p className="order-points">
+          <span>Sumaste {formatPoints(points)} RIO REWARDS</span>
+          <Link href="/rewards">Ver premios</Link>
+        </p>
+      )}
 
       {tickets && tickets.length > 0 && (
         <section aria-labelledby="tus-entradas">

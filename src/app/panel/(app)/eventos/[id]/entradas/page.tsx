@@ -4,6 +4,7 @@ import { Suspense } from 'react'
 import { ActionForm } from '@/components/ActionForm'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { getEventDashboard } from '@/lib/dashboard'
+import { sameSector, sectorSuggestions } from '@/lib/event-defaults'
 import { formatMoney, formatShortDay, formatTime, toLocalDateTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { hasExpired, paymentsStatus } from '@/lib/sales'
@@ -21,6 +22,7 @@ const UUID_RE = /^[0-9a-f-]{36}$/
 type TicketType = {
   id: string
   name: string
+  description: string | null
   price: number
   quantity: number | null
   sales_start_at: string | null
@@ -39,6 +41,7 @@ function priceLabel(price: number) {
 function initialValues(t: TicketType): SectorValues {
   return {
     name: t.name,
+    description: t.description ?? '',
     price: priceInput(t.price),
     quantity: t.quantity === null ? '' : String(t.quantity),
     salesStart: toLocalDateTime(t.sales_start_at),
@@ -73,17 +76,19 @@ async function Entradas({ params }: Props) {
   await requireStaff(`/panel/eventos/${id}/entradas`)
 
   const supabase = await createClient()
-  const [{ data: event }, { data: types }, { data: summary }, dash] = await Promise.all([
+  const [{ data: event }, { data: types }, { data: summary }, dash, { data: used }] = await Promise.all([
     supabase.from('events').select('id, status').eq('id', id).maybeSingle(),
     supabase
       .from('ticket_types')
-      .select('id, name, price, quantity, sales_start_at, sales_end_at, is_active')
+      .select('id, name, description, price, quantity, sales_start_at, sales_end_at, is_active')
       .eq('event_id', id)
       .order('sort_order')
       .order('name'),
     supabase.rpc('event_sales_summary', { _event_id: id }),
     // Solo para los QR por sector (compras, cortesías, invitados y pases, sin anulados).
     getEventDashboard(id).catch(() => null),
+    // Sectores de las últimas fechas, para ofrecerlos con un toque.
+    supabase.from('ticket_types').select('name').neq('event_id', id).order('created_at', { ascending: false }).limit(200),
   ])
   if (!event) notFound()
 
@@ -95,6 +100,8 @@ async function Entradas({ params }: Props) {
   const all = types ?? []
   const active = all.filter((t) => t.is_active)
   const inactive = all.filter((t) => !t.is_active)
+  // Los desactivados tampoco se ofrecen: se reactivan desde su lista.
+  const suggestions = sectorSuggestions((used ?? []).map((t) => t.name)).filter((name) => !all.some((t) => sameSector(t.name, name)))
 
   return (
     <>
@@ -228,7 +235,7 @@ async function Entradas({ params }: Props) {
           <h2 id="h-nuevo-sector" className="pn-panel-title">Nuevo sector</h2>
           <p className="pn-panel-note">Por ejemplo una preventa o una mesa VIP. Queda al final de la lista.</p>
         </div>
-        <SectorForm eventId={event.id} />
+        <SectorForm eventId={event.id} suggestions={suggestions} />
       </section>
 
       {inactive.length > 0 && (

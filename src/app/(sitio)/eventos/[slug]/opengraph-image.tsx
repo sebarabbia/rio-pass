@@ -9,12 +9,12 @@ export const contentType = OG_CONTENT_TYPE
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const event = await getPublicEvent(slug)
-  if (!event) return renderOgCard({ kicker: 'Rio Pass', title: 'Las noches de Rio' })
+  if (!event) return renderOgCard({ kicker: 'Rio', title: 'Los viernes son más lindos en Rio' })
   const kicker = formatLongDay(event.starts_at).replace(/ de \d{4}$/, '')
   const lines = [`Desde las ${formatTime(event.starts_at)} h`, event.venue]
   // Fecha secreta: sin flyer (no hay) y con la pista como única seña.
   if (event.is_locked) {
     return renderOgCard({ kicker, title: event.name, lines: [event.hint ? `Pista: ${event.hint}` : 'Se revela pronto', ...lines] })
   }
-  return renderOgCard({ kicker, title: event.name, lines, flyerPath: event.flyer_path })
+  return renderOgCard({ kicker, title: event.name, lines, flyerPath: event.flyer_path ?? event.flyer_square_path })
 }

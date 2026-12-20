@@ -1,8 +1,8 @@
 'use server'
 
 import { revalidatePath, updateTag } from 'next/cache'
-import { PODIUM_TAG } from '@/lib/ranking'
 import { requireOrganizer } from '@/lib/organizer'
+import { PODIUM_TAG } from '@/lib/rewards'
 
 /** Al crear: el id y el nombre de la temporada nueva (para ir a verla), o el error. */
 export type SeasonFormState = { error?: string; warning?: string; id?: string; name?: string }
@@ -17,7 +17,7 @@ const chars = (text: string) => [...text].length
 function revalidateSeasons() {
   revalidatePath('/panel/eventos', 'layout')
   revalidatePath('/panel/puntos', 'layout')
-  revalidatePath('/ranking')
+  revalidatePath('/rewards')
   updateTag(PODIUM_TAG) // la home muestra el podio de la temporada actual
 }
 

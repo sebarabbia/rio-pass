@@ -39,7 +39,8 @@ export function AdjustPointsForm({ userId, seasonId, seasonName }: { userId: str
           </label>
           <label className="pn-field">
             <span>Motivo</span>
-            <select name="reason" defaultValue={values?.reason ?? 'premio'}>
+            {/* Un select no toma un defaultValue nuevo: la key lo vuelve a crear con el motivo que se había elegido. */}
+            <select key={values?.reason} name="reason" defaultValue={values?.reason ?? 'premio'}>
               <option value="premio">Bonus (suma puntos)</option>
               <option value="ajuste">Ajuste (corrección)</option>
             </select>
@@ -58,7 +59,7 @@ export function AdjustPointsForm({ userId, seasonId, seasonName }: { userId: str
             aria-describedby="adj-note-hint"
           />
           <p id="adj-note-hint" className="pn-hint">
-            Obligatoria en los ajustes: queda registrada.
+            Obligatoria en los ajustes. La persona la ve en Mi cuenta.
           </p>
         </div>
         <p className="pn-hint">
@@ -70,7 +71,7 @@ export function AdjustPointsForm({ userId, seasonId, seasonName }: { userId: str
           </p>
         )}
         <div>
-          <SubmitButton className="pn-btn" pendingText="Cargando…">
+          <SubmitButton className="pn-btn gn-tap" pendingText="Cargando…">
             Cargar movimiento
           </SubmitButton>
         </div>

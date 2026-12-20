@@ -3,6 +3,7 @@
 .pn {
   --pn-ch-ink: #0f1719;   /* texto sobre rellenos claros (casi negro) */
   --pn-ch-pase: #9fb0b3;  /* pases de RRPP: neutro, no es una serie */
+  --pn-ch-premio: #8a2a6e; /* canjeadas con puntos: ciruela, se distingue de los otros cuatro también con daltonismo */
   --pn-ch-grid: #e7eded;  /* líneas de guía */
 }
 
@@ -24,6 +25,7 @@
 .pn .pn-ch-c-organizador { background: var(--pn-s1); color: #fff; }
 .pn .pn-ch-c-rrpp { background: var(--pn-s2); color: var(--pn-ch-ink); }
 .pn .pn-ch-c-pase { background: var(--pn-ch-pase); color: var(--pn-ch-ink); }
+.pn .pn-ch-c-premio { background: var(--pn-ch-premio); color: #fff; }
 .pn .pn-ch-c-libre { background: var(--pn-line-soft); color: var(--pn-ink); }
 .pn .pn-ch-c-entradas { background: var(--pn-slate); color: #fff; }
 .pn .pn-ch-c-recaudado { background: var(--pn-s3); color: var(--pn-ch-ink); }
@@ -61,6 +63,7 @@
 /* Clave de línea (no un cuadrado) al lado de cada valor. */
 .pn .pn-ch-key { width: 10px; height: 3px; border-radius: 2px; }
 .pn .pn-ch-tip .pn-ch-c-libre { background: var(--pn-side-muted); }
+.pn .pn-ch-tip .pn-ch-c-premio { background: #c770ac; } /* el mismo tono, más claro para el fondo oscuro */
 
 /* ---------------------------------------------------------------- Leyenda */
 .pn .pn-ch-legend {
@@ -281,8 +284,12 @@
 @container (width >= 520px) {
   .pn .pn-rs-fig-value { font-size: 1.75rem; }
 }
+/* La quinta cifra (premios, solo si hubo canjes) ocupa la fila entera en vez de dejar un hueco. */
+.pn .pn-rs-fig:last-child:nth-child(odd) { grid-column: 1 / -1; }
 @container (width >= 720px) {
   .pn .pn-rs-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pn .pn-rs-figs:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .pn .pn-rs-fig:last-child:nth-child(odd) { grid-column: auto; }
 }
 
 /* ---------------------------------------------------------------- Resumen: paneles */
