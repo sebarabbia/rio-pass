@@ -54,14 +54,12 @@
 .rw-card-name { font-family: var(--serif); font-size: 1.65rem; font-weight: 600; line-height: 1.02; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
 .rw-card-points { color: var(--sand); font-weight: 700; font-variant-numeric: lining-nums; }
 .rw-card-text { color: var(--text-2); font-size: 0.92rem; line-height: 1.45; overflow-wrap: anywhere; }
-.rw-card-when { color: var(--muted); font-size: 0.86rem; }
 .rw-card-foot { grid-column: 1 / -1; display: grid; align-content: end; gap: 10px; }
-.rw-card-reason { color: var(--muted); font-size: 0.92rem; }
 .rw-card-missing { font-size: 0.92rem; font-weight: 700; }
 .rw-card .btn { min-height: 46px; }
 .rw-progress { display: block; height: 6px; overflow: hidden; background: rgba(255, 255, 255, 0.16); }
 .rw-progress span { display: block; height: 100%; background: var(--sand); }
-/* Bloqueado: en gris. El texto se apaga con color y no con opacidad, para que se siga leyendo. */
+/* Agotado: en gris. El texto se apaga con color y no con opacidad, para que se siga leyendo. */
 .rw-card.is-locked { background: transparent; }
 .rw-card.is-locked .rw-photo { filter: grayscale(1); opacity: 0.4; }
 .rw-card.is-locked :is(.rw-card-name, .rw-card-points, .rw-card-text) { color: var(--muted); }

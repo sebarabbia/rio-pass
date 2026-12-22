@@ -123,18 +123,18 @@ export const REASON_LABELS: Record<PointsReason, string> = {
   canje_devolucion: 'Canje devuelto',
 }
 
-/** Por qué un premio aparece bloqueado (gris) en el catálogo. */
+/** Por qué un premio no se puede canjear en este momento. */
 export function unavailableText(reward: Pick<CatalogReward, 'unavailable_reason' | 'window_start' | 'window_end'>) {
   const window = formatWindow(reward.window_start, reward.window_end)
   switch (reward.unavailable_reason) {
     case 'sin_stock':
-      return 'Agotado por ahora'
+      return 'Agotado por ahora.'
     case 'sin_fechas':
-      return 'No hay fechas con cupo en este momento'
+      return 'Ahora no hay fechas con cupo. Cuando se habilite una, la vas a poder canjear.'
     case 'fuera_de_horario':
-      return window ? `Se canjea la noche del evento, de ${window}` : 'Se canjea la noche del evento'
+      return window ? `Se puede canjear de ${window}, la noche del evento.` : 'Se puede canjear la noche del evento.'
     default:
-      return 'No disponible por ahora'
+      return 'No está disponible por ahora.'
   }
 }
 

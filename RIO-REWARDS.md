@@ -34,7 +34,7 @@ Ejemplo: cinco viernes seguidos con cuenta nueva son 130 puntos (5 de la cuenta,
 | Abanico RIO | 150 | La noche del evento, de 2 a 4. |
 | Gorro de RIO | 200 | La noche del evento, de 2 a 4. |
 
-Cuando no se puede, aparece en gris con el motivo. **Arrancan sin límite de stock:** cargá cuántos abanicos y gorros hay, así se agotan solos.
+Todos se ven siempre normales. Si alguien toca **Canjear** cuando no se puede, ahí se le explica el motivo (por ejemplo, «Se puede canjear de 2 a 4 h, la noche del evento»). Solo lo agotado queda en gris. **Arrancan sin límite de stock:** cargá cuántos abanicos y gorros hay, así se agotan solos.
 
 ## Cómo se entrega cada uno
 

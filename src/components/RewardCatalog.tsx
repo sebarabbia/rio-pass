@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { canRedeem, RewardBlocked } from '@/components/RewardBlocked'
 import { RewardCard } from '@/components/RewardCard'
 import type { EntryOption } from '@/components/RewardEntryPicker'
 import { RewardRedeem, type RedeemTarget } from '@/components/RewardRedeem'
@@ -21,6 +22,14 @@ export function RewardCatalog({
   entryEvents: EntryOption[]
 }) {
   const [target, setTarget] = useState<RedeemTarget | null>(null)
+  const [blockedId, setBlockedId] = useState<string | null>(null)
+  // Del catálogo en pantalla y no una copia: si se actualiza, el motivo también.
+  const blocked = rewards.find((r) => r.id === blockedId)
+
+  function open(reward: CatalogReward) {
+    setBlockedId(null)
+    setTarget({ reward, balance: balance ?? 0, entryEvents })
+  }
 
   if (rewards.length === 0) {
     return (
@@ -38,11 +47,19 @@ export function RewardCatalog({
             key={reward.id}
             reward={reward}
             balance={balance}
-            entryEvents={entryEvents}
-            onRedeem={() => setTarget({ reward, balance: balance ?? 0, entryEvents })}
+            onRedeem={() => (canRedeem(reward, balance, entryEvents) ? open(reward) : setBlockedId(reward.id))}
           />
         ))}
       </ul>
+      {blocked && (
+        <RewardBlocked
+          reward={blocked}
+          balance={balance}
+          entryEvents={entryEvents}
+          onContinue={() => open(blocked)}
+          onClose={() => setBlockedId(null)}
+        />
+      )}
       {target && <RewardRedeem key={target.reward.id} target={target} catalog={rewards} onClose={() => setTarget(null)} />}
     </>
   )
