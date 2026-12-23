@@ -25,6 +25,8 @@ type Props = {
   eventId: string
   offer: OfferItem[]
   loggedIn: boolean
+  /** Adónde le llegan las entradas (el mail de su cuenta). */
+  email: string | null
   /** Lo que suma cada entrada comprada (points_rules.compra). En 0 no se muestra. */
   pointsPerTicket: number
   /** Descuentos canjeados que puede usar acá, de mayor a menor. */
@@ -32,7 +34,7 @@ type Props = {
 }
 
 /** Elegir sectores y cantidades y pagar con Mercado Pago (Checkout Pro). */
-export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, discounts }: Props) {
+export function BuyBox({ eventSlug, eventId, offer, loggedIn, email, pointsPerTicket, discounts }: Props) {
   const router = useRouter()
   const [qty, setQty] = useState<Record<string, number>>({})
   const [useDiscount, setUseDiscount] = useState(false)
@@ -239,9 +241,14 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
             )}
           </div>
 
+          {email && (
+            <p className="tk-small tk-email">
+              Tus entradas te llegan a <strong>{email}</strong>. Si no usás ese mail, entrá con otra cuenta antes de pagar.
+            </p>
+          )}
           <p className="tk-small">
-            Pagás en Mercado Pago con tarjeta o dinero en cuenta. Te reservamos las entradas 15 minutos y los QR quedan en tu
-            cuenta. Hasta {MAX} por compra.
+            Pagás en Mercado Pago con tarjeta o dinero en cuenta. Te reservamos las entradas 15 minutos y los QR también quedan
+            en tu cuenta. Hasta {MAX} por compra.
           </p>
         </div>
       )}

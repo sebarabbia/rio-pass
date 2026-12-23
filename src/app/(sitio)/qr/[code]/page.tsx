@@ -55,7 +55,8 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
 
   const origin = await getOrigin()
   const svg = await qrSvg(ticketUrl(origin, code))
-  const valid = ticket.status === 'valido'
+  const cancelled = ticket.event_status === 'cancelado'
+  const valid = ticket.status === 'valido' && !cancelled
 
   return (
     <div className="page ticket-page">
@@ -85,18 +86,22 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
         <div className="ticket-bottom">
           {!valid && (
             <p className="ticket-banner" role="alert">
-              {STATUS_BANNER[ticket.status as 'usado' | 'anulado']}
+              {ticket.status === 'valido' ? 'Esta fecha se canceló.' : STATUS_BANNER[ticket.status]}
             </p>
           )}
           <div className="ticket-qr" role="img" aria-label="Código QR de ingreso" dangerouslySetInnerHTML={{ __html: svg }} />
           <p className="ticket-holder">{ticket.holder_name}</p>
           {ticket.sector && <p className="ticket-sector">{ticket.sector}</p>}
+          {ticket.order_position && ticket.order_tickets > 1 && (
+            <p className="ticket-number">Entrada {ticket.order_position} de {ticket.order_tickets}</p>
+          )}
         </div>
       </article>
 
       {valid && (
         <div className="ticket-tips">
           <p><strong>Sacale una captura ahora.</strong> En la playa a veces no hay señal y la captura sirve igual.</p>
+          <p className="muted">Sirve para un solo ingreso y entra quien lo muestra primero: no publiques el QR ni este link.</p>
           <p className="muted">En la puerta, subí el brillo de la pantalla para que se lea rápido.</p>
         </div>
       )}
@@ -124,7 +129,7 @@ function TicketMissing() {
     <div className="page center">
       <p className="kicker">QR no encontrado</p>
       <h1 className="page-title">Este QR no existe</h1>
-      <p className="muted">Puede que el link esté incompleto (pasa al copiarlo a mano). Pedile a quien te lo mandó que te lo reenvíe.</p>
+      <p className="muted">Puede que el link esté incompleto (pasa al copiarlo a mano). Pedile a quien te lo mandó que te lo reenvíe. Si pasaste la entrada a otra persona, este QR dejó de existir y vale el que le llegó a ella.</p>
       <Link href="/" className="btn btn-primary">Ver próximas fechas</Link>
     </div>
   )

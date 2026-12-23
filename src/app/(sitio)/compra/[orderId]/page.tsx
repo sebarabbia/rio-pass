@@ -2,12 +2,18 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
+import { resendTickets } from '@/actions/sales'
+import { ActionForm } from '@/components/ActionForm'
 import { AutoRefresh } from '@/components/AutoRefresh'
 import { PageLoading } from '@/components/PageStates'
+import { SubmitButton } from '@/components/SubmitButton'
+import { TransferTicket } from '@/components/TransferTicket'
 import { requireUser } from '@/lib/auth'
-import { formatLongDay, formatMoney, formatTime } from '@/lib/format'
+import { upcomingSince } from '@/lib/events'
+import { formatLongDay, formatMoney, formatShortDay, formatTime } from '@/lib/format'
 import { formatPoints } from '@/lib/rewards-shared'
 import { hasExpired, syncOrder } from '@/lib/sales'
+import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Tu compra', robots: { index: false, follow: false } }
@@ -27,13 +33,13 @@ const UUID_RE = /^[0-9a-f-]{36}$/
 async function Order({ params, searchParams }: Props) {
   const [{ orderId }, query] = await Promise.all([params, searchParams])
   if (!UUID_RE.test(orderId)) notFound()
-  await requireUser(`/compra/${orderId}`)
+  const user = await requireUser(`/compra/${orderId}`)
   const supabase = await createClient()
 
   const load = () =>
     supabase
       .from('orders')
-      .select('id, status, total, discount, expires_at, created_at, events(name, slug, starts_at), order_items(name, quantity, unit_price), payments(status, created_at)')
+      .select('id, number, user_id, status, total, discount, expires_at, created_at, paid_at, events(name, slug, starts_at, venue), order_items(name, quantity, unit_price), payments(status, created_at, provider_payment_id)')
       .eq('id', orderId)
       .maybeSingle()
   let { data: order } = await load()
@@ -50,17 +56,29 @@ async function Order({ params, searchParams }: Props) {
     order = (await load()).data ?? order
   }
 
-  const [{ data: tickets }, { data: earned }] =
+  const [{ data: tickets }, { data: earned }, { data: mails }, { data: passed }] =
     order.status === 'pagado'
       ? await Promise.all([
-          supabase.from('tickets').select('id, code, status, ticket_types(name)').eq('order_id', orderId).order('created_at'),
+          supabase.from('tickets').select('id, code, status, order_position, holder_name, ticket_types(name)').eq('order_id', orderId).eq('user_id', order.user_id).order('order_position'),
           supabase.from('points_ledger').select('points').eq('order_id', orderId).eq('reason', 'compra'),
+          supabase.from('email_outbox').select('to_email, status, created_at').eq('order_id', orderId).eq('kind', 'compra').order('created_at', { ascending: false }).limit(1),
+          supabase.rpc('order_passed_tickets', { _order_id: orderId }),
         ])
-      : [{ data: [] }, { data: [] }]
+      : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }]
+  // Una fecha cancelada no se puede leer con la sesión del comprador: el estado lo da su propio QR.
+  const { data: first } = tickets?.[0] ? await supabase.rpc('get_ticket_by_code', { _code: tickets[0].code }) : { data: null }
+  const cancelled = first?.[0]?.event_status === 'cancelado'
+  const origin = await getOrigin()
+  const cards = await Promise.all((tickets ?? []).map(async (t) => ({ ...t, svg: t.status === 'valido' && !cancelled ? await qrSvg(ticketUrl(origin, t.code)) : null })))
+  const count = cards.length + (passed?.length ?? 0)
+  const mail = mails?.[0]
+  const isBuyer = order.user_id === user.id
   const points = (earned ?? []).reduce((sum, movement) => sum + movement.points, 0)
 
   const event = order.events
   const lastPayment = [...(order.payments ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
+  const paidWith = (order.payments ?? []).find((p) => p.status === 'aprobado' || p.status === 'reembolsado')?.provider_payment_id
+  const canResend = cards.some((t) => t.svg) && !!event && event.starts_at >= upcomingSince()
   const paidButReview = lastPayment?.status === 'aprobado' && order.status !== 'pagado' && order.status !== 'reembolsado'
   const rejected = lastPayment?.status === 'rechazado' || (!lastPayment && mpStatus === 'rejected')
   // Volvió sin pagar (cerró el checkout o tocó "Volver al sitio").
@@ -73,16 +91,19 @@ async function Order({ params, searchParams }: Props) {
   let text = 'Mercado Pago nos avisa en unos segundos. No cierres esta pantalla.'
   let waiting = false
   let canRetry = false
-  if (order.status === 'pagado') {
+  if (order.status === 'pagado' && cancelled) {
+    title = 'Esta fecha se canceló'
+    text = 'Tus entradas ya no sirven para entrar. Cuando te devolvamos el pago, lo vas a ver acá y te avisamos por mail.'
+  } else if (order.status === 'pagado') {
     kicker = 'Compra confirmada'
     title = <>¡Listo, nos <em>vemos</em>!</>
-    text = 'Tus entradas ya están en tu cuenta. Sacales una captura: en la playa a veces no hay señal.'
+    text = 'Este es tu lugar para entrar: un QR por entrada. Sacales una captura, en la playa a veces no hay señal.'
   } else if (order.status === 'reembolsado') {
     title = 'Compra devuelta'
     text = 'Te devolvimos el pago y las entradas quedaron anuladas.'
   } else if (paidButReview) {
     title = 'Recibimos tu pago'
-    text = 'Lo estamos revisando y te avisamos. Si tenés dudas, escribinos con el número de operación de Mercado Pago.'
+    text = 'Lo estamos revisando y te avisamos. Si tenés dudas, escribinos con tu número de compra.'
   } else if (rejected) {
     title = 'El pago no se completó'
     text = 'Mercado Pago lo rechazó. Podés probar de nuevo con otra tarjeta.'
@@ -110,7 +131,55 @@ async function Order({ params, searchParams }: Props) {
       <p className="kicker">{kicker}</p>
       <h1 className="page-title">{title}</h1>
       <p className="muted page-lead">{text}</p>
+      {canResend && (
+        <div className="card order-mail">
+          <p role="status">
+            {mail?.status === 'enviado' ? (
+              <>Te las mandamos a <strong>{mail.to_email}</strong>. Si no aparece, revisá spam o promociones.</>
+            ) : mail && mail.status !== 'error' && mail.status !== 'descartado' ? (
+              <>Te las mandamos a <strong>{mail.to_email}</strong> en un ratito. Mientras tanto, acá abajo ya las tenés.</>
+            ) : !mail ? (
+              <>Tus entradas están acá abajo. Si querés, te las mandamos también por mail.</>
+            ) : (
+              <>No pudimos mandarte el mail. Tus entradas están acá abajo y sirven igual.</>
+            )}
+          </p>
+          <ActionForm action={resendTickets} success="Listo, en un rato te llega el mail">
+            <input type="hidden" name="orderId" value={order.id} />
+            <SubmitButton className="btn btn-secondary btn-sm" pendingText="Mandando…">{mail ? 'Mandar de nuevo' : 'Mandar por mail'}</SubmitButton>
+          </ActionForm>
+        </div>
+      )}
       {waiting && <AutoRefresh doneText="Todavía no nos llegó la confirmación. Apenas llegue, tus entradas aparecen en Mi cuenta." />}
+
+      {count > 0 && (
+        <section aria-labelledby="tus-entradas">
+          <h2 id="tus-entradas" className="block-title">Tus entradas</h2>
+          <ul className="list">
+            {cards.map((t) => (
+              <li key={t.id} className="card next-ticket">
+                <p className="card-title">{count > 1 ? `Entrada ${t.order_position} de ${count}` : 'Tu entrada'}</p>
+                <p className="muted">{[t.ticket_types?.name, t.holder_name].filter(Boolean).join(' · ')}</p>
+                {t.svg ? (
+                  <>
+                    <div className="next-ticket-qr" role="img" aria-label="Código QR de ingreso" dangerouslySetInnerHTML={{ __html: t.svg }} />
+                    <Link href={`/qr/${t.code}`} className="btn btn-primary btn-block">Ver entrada</Link>
+                    {isBuyer && <TransferTicket ticketId={t.id} />}
+                  </>
+                ) : (
+                  <p className="muted small">{t.status === 'usado' ? 'Ya se usó para entrar.' : cancelled ? 'La fecha se canceló.' : 'Está anulada.'}</p>
+                )}
+              </li>
+            ))}
+            {(passed ?? []).map((t) => (
+              <li key={t.id} className="card">
+                <p className="card-title">Entrada {t.order_position} de {count}</p>
+                <p className="muted">{isBuyer ? 'Se la pasaste a' : 'La pasó a'} {t.holder_name || 'otra persona'}. Le llega por mail con un QR nuevo.</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="card order-summary" aria-label="Detalle de la compra">
         {event && (
@@ -119,6 +188,7 @@ async function Order({ params, searchParams }: Props) {
             <span className="muted">
               {formatLongDay(event.starts_at)} · {formatTime(event.starts_at)} h
             </span>
+            <span className="muted">{event.venue}</span>
           </p>
         )}
         <ul className="order-lines">
@@ -135,6 +205,24 @@ async function Order({ params, searchParams }: Props) {
           <span>Total</span>
           <strong>{formatMoney(order.total)}</strong>
         </p>
+        <dl className="order-facts">
+          <div>
+            <dt>Compra</dt>
+            <dd>{order.number}</dd>
+          </div>
+          {order.paid_at && (
+            <div>
+              <dt>Pagada</dt>
+              <dd>{formatShortDay(order.paid_at)} {formatTime(order.paid_at)}</dd>
+            </div>
+          )}
+          {paidWith && (
+            <div>
+              <dt>Operación de Mercado Pago</dt>
+              <dd>{paidWith}</dd>
+            </div>
+          )}
+        </dl>
         {/* El renglón de esa entrada ya viene con el precio rebajado: acá solo se cuenta cuánto fue. */}
         {Number(order.discount) > 0 && <p className="order-saving">Incluye tu descuento RIO REWARDS de {formatMoney(order.discount)}.</p>}
       </section>
@@ -144,26 +232,6 @@ async function Order({ params, searchParams }: Props) {
           <span>Sumaste {formatPoints(points)} RIO REWARDS</span>
           <Link href="/rewards">Ver premios</Link>
         </p>
-      )}
-
-      {tickets && tickets.length > 0 && (
-        <section aria-labelledby="tus-entradas">
-          <h2 id="tus-entradas" className="block-title">Tus entradas</h2>
-          <ul className="list">
-            {tickets.map((t, i) => (
-              <li key={t.id}>
-                <Link href={`/qr/${t.code}`} className="card row link-card">
-                  <span>
-                    <span className="card-title">Entrada {i + 1}</span>
-                    <span className="muted small"> · {t.ticket_types?.name}</span>
-                  </span>
-                  <span className="link-hint">Ver QR →</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <p className="muted small">¿Compraste para alguien más? En <Link href="/cuenta">Mi cuenta</Link> podés pasarle cada entrada a su email.</p>
-        </section>
       )}
 
       {canRetry && <Link href={retry} className="btn btn-primary btn-block">Volver a comprar</Link>}

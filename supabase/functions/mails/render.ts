@@ -1,0 +1,126 @@
+// Mails de Rio Pass: arma asunto, HTML y texto. Sin red ni base, para poder verlos en local.
+// Tablas y estilos en línea: es lo único que respetan todos los programas de mail.
+
+export type TicketView = { code: string; position: number | null; sector: string | null; holder: string | null }
+export type EventView = { name: string; starts_at: string; venue: string }
+export type OrderView = { id: string; number: string; total: number; count: number }
+export type Mail = { subject: string; html: string; text: string }
+
+const TZ = 'America/Argentina/Buenos_Aires'
+const day = new Intl.DateTimeFormat('es-AR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const time = new Intl.DateTimeFormat('es-AR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2, minimumFractionDigits: 0 })
+
+/** Los nombres los escribe la gente: se escapan siempre. */
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 150)
+const when = (e: EventView) => `${day.format(new Date(e.starts_at))}, ${time.format(new Date(e.starts_at))} h`
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+const FONT = "font-family:Helvetica,Arial,sans-serif;"
+const SERIF = "font-family:Georgia,'Times New Roman',serif;"
+const p = (html: string, extra = '') => `<p style="margin:0 0 14px;${FONT}font-size:16px;line-height:1.5;color:#1f2b2e;${extra}">${html}</p>`
+const small = (html: string) => p(html, 'font-size:14px;color:#5a6466;')
+const button = (href: string, label: string) =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;"><tr><td bgcolor="#2B3A3F" style="border-radius:6px;"><a href="${esc(href)}" style="display:inline-block;padding:14px 24px;${FONT}font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;">${esc(label)}</a></td></tr></table>`
+
+function layout(preheader: string, title: string, body: string) {
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
+<body style="margin:0;padding:0;background:#e9ebe9;"><div style="display:none;max-height:0;overflow:hidden;">${esc(preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#e9ebe9"><tr><td align="center" style="padding:20px 10px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;">
+<tr><td bgcolor="#2B3A3F" style="padding:20px 28px;${SERIF}font-size:30px;color:#E2C58C;">RIO</td></tr>
+<tr><td style="padding:28px 28px 14px;"><h1 style="margin:0 0 14px;${SERIF}font-size:28px;line-height:1.15;font-weight:normal;color:#1f2b2e;">${esc(title)}</h1>${body}</td></tr>
+</table></td></tr></table></body></html>`
+}
+
+function facts(rows: [string, string][]) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;border-top:1px solid #d9dddb;">${rows
+    .map(
+      ([k, v]) =>
+        `<tr><td style="padding:9px 12px 9px 0;border-bottom:1px solid #d9dddb;${FONT}font-size:14px;color:#5a6466;white-space:nowrap;" valign="top">${esc(k)}</td><td style="padding:9px 0;border-bottom:1px solid #d9dddb;${FONT}font-size:15px;font-weight:bold;color:#1f2b2e;" valign="top">${esc(v)}</td></tr>`,
+    )
+    .join('')}</table>`
+}
+
+const label = (t: TicketView, total: number) => (t.position && total > 1 ? `Entrada ${t.position} de ${total}` : 'Tu entrada')
+
+function ticketBlock(t: TicketView, total: number, site: string) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border:1px solid #cfd5d3;"><tr><td align="center" style="padding:20px 16px;">
+<p style="margin:0 0 2px;${FONT}font-size:17px;font-weight:bold;color:#1f2b2e;">${esc(label(t, total))}</p>
+<p style="margin:0 0 12px;${FONT}font-size:15px;color:#5a6466;">${esc([t.sector, t.holder].filter(Boolean).join(' - '))}</p>
+<img src="cid:${qrCid(t.code)}" width="240" height="240" alt="Código QR de ingreso. Si no lo ves, tocá Abrir entrada." style="display:block;width:240px;height:240px;background:#ffffff;">
+<p style="margin:12px 0 0;${FONT}font-size:15px;"><a href="${esc(`${site}/qr/${t.code}`)}" style="color:#2B3A3F;font-weight:bold;">Abrir entrada</a></p>
+</td></tr></table>`
+}
+
+export const qrCid = (code: string) => `qr-${code}@rio-pass`
+
+const RULES = 'Cada QR sirve para un solo ingreso y entra quien lo muestra primero: no lo publiques. Podés mostrarlo desde el celular, desde este mail o en una captura.'
+
+export function purchaseMail(site: string, event: EventView, order: OrderView, tickets: TicketView[]): Mail {
+  const many = tickets.length > 1
+  const title = many ? 'Tus entradas están listas' : 'Tu entrada está lista'
+  const html = layout(
+    `${cap(when(event))}. Mostrá el QR en la puerta.`,
+    title,
+    p(`Confirmamos tu compra para <strong>${esc(event.name)}</strong>. ${many ? 'Acá tenés un QR por cada entrada.' : 'Este es tu QR para entrar.'}`) +
+      facts([['Fecha', cap(when(event))], ['Lugar', event.venue], ['Compra', order.number], ['Total', money.format(order.total)]]) +
+      tickets.map((t) => ticketBlock(t, order.count, site)).join('') +
+      small(RULES) +
+      `<div style="padding:8px 0 22px;">${button(`${site}/compra/${order.id}`, many ? 'Ver mis entradas en Rio' : 'Ver mi entrada en Rio')}</div>` +
+      small('¿Compraste para alguien más? Desde tu cuenta podés pasarle su entrada: le llega a su mail con un QR nuevo.'),
+  )
+  const text = [
+    `Confirmamos tu compra para ${event.name}.`,
+    `${cap(when(event))}\n${event.venue}\nCompra ${order.number} - Total ${money.format(order.total)}`,
+    ...tickets.map((t) => `${label(t, order.count)}${t.sector ? ` (${t.sector})` : ''}: ${site}/qr/${t.code}`),
+    RULES,
+    `Ver en tu cuenta: ${site}/compra/${order.id}`,
+  ].join('\n\n')
+  return { subject: oneLine(`${many ? 'Tus entradas' : 'Tu entrada'} para ${event.name}`), html, text }
+}
+
+export function transferMail(site: string, event: EventView, ticket: TicketView, from: string | null): Mail {
+  const who = from ? oneLine(from) : 'Alguien'
+  const html = layout(
+    `${cap(when(event))}. Mostrá el QR en la puerta.`,
+    'Te pasaron una entrada',
+    p(`<strong>${esc(who)}</strong> te pasó una entrada para <strong>${esc(event.name)}</strong>. Este QR es nuevo y es solo tuyo.`) +
+      facts([['Fecha', cap(when(event))], ['Lugar', event.venue]]) +
+      ticketBlock({ ...ticket, position: null }, 1, site) +
+      small(RULES) +
+      small(`También la ves en <a href="${esc(site)}/cuenta" style="color:#2B3A3F;">tu cuenta de Rio</a>, entrando con este mismo mail.`),
+  )
+  const text = `${who} te pasó una entrada para ${event.name}.\n\n${cap(when(event))}\n${event.venue}\n\nTu entrada: ${site}/qr/${ticket.code}\n\n${RULES}`
+  return { subject: oneLine(`Te pasaron una entrada para ${event.name}`), html, text }
+}
+
+export function refundMail(event: EventView, order: OrderView, method: string | null): Mail {
+  const how =
+    method === 'credit_card'
+      ? 'Vuelve a la tarjeta de crédito con la que pagaste. Según el banco y la fecha de cierre, puede tardar unos días o aparecer en el próximo resumen.'
+      : method === 'debit_card' || method === 'prepaid_card'
+        ? 'Vuelve a la tarjeta con la que pagaste. Según el banco, puede tardar unos días.'
+        : method === 'account_money'
+          ? 'Vuelve a tu cuenta de Mercado Pago.'
+          : 'Vuelve al medio con el que pagaste. Según cuál sea, puede tardar unos días.'
+  const html = layout(
+    `Te devolvimos ${money.format(order.total)}.`,
+    'Te devolvimos la compra',
+    p(`Devolvimos el pago de tu compra para <strong>${esc(event.name)}</strong>. Los QR de esa compra ya no sirven para entrar.`) +
+      facts([['Compra', order.number], ['Monto', money.format(order.total)]]) +
+      p(how),
+  )
+  const text = `Devolvimos el pago de tu compra para ${event.name}. Los QR de esa compra ya no sirven para entrar.\n\nCompra ${order.number} - ${money.format(order.total)}\n\n${how}`
+  return { subject: oneLine(`Te devolvimos tu compra para ${event.name}`), html, text }
+}
+
+export function voidedMail(event: EventView): Mail {
+  const line = 'La compra de la entrada que te habían pasado se devolvió, así que tu QR ya no sirve para entrar. Si tenés dudas, hablá con quien te la pasó.'
+  return {
+    subject: oneLine(`Tu entrada para ${event.name} se anuló`),
+    html: layout('Tu QR ya no sirve para entrar.', 'Tu entrada se anuló', facts([['Evento', event.name], ['Fecha', cap(when(event))]]) + p(line)),
+    text: `${event.name}\n${cap(when(event))}\n\n${line}`,
+  }
+}

@@ -6,3 +6,7 @@ verify_jwt = false
 
 [functions.cuentas]
 verify_jwt = false
+
+# La despierta la base (pg_net) y solo envía lo que ya está en la cola: no recibe datos.
+[functions.mails]
+verify_jwt = false

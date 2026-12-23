@@ -95,3 +95,16 @@ export async function recheckPurchase(formData: FormData): Promise<{ error?: str
   revalidatePath('/panel/eventos')
   if (!result.ok) return { error: salesErrorMessage(result.error) }
 }
+
+/** Vuelve a mandar las entradas al mail de la compra (quien compró, o un organizador desde Vendidas). */
+export async function resendTickets(formData: FormData): Promise<{ error?: string } | void> {
+  if (!(await getCurrentUser())) return { error: salesErrorMessage('sin_sesion') }
+  const orderId = String(formData.get('orderId') ?? '')
+  const eventId = String(formData.get('eventId') ?? '')
+  if (!UUID_RE.test(orderId)) return { error: salesErrorMessage('pedido_inexistente') }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('resend_order_email', { _order_id: orderId })
+  if (error) return { error: salesErrorMessage(error.message) }
+  revalidatePath(`/compra/${orderId}`)
+  if (UUID_RE.test(eventId)) revalidatePath(`/panel/eventos/${eventId}/vendidas`)
+}

@@ -931,6 +931,20 @@ body:has(.topbar:not([style*='display: none']))::after {
 .order-lines li, .order-total { display: flex; justify-content: space-between; gap: 12px; }
 .order-total strong { font-family: var(--serif); font-size: 1.6rem; font-variant-numeric: lining-nums; }
 
+.order-mail { display: grid; gap: 10px; justify-items: start; overflow-wrap: anywhere; }
+.order-facts { display: grid; gap: 6px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 0.9rem; }
+.order-facts div { display: flex; justify-content: space-between; gap: 12px; }
+.order-facts dt { color: var(--text-2); }
+.order-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.next-ticket .transfer { width: 100%; }
+.next-ticket .transfer > summary { color: #7a5b22; }
+.next-ticket .transfer .input { border-color: rgba(31, 43, 46, 0.35); background: #fff; color: var(--bone-ink); }
+.next-ticket .transfer .input:focus { border-color: var(--bone-ink); box-shadow: 0 0 0 3px rgba(31, 43, 46, 0.22); }
+.next-ticket .transfer .input::placeholder { color: #5f6b6d; }
+.next-ticket .transfer .form-error { color: #8f1d1d; }
+.ticket-number { color: #5f6b6d; font-size: 0.9rem; }
+.tk-email { overflow-wrap: anywhere; }
+
 /* Pasar una entrada */
 .transfer { margin-top: 6px; }
 .transfer > summary { cursor: pointer; padding: 6px 2px; color: var(--sand); font-size: 0.85rem; font-weight: 700; }

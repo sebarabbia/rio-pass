@@ -83,6 +83,7 @@ Las migraciones en `supabase/migrations/` ya están aplicadas al proyecto `rio-p
   - `rrpp_event_status`: estado del RRPP en cada fecha (habilitado, cupo, tope, su QR).
   - `event_going_counts`: contador público de QR entregados por fecha.
 - **Edge Function `pagos`** (`supabase/functions/pagos`): Mercado Pago Checkout Pro (crear el pago, webhook, consultar, devolver y pasar entradas). Funciones de la base solo para el servidor: `create_ticket_order`, `apply_mp_payment`, `transfer_ticket`; públicas: `event_ticket_offer`; organizador: `event_sales_summary`.
+- **Edge Function `mails`** (`supabase/functions/mails`): manda las entradas, las devoluciones y las entradas pasadas. Los triggers de la base llenan `email_outbox` y la despiertan con `pg_net`; un cron (`pg_cron`) reintenta. Otro cron llama a `pagos/conciliar` para las compras cuyo aviso no llegó. Configuración en `MAILS.md`.
 - **Edge Function `cuentas`** (`supabase/functions/cuentas`): crea cuentas sin contraseña (QR regalados a emails nuevos y alta masiva de RRPP). Verifica por dentro la sesión y el perfil de quien llama.
 - Auxiliares en el esquema `private` (no expuesto por la API).
 

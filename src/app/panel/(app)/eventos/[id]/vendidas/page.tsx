@@ -3,14 +3,14 @@ import Form from 'next/form'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { recheckPurchase, refundPurchase } from '@/actions/sales'
+import { recheckPurchase, refundPurchase, resendTickets } from '@/actions/sales'
 import { ActionForm } from '@/components/ActionForm'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { getEventDashboard, type EventDashboard, type Origin } from '@/lib/dashboard'
 import { formatMoney, formatShortDay, formatTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import type { TicketKind } from '@/lib/rewards-shared'
-import { hasExpired } from '@/lib/sales'
+import { hasExpired, mailsConfigured } from '@/lib/sales'
 import { invitationMessage, whatsappLink } from '@/lib/share'
 import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
@@ -27,6 +27,13 @@ const TICKETS_LIMIT = 300
 
 const ORDER_STATUS = { pendiente: 'Pendiente', pagado: 'Pagado', entregado: 'Entregado', cancelado: 'Cancelado', reembolsado: 'Devuelto' } as const
 const ORDER_CHIP = { pendiente: '', pagado: 'is-ok', entregado: 'is-ok', cancelado: '', reembolsado: 'is-bad' } as const
+const MAIL_STATUS: Record<string, string> = {
+  pendiente: 'Mail en espera',
+  enviando: 'Mail en espera',
+  enviado: 'Mail enviado',
+  error: 'El mail no salió',
+  descartado: 'Mail no enviado',
+}
 const ATTENTION: Record<string, string> = {
   sin_cupo: 'Se pagó cuando ya no había cupo: decidí si la devolvés.',
   monto_distinto: 'El monto pagado no coincide: no se emitieron QR. Revisalo en Mercado Pago.',
@@ -135,7 +142,7 @@ async function Sold({ params, searchParams }: Props) {
     <>
       <ul className="pn-panel fe-strip" aria-label="Números de la fecha">
         <Stat label="Vendidas" value={figure(dash?.by_origin.compra)} sub={dash ? (dash.revenue.orders === 1 ? '1 compra pagada' : `${dash.revenue.orders} compras pagadas`) : undefined} href={link({ vista: 'qr', origen: 'compras', estado: null, rrpp: null, q: null })} />
-        <Stat label="Recaudado" value={dash ? formatMoney(dash.revenue.total) : '—'} href={link({ vista: 'compras' })} />
+        <Stat label="Recaudado" value={dash ? formatMoney(dash.revenue.total) : '—'} href={link({ vista: 'compras', q: null })} />
         <Stat label="Reservadas ahora" value={figure(reserved)} sub="Compras sin pagar todavía" />
         <Stat label="Cortesías del panel" value={figure(dash?.by_origin.organizador)} href={link({ vista: 'qr', origen: 'organizadores', estado: null, rrpp: null, q: null })} />
         <Stat
@@ -165,23 +172,23 @@ async function Sold({ params, searchParams }: Props) {
             ))}
           </ul>
           {view === 'qr' && (
-            <Link href={link({ vista: 'compras' })} className="fe-notice-link">Ver compras</Link>
+            <Link href={link({ vista: 'compras', q: null })} className="fe-notice-link">Ver compras</Link>
           )}
         </div>
       )}
 
       <nav className="fe-seg" aria-label="Qué ver">
-        <Link href={link({ vista: 'compras' })} aria-current={view === 'compras' ? 'page' : undefined} scroll={false}>
+        <Link href={link({ vista: 'compras', q: null })} aria-current={view === 'compras' ? 'page' : undefined} scroll={false}>
           Compras
         </Link>
-        <Link href={link({ vista: 'qr' })} aria-current={view === 'qr' ? 'page' : undefined} scroll={false}>
+        <Link href={link({ vista: 'qr', q: null })} aria-current={view === 'qr' ? 'page' : undefined} scroll={false}>
           QR emitidos <span className="fe-seg-count">{figure(dash?.tickets.issued)}</span>
         </Link>
       </nav>
 
       <Suspense fallback={<PanelLoading label={view === 'compras' ? 'Cargando compras…' : 'Cargando QR…'} />}>
         {view === 'compras' ? (
-          <Orders eventId={event.id} showAll={showAll} toggleHref={link({ vista: 'compras', ver: showAll ? null : 'todos' })} />
+          <Orders eventId={event.id} base={base} q={q} rawQ={rawQ} showAll={showAll} toggleHref={link({ vista: 'compras', ver: showAll ? null : 'todos' })} />
         ) : (
           <Tickets
             event={event}
@@ -224,20 +231,34 @@ function Stat({ label, value, sub, href }: { label: string; value: string; sub?:
 }
 
 /** Compras por la web (Mercado Pago), con devolución y revisión del pago. */
-async function Orders({ eventId, showAll, toggleHref }: { eventId: string; showAll: boolean; toggleHref: string }) {
+async function Orders({ eventId, base, q, rawQ, showAll, toggleHref }: { eventId: string; base: string; q: string; rawQ: string; showAll: boolean; toggleHref: string }) {
   const supabase = await createClient()
+  // Al buscar se mira todo (también canceladas y vencidas) y se filtra en la base, no solo en las últimas.
+  const all = showAll || Boolean(q)
   let ordersQuery = supabase
     .from('orders')
-    .select('id, status, total, discount, attention, created_at, expires_at, buyer:profiles!orders_user_id_fkey(full_name, email), order_items(name, quantity), payments(id)')
+    .select('id, number, status, total, discount, attention, created_at, expires_at, mp_preference_id, buyer:profiles!orders_user_id_fkey(full_name, email), order_items(name, quantity), payments(id, provider_payment_id), email_outbox(kind, status, created_at)')
     .eq('event_id', eventId)
     .eq('kind', 'entradas')
     .order('created_at', { ascending: false })
     .limit(ORDERS_LIMIT)
-  if (!showAll) ordersQuery = ordersQuery.in('status', ['pagado', 'reembolsado', 'pendiente'])
-  const { data: orders } = await ordersQuery
+  if (!all) ordersQuery = ordersQuery.in('status', ['pagado', 'reembolsado', 'pendiente'])
+  if (q) {
+    const [{ data: people }, { data: paid }] = await Promise.all([
+      supabase.from('profiles').select('id').or(`full_name.ilike.%${q}%,email.ilike.%${q}%`).limit(100),
+      supabase.from('payments').select('order_id').eq('provider_payment_id', q).limit(5),
+    ])
+    const peopleIds = (people ?? []).map((p) => p.id)
+    const orderIds = (paid ?? []).flatMap((p) => (p.order_id ? [p.order_id] : []))
+    const filters = [`number.ilike.%${q}%`]
+    if (peopleIds.length) filters.push(`user_id.in.(${peopleIds.join(',')})`)
+    if (orderIds.length) filters.push(`id.in.(${orderIds.join(',')})`)
+    ordersQuery = ordersQuery.or(filters.join(','))
+  }
+  const [{ data: orders }, mails] = await Promise.all([ordersQuery, mailsConfigured()])
 
   // Reservas que vencieron sin ningún pago: no son compras (se ven con "Ver también canceladas").
-  const visible = (orders ?? []).filter((o) => showAll || !(o.status === 'pendiente' && hasExpired(o.expires_at) && o.payments.length === 0))
+  const visible = (orders ?? []).filter((o) => all || !(o.status === 'pendiente' && hasExpired(o.expires_at) && o.payments.length === 0))
 
   return (
     <section className="pn-panel is-flush" aria-labelledby="h-compras">
@@ -247,7 +268,26 @@ async function Orders({ eventId, showAll, toggleHref }: { eventId: string; showA
           {showAll ? 'Ocultar canceladas y vencidas' : 'Ver también canceladas y vencidas'}
         </Link>
       </div>
-      {visible.length === 0 ? (
+      {mails === false && (
+        <div className="pn-notice fe-notice" role="alert">
+          <strong>Falta conectar el Gmail que manda las entradas</strong>
+          <p>Hasta entonces, los QR se ven solo en la cuenta de cada persona. Los mails pendientes salen solos cuando lo conectes.</p>
+        </div>
+      )}
+      <Form action={base} className="fe-filters" role="search" aria-label="Buscar compras">
+        <input type="hidden" name="vista" value="compras" />
+        {showAll && <input type="hidden" name="ver" value="todos" />}
+        <label className="pn-field fe-filter-grow">
+          <span>Buscar</span>
+          <input name="q" type="search" placeholder="Número de compra, nombre, email u operación de Mercado Pago" defaultValue={rawQ} maxLength={60} />
+        </label>
+        <button type="submit" className="pn-btn is-secondary">Buscar</button>
+      </Form>
+      {visible.length === 0 && q ? (
+        <div className="pn-empty">
+          <p>No hay compras con “{rawQ}”.</p>
+        </div>
+      ) : visible.length === 0 ? (
         <div className="pn-empty">
           <p>Todavía no hay compras: cuando alguien compre por la web, aparece acá. Revisá que los sectores tengan precio.</p>
           <Link href={`/panel/eventos/${eventId}/entradas`} className="pn-btn is-secondary is-sm">Ir a Entradas</Link>
@@ -269,7 +309,9 @@ async function Orders({ eventId, showAll, toggleHref }: { eventId: string; showA
               {visible.map((o) => {
                 const expired = o.status === 'pendiente' && hasExpired(o.expires_at)
                 const buyer = o.buyer?.full_name || 'Sin nombre'
-                const canRecheck = (o.status === 'pendiente' && o.payments.length > 0) || Boolean(o.attention)
+                const unpaid = o.status === 'pendiente' || o.status === 'cancelado'
+                const canRecheck = (unpaid && Boolean(o.mp_preference_id)) || Boolean(o.attention)
+                const mail = o.email_outbox.filter((m) => m.kind === 'compra').sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
                 return (
                   <tr key={o.id} className={o.attention ? 'fe-row-attention' : undefined}>
                     <td>
@@ -282,6 +324,8 @@ async function Orders({ eventId, showAll, toggleHref }: { eventId: string; showA
                           {item.quantity} × {item.name}
                         </span>
                       ))}
+                      <span className="pn-cell-sub">Compra {o.number}</span>
+                      {o.payments.map((p) => p.provider_payment_id && <span key={p.id} className="pn-cell-sub">Operación {p.provider_payment_id}</span>)}
                     </td>
                     <td className="is-num" data-label="Total">
                       {formatMoney(o.total)}
@@ -292,6 +336,7 @@ async function Orders({ eventId, showAll, toggleHref }: { eventId: string; showA
                         <span className={`pn-chip ${expired ? '' : ORDER_CHIP[o.status]}`}>{expired ? 'Vencida' : ORDER_STATUS[o.status]}</span>
                         {o.attention && <span className="pn-chip is-warn">Revisar</span>}
                       </span>
+                      {o.status === 'pagado' && mail && <span className="pn-cell-sub">{MAIL_STATUS[mail.status] ?? mail.status}</span>}
                     </td>
                     <td data-label="Fecha" className="pn-num">
                       {formatShortDay(o.created_at)}
@@ -306,6 +351,13 @@ async function Orders({ eventId, showAll, toggleHref }: { eventId: string; showA
                             <ConfirmSubmit message={`¿Devolver ${formatMoney(o.total)} a ${buyer}? Sus QR sin usar se anulan y se le descuentan los puntos que sumaron.`} className="pn-btn is-danger is-sm">
                               Devolver
                             </ConfirmSubmit>
+                          </ActionForm>
+                        )}
+                        {o.status === 'pagado' && (
+                          <ActionForm action={resendTickets} success="Mail en camino">
+                            <input type="hidden" name="orderId" value={o.id} />
+                            <input type="hidden" name="eventId" value={eventId} />
+                            <button type="submit" className="pn-btn is-secondary is-sm">Reenviar mail</button>
                           </ActionForm>
                         )}
                         {canRecheck && (
@@ -343,7 +395,7 @@ function voidMessage(from: Origin, name: string) {
     case 'pase':
       return `¿Anular el pase de ${name}? Para sacarle la fecha entera, deshabilitalo en RRPP.`
     case 'compra':
-      return `¿Anular la entrada comprada de ${name}? No se devuelve la plata: si corresponde, devolvela desde Mercado Pago. Se descuentan los puntos que sumó esa entrada.`
+      return `¿Anular la entrada comprada de ${name}? No se devuelve la plata: para eso está “Devolver”, en Compras. Se descuentan los puntos que sumó esa entrada.`
     case 'premio':
       return `¿Anular la entrada canjeada de ${name}? Ese QR deja de servir y se le devuelven solos los puntos que pagó. Si le salió en una caja sorpresa, vuelve a su cuenta y puede elegir otra vez la fecha: para quitársela del todo, cancelá el canje en Puntos, Canjes.`
     default:

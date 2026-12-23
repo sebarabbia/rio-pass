@@ -52,7 +52,7 @@ export function GuestSearch({ eventId, onAdmit }: { eventId: string; onAdmit: (c
 
   return (
     <details className="card door-manual">
-      <summary>Buscar por nombre</summary>
+      <summary>Buscar sin QR</summary>
       <form
         className="door-manual-form"
         onSubmit={(e) => {
@@ -63,12 +63,12 @@ export function GuestSearch({ eventId, onAdmit }: { eventId: string; onAdmit: (c
         <input
           type="search"
           className="input"
-          placeholder="Nombre o apellido"
+          placeholder="Nombre, email o n.º de compra"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"
           enterKeyHint="search"
-          aria-label="Nombre del invitado"
+          aria-label="Nombre, email completo o número de compra"
         />
         <button type="submit" className="btn btn-primary" disabled={loading}>
           {loading ? 'Buscando…' : 'Buscar'}
@@ -77,7 +77,7 @@ export function GuestSearch({ eventId, onAdmit }: { eventId: string; onAdmit: (c
       {error && <p className="form-error" role="alert">{error}</p>}
       {results &&
         (results.length === 0 ? (
-          <p className="muted small">No hay QR con ese nombre para esta fecha.</p>
+          <p className="muted small">No hay QR con ese dato para esta fecha. El email y el número de compra van completos.</p>
         ) : (
           <ul className="list guest-results">
             {results.map((g) => (

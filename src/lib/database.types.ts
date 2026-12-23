@@ -143,6 +143,55 @@ export type Database = {
           },
         ]
       }
+      email_outbox: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          order_id: string | null
+          sent_at: string | null
+          status: string
+          ticket_id: string | null
+          to_email: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          kind: string
+          order_id?: string | null
+          sent_at?: string | null
+          status?: string
+          ticket_id?: string | null
+          to_email: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          order_id?: string | null
+          sent_at?: string | null
+          status?: string
+          ticket_id?: string | null
+          to_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_outbox_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_outbox_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       event_secrets: {
         Row: {
           description: string
@@ -399,7 +448,9 @@ export type Database = {
           expires_at: string | null
           id: string
           kind: Database["public"]["Enums"]["order_kind"]
+          mp_checked_at: string | null
           mp_preference_id: string | null
+          number: string
           paid_at: string | null
           pickup_code: string | null
           redemption_id: string | null
@@ -420,7 +471,9 @@ export type Database = {
           expires_at?: string | null
           id?: string
           kind: Database["public"]["Enums"]["order_kind"]
+          mp_checked_at?: string | null
           mp_preference_id?: string | null
+          number?: string
           paid_at?: string | null
           pickup_code?: string | null
           redemption_id?: string | null
@@ -440,7 +493,9 @@ export type Database = {
           expires_at?: string | null
           id?: string
           kind?: Database["public"]["Enums"]["order_kind"]
+          mp_checked_at?: string | null
           mp_preference_id?: string | null
+          number?: string
           paid_at?: string | null
           pickup_code?: string | null
           redemption_id?: string | null
@@ -1111,6 +1166,7 @@ export type Database = {
           issued_by: string | null
           kind: Database["public"]["Enums"]["ticket_kind"]
           order_id: string | null
+          order_position: number | null
           rrpp_id: string | null
           status: Database["public"]["Enums"]["ticket_status"]
           ticket_type_id: string | null
@@ -1132,6 +1188,7 @@ export type Database = {
           issued_by?: string | null
           kind: Database["public"]["Enums"]["ticket_kind"]
           order_id?: string | null
+          order_position?: number | null
           rrpp_id?: string | null
           status?: Database["public"]["Enums"]["ticket_status"]
           ticket_type_id?: string | null
@@ -1152,6 +1209,7 @@ export type Database = {
           issued_by?: string | null
           kind?: Database["public"]["Enums"]["ticket_kind"]
           order_id?: string | null
+          order_position?: number | null
           rrpp_id?: string | null
           status?: Database["public"]["Enums"]["ticket_status"]
           ticket_type_id?: string | null
@@ -1360,9 +1418,12 @@ export type Database = {
           event_name: string
           event_slug: string
           event_starts_at: string
+          event_status: Database["public"]["Enums"]["event_status"]
           event_venue: string
           holder_name: string
           kind: Database["public"]["Enums"]["ticket_kind"]
+          order_position: number | null
+          order_tickets: number
           sector: string
           status: Database["public"]["Enums"]["ticket_status"]
           used_at: string
@@ -1536,6 +1597,16 @@ export type Database = {
         }
         Returns: Json
       }
+      order_passed_tickets: {
+        Args: { _order_id: string }
+        Returns: {
+          holder_name: string | null
+          id: string
+          order_position: number | null
+          sector: string | null
+        }[]
+      }
+      resend_order_email: { Args: { _order_id: string }; Returns: string }
       void_ticket: { Args: { _ticket_id: string }; Returns: undefined }
     }
     Enums: {

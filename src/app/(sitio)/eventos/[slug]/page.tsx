@@ -86,6 +86,7 @@ async function TicketSales({ event }: { event: PublicEvent }) {
       eventSlug={event.slug}
       offer={adjusted}
       loggedIn={Boolean(user)}
+      email={user?.email ?? null}
       pointsPerTicket={pointsPerTicket}
       discounts={discounts}
     />

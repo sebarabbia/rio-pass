@@ -54,7 +54,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
     supabase.from('nfc_cards').select('id, uid, status, label').eq('user_id', user.id),
     supabase
       .from('tickets')
-      .select('id, kind, status, code, order_id, ticket_types(name), events(name, slug, starts_at)')
+      .select('id, kind, status, code, order_id, order_position, ticket_types(name), events(name, slug, starts_at)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
     // Los que falta usar van primero (es el orden del estado en la base).
@@ -86,7 +86,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   // Mis compras (entradas pagadas con Mercado Pago).
   const { data: orders } = await supabase
     .from('orders')
-    .select('id, status, total, created_at, expires_at, events(name)')
+    .select('id, number, status, total, created_at, expires_at, events(name, starts_at), order_items(quantity)')
     .eq('user_id', user.id)
     .eq('kind', 'entradas')
     .neq('status', 'cancelado')
@@ -109,8 +109,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
       <h1 className="page-title">{name ? `Hola, ${name}` : 'Hola'}</h1>
       {passedTo && (
         <p className="card notice form-ok" role="status">
-          Le pasaste la entrada a {passedTo}. Tu QR anterior ya no sirve. Avisale que entre a la web con su email (si es
-          nueva, que active su cuenta en “Activá tu cuenta”).
+          Le pasaste la entrada a {passedTo}. Le llega por mail con un QR nuevo, y tu QR anterior ya no sirve.
         </p>
       )}
 
@@ -158,9 +157,9 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         </section>
       )}
 
-      {/* ---------------- Mis QR ---------------- */}
+      {/* ---------------- Mis entradas ---------------- */}
       <section className="section-block" aria-labelledby="qr">
-        <h2 id="qr" className="block-title">Mis QR</h2>
+        <h2 id="qr" className="block-title">Mis entradas</h2>
         {upcomingTickets.length > 0 ? (
           <TicketList tickets={upcomingTickets} />
         ) : (
@@ -190,8 +189,15 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
                   <div>
                     <p className="card-title">{o.events?.name ?? 'Entradas'}</p>
                     <p className="muted">
-                      {formatShortDay(o.created_at)} · {formatMoney(o.total)}
+                      {[
+                        o.events ? formatShortDay(o.events.starts_at) : null,
+                        entries(o.order_items.reduce((sum, item) => sum + item.quantity, 0)),
+                        formatMoney(o.total),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </p>
+                    <p className="muted small">Compra {o.number}</p>
                   </div>
                   {o.status === 'pendiente' && hasExpired(o.expires_at) ? (
                     <span className="pill pill-muted">Vencida</span>
@@ -223,12 +229,15 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   )
 }
 
+const entries = (n: number) => `${n} ${n === 1 ? 'entrada' : 'entradas'}`
+
 type TicketRow = {
   id: string
   kind: TicketKind
   status: 'valido' | 'usado' | 'anulado'
   code: string
   order_id: string | null
+  order_position: number | null
   ticket_types: { name: string } | null
   events: { name: string; slug: string; starts_at: string } | null
 }
@@ -250,7 +259,8 @@ function TicketList({ tickets }: { tickets: TicketRow[] }) {
                   .filter(Boolean)
                   .join(' · ')}
               </p>
-              {ticket.status === 'valido' && <p className="link-hint">Ver QR →</p>}
+              {ticket.order_position && <p className="muted small">Entrada {ticket.order_position} de la compra</p>}
+              {ticket.status === 'valido' && <p className="link-hint">Ver entrada →</p>}
             </div>
             <span className={`pill ${ticket.status === 'valido' ? 'pill-ok' : 'pill-muted'}`}>{TICKET_STATUS[ticket.status]}</span>
           </Link>

@@ -297,20 +297,38 @@ async function loadOrder(orderId: unknown, user: { id: string; isOrganizer: bool
   return order
 }
 
+/** Busca en Mercado Pago los pagos de un pedido y los aplica. */
+async function syncFromSearch(orderId: string) {
+  const found = await mp<{ results?: MpPayment[] }>(
+    `/v1/payments/search?external_reference=${orderId}&sort=date_created&criteria=desc&limit=10`,
+  )
+  // Del más viejo al más nuevo; cada uno se consulta de nuevo (la búsqueda puede estar desactualizada).
+  for (const payment of [...(found.results ?? [])].reverse()) {
+    if (payment.external_reference === orderId) await applyPayment(payment.id)
+  }
+}
+
+/**
+ * Compras sin confirmar cuyo aviso quizás no llegó. La despierta un cron de la base; es pública
+ * pero no recibe datos: la base decide cuáles tocan y cada cuánto, llamarla de más no hace nada.
+ */
+async function reconcile() {
+  if (!MP_TOKEN) return
+  const { data, error } = await admin.rpc('claim_stale_orders')
+  if (error) return console.error('claim_stale_orders', error.message)
+  for (const id of (data ?? []) as string[]) {
+    await syncFromSearch(id).catch((err) => console.error('conciliar', id, String(err)))
+  }
+}
+
 async function sync(user: { id: string; isOrganizer: boolean }, orderId: unknown, paymentId: unknown) {
   const order = await loadOrder(orderId, user)
   if (typeof paymentId === 'string' && /^\d+$/.test(paymentId)) {
     const payment = await mp<MpPayment>(`/v1/payments/${paymentId}`)
     // El pago tiene que ser de este pedido (no se puede aplicar uno ajeno).
-    if (payment.external_reference === order.id) await admin.rpc('apply_mp_payment', { _payment: payment })
+    if (payment.external_reference === order.id) await applyPayment(payment.id)
   } else {
-    const found = await mp<{ results?: MpPayment[] }>(
-      `/v1/payments/search?external_reference=${order.id}&sort=date_created&criteria=desc&limit=10`,
-    )
-    // Del más viejo al más nuevo; cada uno se consulta de nuevo (la búsqueda puede estar desactualizada).
-    for (const payment of [...(found.results ?? [])].reverse()) {
-      if (payment.external_reference === order.id) await applyPayment(payment.id)
-    }
+    await syncFromSearch(order.id)
   }
   const { data: updated } = await admin.from('orders').select('status').eq('id', order.id).single()
   return { order_status: updated?.status ?? order.status }
@@ -378,6 +396,8 @@ async function transfer(userId: string, ticketId: unknown, emailRaw: unknown, na
 
 // ---------------------------------------------------------------- Router
 
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
+
 Deno.serve(async (req) => {
   const url = new URL(req.url)
   if (url.pathname.endsWith('/webhook')) {
@@ -385,6 +405,10 @@ Deno.serve(async (req) => {
     return handleWebhook(req)
   }
   if (req.method !== 'POST') return json({ error: 'metodo' }, 405)
+  if (url.pathname.endsWith('/conciliar')) {
+    EdgeRuntime.waitUntil(reconcile())
+    return json({ ok: true }, 202)
+  }
 
   try {
     const user = await currentUser(req)

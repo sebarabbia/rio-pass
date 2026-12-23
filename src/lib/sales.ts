@@ -46,7 +46,11 @@ const ERRORS: Record<string, string> = {
   evento_pasado: 'La fecha ya pasó.',
   destinatario_sin_cuenta: 'No se pudo crear la cuenta de esa persona. Revisá el email.',
   mismo_destinatario: 'Esa entrada ya es tuya.',
-  ya_tiene_qr: 'Esa persona ya tiene un QR para esta fecha.',
+  evento_cancelado: 'Esta fecha se canceló: la entrada no se puede pasar.',
+  pedido_inexistente: 'No encontramos esa compra.',
+  sin_entradas_validas: 'Esa compra no tiene entradas para mandar: ya se usaron, se pasaron o se anularon.',
+  sin_email: 'Esa cuenta no tiene un mail cargado.',
+  mail_reciente: 'Ya pediste ese mail hace poco. Revisá spam o promociones, y si no aparece probá más tarde.',
   email_invalido: 'Ese email no parece válido.',
   sin_permiso: 'No tenés permiso para hacer esto.',
   sin_pago_aprobado: 'Este pedido no tiene un pago aprobado para devolver.',
@@ -105,6 +109,16 @@ export function refundOrder(supabase: Supabase, orderId: string) {
 
 export function paymentsStatus(supabase: Supabase) {
   return callPagos<{ configured: boolean; test_mode: boolean; test_token?: boolean | null }>(supabase, { action: 'status' })
+}
+
+/** ¿Está conectado el Gmail que manda las entradas? null si no se pudo consultar. */
+export async function mailsConfigured(): Promise<boolean | null> {
+  try {
+    const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/mails`, { cache: 'no-store', signal: AbortSignal.timeout(4000) })
+    return res.ok ? Boolean((await res.json()).configured) : null
+  } catch {
+    return null
+  }
 }
 
 /** ¿Ya pasó esta fecha/hora? (fuera del render para no usar Date.now() en componentes) */
