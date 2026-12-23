@@ -20,12 +20,16 @@ export type Database = {
       access_scans: {
         Row: {
           card_id: string | null
+          client_id: string | null
           created_at: string
+          device: string | null
           event_id: string
           id: number
           method: Database["public"]["Enums"]["scan_method"]
+          offline: boolean
           raw_value: string | null
           reason: string | null
+          response: Json | null
           result: Database["public"]["Enums"]["scan_result"]
           scanned_by: string | null
           ticket_id: string | null
@@ -34,12 +38,16 @@ export type Database = {
         ComputedFields: never
         Insert: {
           card_id?: string | null
+          client_id?: string | null
           created_at?: string
+          device?: string | null
           event_id: string
           id?: never
           method: Database["public"]["Enums"]["scan_method"]
+          offline?: boolean
           raw_value?: string | null
           reason?: string | null
+          response?: Json | null
           result: Database["public"]["Enums"]["scan_result"]
           scanned_by?: string | null
           ticket_id?: string | null
@@ -47,12 +55,16 @@ export type Database = {
         }
         Update: {
           card_id?: string | null
+          client_id?: string | null
           created_at?: string
+          device?: string | null
           event_id?: string
           id?: never
           method?: Database["public"]["Enums"]["scan_method"]
+          offline?: boolean
           raw_value?: string | null
           reason?: string | null
+          response?: Json | null
           result?: Database["public"]["Enums"]["scan_result"]
           scanned_by?: string | null
           ticket_id?: string | null
@@ -188,6 +200,52 @@ export type Database = {
             columns: ["ticket_id"]
             isOneToOne: false
             referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      door_devices: {
+        Row: {
+          device: string
+          event_id: string
+          first_seen_at: string
+          last_seen_at: string
+          pending: number
+          tickets: number
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          device: string
+          event_id: string
+          first_seen_at?: string
+          last_seen_at?: string
+          pending?: number
+          tickets?: number
+          user_id?: string | null
+        }
+        Update: {
+          device?: string
+          event_id?: string
+          first_seen_at?: string
+          last_seen_at?: string
+          pending?: number
+          tickets?: number
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "door_devices_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "door_devices_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1349,7 +1407,47 @@ export type Database = {
         Args: { _event_id: string; _value: string }
         Returns: Json
       }
+      door_report: { Args: { _event_id: string }; Returns: Json }
+      door_scan: {
+        Args: {
+          _at?: string
+          _client_id: string
+          _device?: string
+          _event_id: string
+          _method: Database["public"]["Enums"]["scan_method"]
+          _offline?: boolean
+          _value: string
+        }
+        Returns: Json
+      }
+      door_search: {
+        Args: { _event_id: string; _query: string }
+        Returns: {
+          holder: string | null
+          id: string
+          issuer: string | null
+          kind: Database["public"]["Enums"]["ticket_kind"]
+          order_position: number | null
+          sector: string | null
+          status: Database["public"]["Enums"]["ticket_status"]
+          used_at: string | null
+        }[]
+      }
       door_stats: { Args: { _event_id: string }; Returns: Json }
+      door_sync: {
+        Args: {
+          _device?: string
+          _event_id: string
+          _pending?: number
+          _since?: string
+          _tickets?: number
+        }
+        Returns: Json
+      }
+      door_undo: {
+        Args: { _client_id: string; _device: string }
+        Returns: Json
+      }
       event_dashboard: { Args: { _event_id: string }; Returns: Json }
       event_going_counts: {
         Args: { _event_ids: string[] }
@@ -1535,18 +1633,6 @@ export type Database = {
           pass_code: string | null
           quota: number
           used: number
-        }[]
-      }
-      search_door_guests: {
-        Args: { _event_id: string; _query: string }
-        Returns: {
-          code: string
-          holder: string | null
-          issuer: string | null
-          kind: Database["public"]["Enums"]["ticket_kind"]
-          sector: string | null
-          status: Database["public"]["Enums"]["ticket_status"]
-          used_at: string | null
         }[]
       }
       season_event_numbers: {

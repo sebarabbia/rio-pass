@@ -50,7 +50,7 @@ async function deliver(to: string, id: string, { mail, codes }: Built) {
   const attachments = await Promise.all(
     codes.map(async (code, i) => ({
       filename: `entrada-${i + 1}.png`,
-      content: Buffer.from(await QRCode.toBuffer(`${SITE_URL}/qr/${code}`, { type: 'png', errorCorrectionLevel: 'M', margin: 2, width: 480 })),
+      content: Buffer.from(await QRCode.toBuffer(`${SITE_URL}/qr/${code}`, { type: 'png', errorCorrectionLevel: 'M', margin: 4, width: 480 })),
       contentType: 'image/png',
       cid: qrCid(code),
       contentDisposition: 'inline' as const,

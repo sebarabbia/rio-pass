@@ -4,6 +4,7 @@ import { cache, Suspense } from 'react'
 import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
 import { getCurrentUser } from '@/lib/auth'
+import { KeepOffline } from '@/components/KeepOffline'
 import { formatLongWhen, formatShortNight, formatTime } from '@/lib/format'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
@@ -61,7 +62,8 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
   const valid = ticket.status === 'valido' && !cancelled
 
   return (
-    <div className="page ticket-page">
+    <div className="page ticket-page" data-entrada>
+      <KeepOffline />
       <article className={`ticket${valid ? '' : ' is-invalid'}${ticket.kind === 'rrpp' ? ' is-rrpp' : ''}`}>
         {/* El código va primero y lo más grande posible: esto se abre en la puerta, apurado. */}
         <div className="ticket-bottom">

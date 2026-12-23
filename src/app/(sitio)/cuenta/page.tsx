@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { logout } from '@/app/auth/actions'
+import { LogoutForm } from '@/components/LogoutForm'
 import { Dots } from '@/components/Dots'
 import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
@@ -234,9 +234,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         </div>
         <div className="account-links">
           <Link href="/cuenta/contrasena">Cambiar contraseña</Link>
-          <form action={logout}>
-            <button type="submit">Cerrar sesión</button>
-          </form>
+          <LogoutForm>Cerrar sesión</LogoutForm>
         </div>
       </section>
     </div>

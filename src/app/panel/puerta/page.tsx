@@ -38,7 +38,7 @@ async function Door() {
   const user = await requireStaff('/panel/puerta', 'puerta')
 
   const supabase = await createClient()
-  const { data: events } = await supabase
+  const { data: events, error } = await supabase
     .from('events')
     .select('id, name, starts_at, ends_at, venue')
     .eq('status', 'publicado')
@@ -46,5 +46,17 @@ async function Door() {
     .order('starts_at', { ascending: true })
     .limit(12)
 
-  return <DoorApp events={events ?? []} staffName={firstName(user.fullName)} isOrganizer={hasRole(user, 'organizador')} />
+  // Sin la marca de la puerta (data-puerta): esta respuesta no reemplaza a la copia guardada en el celular.
+  if (error) {
+    return (
+      <main className="door-app">
+        <div className="empty">
+          <p className="empty-title">No se pudo abrir la puerta</p>
+          <a href="/panel/puerta" className="btn btn-primary">Probar de nuevo</a>
+        </div>
+      </main>
+    )
+  }
+
+  return <DoorApp events={events} staffName={firstName(user.fullName)} isOrganizer={hasRole(user, 'organizador')} />
 }

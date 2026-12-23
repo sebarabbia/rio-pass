@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { logout } from '@/app/auth/actions'
+import { LogoutForm } from '@/components/LogoutForm'
 import { getCurrentUser, hasRole } from '@/lib/auth'
 import { panelAccess, panelHome } from '@/lib/panel'
 
@@ -36,10 +36,7 @@ async function NoAccess() {
         <Link href={isRrpp ? '/rrpp' : '/cuenta'} className="pn-btn">
           {isRrpp ? 'Ir a mis invitaciones' : 'Ir a mi cuenta'}
         </Link>
-        <form action={logout}>
-          <input type="hidden" name="from" value="panel" />
-          <button type="submit" className="pn-btn is-secondary">Entrar con otra cuenta</button>
-        </form>
+        <LogoutForm from="panel" className="pn-btn is-secondary">Entrar con otra cuenta</LogoutForm>
       </div>
     </>
   )

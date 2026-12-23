@@ -303,3 +303,8 @@
 @media (forced-colors: active) {
   .pn :is(.pn-ch-part, .pn-ch-seg, .pn-ch-hseg, .pn-ch-hquota, .pn-ch-hmark, .pn-ch-sw, .pn-ch-key) { forced-color-adjust: none; }
 }
+
+/* ---------------------------------------------------------------- Celulares en la puerta */
+.pn .pn-rs-clash { margin: 0 16px 14px; background: var(--pn-bad-soft); color: var(--pn-bad); }
+.pn .pn-rs-clash ul { margin: 4px 0 0; padding: 0; list-style: none; color: var(--pn-ink); }
+.pn .pn-rs-pending { margin-left: 8px; color: var(--pn-warn); font-weight: 600; white-space: nowrap; }

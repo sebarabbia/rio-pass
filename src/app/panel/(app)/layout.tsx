@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { logout } from '@/app/auth/actions'
+import { LogoutForm } from '@/components/LogoutForm'
 import { Logo } from '@/components/Logo'
 import { RiverLine } from '@/components/RiverLine'
 import { getCurrentUser } from '@/lib/auth'
@@ -52,10 +52,9 @@ async function Me() {
     <div className="pn-me">
       <p className="pn-me-name">{user.fullName || 'Sin nombre'}</p>
       {user.email && <p className="pn-me-mail">{user.email}</p>}
-      <form action={logout} className="pn-side-links">
-        <input type="hidden" name="from" value="panel" />
-        <button type="submit">Salir</button>
-      </form>
+      <div className="pn-side-links">
+        <LogoutForm from="panel">Salir</LogoutForm>
+      </div>
     </div>
   )
 }

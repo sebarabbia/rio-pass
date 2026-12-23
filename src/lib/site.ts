@@ -44,7 +44,7 @@ export function canjeUrl(origin: string, code: string) {
   return `${origin}/canje/${code}`
 }
 
-/** QR en SVG (negro sobre blanco, con margen) listo para insertar en la página. */
+/** QR en SVG (negro sobre blanco, con el margen blanco que piden los lectores) listo para insertar en la página. */
 export function qrSvg(text: string) {
-  return QRCode.toString(text, { type: 'svg', errorCorrectionLevel: 'M', margin: 2, color: { dark: '#000000', light: '#ffffff' } })
+  return QRCode.toString(text, { type: 'svg', errorCorrectionLevel: 'M', margin: 4, color: { dark: '#000000', light: '#ffffff' } })
 }

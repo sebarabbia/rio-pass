@@ -14,6 +14,7 @@ import { SegmentedBar, type Segment } from '../../../_components/charts/Segmente
 import { DAY_ORIGINS, ORIGIN_LABEL, ORIGINS } from '../../../_components/charts/series'
 import { TableView } from '../../../_components/charts/TableView'
 import type { TipRow } from '../../../_components/charts/tip'
+import { DoorPhones } from './DoorPhones'
 
 export const metadata: Metadata = { title: 'Resumen' }
 
@@ -59,6 +60,9 @@ async function Summary({ params }: Props) {
             <Revenue dash={dash} />
           </div>
           <TopRrpp dash={dash} base={base} />
+          <Suspense fallback={null}>
+            <DoorPhones eventId={id} />
+          </Suspense>
         </>
       )}
     </>

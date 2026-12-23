@@ -1,87 +1,107 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatTime } from '@/lib/format'
-import { TICKET_KIND_LABEL } from '@/lib/rewards-shared'
+import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { createClient } from '@/lib/supabase/client'
-import type { Database } from '@/lib/database.types'
+import type { DoorEngine, ListRow, Snapshot } from './engine'
 
-type Guest = Database['public']['Functions']['search_door_guests']['Returns'][number]
+type Guest = { id: string; holder: string | null; sector: string | null; kind: TicketKind; status: string; usedAt: string | null; issuer: string | null; position: number | null }
+const SHOWN = 30
+
+const fromRow = (r: ListRow): Guest => ({ id: r[0], holder: r[2], sector: r[3], kind: r[4] as TicketKind, status: r[5], usedAt: r[6], issuer: r[8], position: r[9] })
 
 /** "General · de Juan P.". Una entrada canjeada figura emitida por su dueño: ahí se dice qué es. */
 function guestDetail(g: Guest) {
   const from = g.kind === 'premio' ? TICKET_KIND_LABEL.premio : g.issuer ? `de ${g.issuer}` : null
-  return [g.sector, from].filter(Boolean).join(' · ') || TICKET_KIND_LABEL[g.kind]
+  const n = g.position ? `entrada ${g.position}` : null
+  return [g.sector, from, n].filter(Boolean).join(' · ') || TICKET_KIND_LABEL[g.kind]
 }
 
+/** Un mail o un número de compra no están en la lista del celular: los busca la base. */
+const needsServer = (q: string) => q.includes('@') || /\d/.test(q)
+
 /**
- * Buscar un invitado por nombre: para quien no puede mostrar el QR (sin batería,
- * sin señal). "Dar ingreso" valida su QR igual que si lo hubieran escaneado.
+ * Buscar por nombre a quien no puede mostrar el QR. Los nombres salen de la lista del celular:
+ * aparecen mientras se escribe y sin conexión. "Dar ingreso" valida igual que si lo escanearan.
  */
-export function GuestSearch({ eventId, onAdmit }: { eventId: string; onAdmit: (code: string) => Promise<void> }) {
+export function GuestSearch({ eventId, engine, version, onAdmit, onClose }: { eventId: string; engine: DoorEngine; version: Snapshot; onAdmit: (ticketId: string) => Promise<void>; onClose: () => void }) {
   const supabase = useMemo(() => createClient(), [])
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<Guest[] | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [remote, setRemote] = useState<{ query: string; guests: Guest[] | null } | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const term = query.trim()
+  const ask = term.length >= 2 && (needsServer(term) || version.tickets === null)
 
-  async function search() {
-    const term = query.trim()
-    if (term.length < 2) {
-      setResults(null)
-      setError('Escribí al menos 2 letras del nombre.')
-      return
-    }
-    setLoading(true)
-    setError(null)
-    const { data, error: rpcError } = await supabase.rpc('search_door_guests', { _event_id: eventId, _query: term })
-    setLoading(false)
-    if (rpcError) {
-      setError('No se pudo buscar. Revisá la conexión y probá de nuevo.')
-      return
-    }
-    setResults(data)
-  }
+  // `version` cambia con cada ingreso: el estado de cada persona queda al día.
+  const local = useMemo(() => (version && term.length >= 2 && !ask ? engine.search(term, SHOWN) : null), [engine, version, term, ask])
 
-  async function admit(guest: Guest) {
-    const name = guest.holder ?? 'esta persona'
-    if (!confirm(`¿Dar ingreso a ${name}? Pedile el DNI para confirmar que es la persona del QR.`)) return
-    await onAdmit(guest.code)
-    await search() // refresca el estado (pasa a "Entró")
+  useEffect(() => inputRef.current?.focus(), [])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  useEffect(() => {
+    if (!ask) return
+    const ctrl = new AbortController()
+    const timer = setTimeout(async () => {
+      const { data, error } = await supabase.rpc('door_search', { _event_id: eventId, _query: term }).abortSignal(ctrl.signal)
+      if (ctrl.signal.aborted) return
+      setRemote({
+        query: term,
+        guests: error ? null : data.map((g) => ({ id: g.id, holder: g.holder, sector: g.sector, kind: g.kind, status: g.status, usedAt: g.used_at, issuer: g.issuer, position: g.order_position })),
+      })
+    }, 300)
+    return () => {
+      clearTimeout(timer)
+      ctrl.abort()
+    }
+  }, [ask, term, eventId, supabase, version.count])
+
+  const guests = ask ? (remote?.query === term ? remote.guests?.slice(0, SHOWN) : undefined) : local?.rows.map(fromRow)
+  const failed = ask && remote?.query === term && remote.guests === null
+  const more = ask ? (remote?.guests?.length ?? 0) > SHOWN : !!local?.more
+
+  async function admit(g: Guest) {
+    if (!confirm(`¿Dar ingreso a ${g.holder ?? 'esta persona'}? Pedile el DNI para confirmar que es la persona de la entrada.`)) return
+    setQuery('')
+    onClose()
+    await onAdmit(g.id)
   }
 
   return (
-    <details className="card door-manual">
-      <summary>Buscar sin QR</summary>
-      <form
-        className="door-manual-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void search()
-        }}
-      >
+    <div className="door-sheet" role="dialog" aria-modal="true" aria-label="Buscar por nombre">
+      <div className="door-sheet-bar">
         <input
+          ref={inputRef}
           type="search"
           className="input"
-          placeholder="Nombre o email"
+          placeholder="Nombre, email o número de compra"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"
+          autoCapitalize="words"
+          spellCheck={false}
           enterKeyHint="search"
           aria-label="Nombre, email completo o número de compra"
         />
-        <button type="submit" className="btn btn-primary" disabled={loading}>
-          {loading ? 'Buscando…' : 'Buscar'}
+        <button type="button" className="btn btn-secondary" onClick={onClose}>
+          Cerrar
         </button>
-      </form>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      {results &&
-        (results.length === 0 ? (
-          <p className="muted small">No hay QR con ese dato para esta fecha. El email y el número de compra van completos.</p>
+      </div>
+      <div className="door-sheet-body" aria-live="polite">
+        {failed ? (
+          <p className="door-notice">Sin conexión solo se puede buscar por nombre.</p>
+        ) : term.length < 2 ? null : !guests ? (
+          <p className="muted small">Buscando…</p>
+        ) : guests.length === 0 ? (
+          <p className="muted small">No hay nadie con ese dato en esta fecha.</p>
         ) : (
           <ul className="list guest-results">
-            {results.map((g) => (
-              <li key={g.code} className="guest-row">
+            {guests.map((g) => (
+              <li key={g.id} className="guest-row">
                 <div className="guest-info">
                   <p className="guest-name">{g.holder ?? 'Sin nombre'}</p>
                   <p className="muted small">{guestDetail(g)}</p>
@@ -92,13 +112,15 @@ export function GuestSearch({ eventId, onAdmit }: { eventId: string; onAdmit: (c
                   </button>
                 ) : (
                   <span className={`pill ${g.status === 'usado' ? 'pill-muted' : 'pill-bad'}`}>
-                    {g.status === 'usado' ? `Entró ${g.used_at ? formatTime(g.used_at) : ''}`.trim() : 'Anulado'}
+                    {g.status === 'usado' ? `Entró ${g.usedAt ? formatTime(g.usedAt) : ''}`.trim() : 'Anulado'}
                   </span>
                 )}
               </li>
             ))}
           </ul>
-        ))}
-    </details>
+        )}
+        {more && <p className="muted small">Hay más: agregá el apellido.</p>}
+      </div>
+    </div>
   )
 }
