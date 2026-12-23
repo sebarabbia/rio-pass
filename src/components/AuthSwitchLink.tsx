@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { useSearchParams } from 'next/navigation'
 
 type Props = { href: '/ingresar' | '/registro' | '/recuperar'; className?: string; children: React.ReactNode }

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { Suspense } from 'react'
 import { LogoutForm } from '@/components/LogoutForm'
 import { Dots } from '@/components/Dots'
@@ -130,9 +130,9 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
           </p>
           <div className="next-ticket-qr" role="img" aria-label="Código QR de ingreso" dangerouslySetInnerHTML={{ __html: nextQr }} />
           {together ? (
-            <Link href={`/compra/${nextTicket.order_id}`} className="btn btn-primary btn-block">Ver los {sameNight.length} QR</Link>
+            <Link href={`/compra/${nextTicket.order_id}`} eager className="btn btn-primary btn-block">Ver los {sameNight.length} QR</Link>
           ) : (
-            <Link href={`/qr/${nextTicket.code}`} className="btn btn-primary btn-block">Ver en grande</Link>
+            <Link href={`/qr/${nextTicket.code}`} eager className="btn btn-primary btn-block">Ver en grande</Link>
           )}
           {/* La key lo cierra y lo vacía al pasar una: si no, queda listo para confirmar, pero sobre la siguiente. */}
           {canTransfer(nextTicket) && <TransferTicket key={nextTicket.id} ticketId={nextTicket.id} />}

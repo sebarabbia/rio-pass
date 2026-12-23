@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { Countdown } from '@/components/Countdown'
 import { EventName } from '@/components/EventName'
 import { IfUpcoming } from '@/components/IfUpcoming'

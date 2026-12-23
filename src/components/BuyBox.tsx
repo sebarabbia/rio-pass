@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { buyTickets } from '@/actions/sales'
@@ -262,7 +262,7 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
                       : `Pagar ${count} ${count === 1 ? 'entrada' : 'entradas'}`}
               </button>
             ) : (
-              <Link href={loginHref} className="btn btn-primary btn-block" onClick={() => keepPicked(eventId, qty)}>
+              <Link href={loginHref} eager className="btn btn-primary btn-block" onClick={() => keepPicked(eventId, qty)}>
                 {count > 0 ? 'Continuar' : 'Ingresá para comprar'}
               </Link>
             )}

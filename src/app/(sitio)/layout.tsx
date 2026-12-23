@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { Logo } from '@/components/Logo'
 import { RiverLine } from '@/components/RiverLine'
 import { SiteHeader } from '@/components/SiteHeader'

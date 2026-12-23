@@ -2,9 +2,10 @@ import { connection } from 'next/server'
 import { createPublicClient } from '@/lib/supabase/public'
 
 /**
- * Lo llama todos los días el cron de Vercel (vercel.json). En el plan gratis, Supabase
- * pausa la base después de 7 días sin uso y la web queda sin login, QR ni puerta:
- * una consulta diaria la mantiene activa. Lee solo lo que ve cualquier visitante.
+ * Lo llama el cron de Vercel cuatro veces por día (vercel.json: en el plan gratis cada tarea
+ * corre una vez por día, por eso son cuatro). En el plan gratis, Supabase pausa la base después
+ * de 7 días con poco uso y la web queda sin login, QR ni puerta: pide "unas pocas consultas por
+ * día" para no pausarla. Lee solo lo que ve cualquier visitante.
  */
 export async function GET() {
   await connection()

@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { useActionState, useState } from 'react'
 import { updatePassword, type AuthFormState } from '@/app/auth/actions'
 import { PasswordInput } from '@/components/PasswordInput'

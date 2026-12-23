@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { RewardBalance } from '@/components/RewardBalance'
 import { formatShortDay } from '@/lib/format'
 import { REASON_LABELS, type MyRewards, type PointsReason } from '@/lib/rewards-shared'

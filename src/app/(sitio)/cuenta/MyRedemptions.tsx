@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { RewardClaim } from '@/components/RewardClaim'
 import type { EntryOption } from '@/components/RewardEntryPicker'
 import { formatShortDay, formatShortNight, formatTime } from '@/lib/format'

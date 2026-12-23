@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { useActionState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { signup, type AuthFormState } from '@/app/auth/actions'

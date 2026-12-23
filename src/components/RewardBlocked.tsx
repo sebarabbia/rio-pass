@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId } from 'react'
 import type { EntryOption } from '@/components/RewardEntryPicker'

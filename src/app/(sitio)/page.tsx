@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { Suspense } from 'react'
 import { Countdown } from '@/components/Countdown'
 import { EventName } from '@/components/EventName'
@@ -135,7 +135,7 @@ async function HeroActions({ next }: { next?: PublicEvent }) {
       </p>
       <div className="hero-actions">
         {next && (
-          <Link href={`/eventos/${next.slug}`} className="btn btn-primary">
+          <Link href={`/eventos/${next.slug}`} eager className="btn btn-primary">
             {onSale ? 'Comprar entradas' : 'Ver la próxima fecha'}
           </Link>
         )}

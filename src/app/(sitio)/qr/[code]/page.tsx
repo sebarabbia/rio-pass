@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import { Link } from '@/components/Link'
 import { cache, Suspense } from 'react'
 import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
