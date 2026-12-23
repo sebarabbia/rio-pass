@@ -24,7 +24,7 @@
 .rw-head .page-title { font-size: clamp(3rem, 13.5vw, 5.4rem); line-height: 0.92; text-wrap: balance; }
 .rw-head em { display: block; margin-top: 0.1em; white-space: nowrap; }
 .rw-lead { max-width: 34ch; color: var(--text-2); font-size: 1.05rem; }
-@media (min-width: 860px) {
+@media (min-width: 1024px) {
   .rw-hero { grid-template-columns: 1.1fr 0.9fr; align-items: center; gap: 56px; padding-block: 56px 84px; }
   .rw-hero-mark { top: auto; right: auto; left: -8%; bottom: -38%; }
 }
@@ -37,7 +37,7 @@
 .rw-section + .rw-section::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: 15px; background: inherit; -webkit-mask: var(--shore) 0 0 / 240px 15px repeat-x; mask: var(--shore) 0 0 / 240px 15px repeat-x; --shore: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 15' preserveAspectRatio='none'%3E%3Cpath d='M0 8C40 0 80 0 120 8S200 16 240 8V15H0Z'/%3E%3C/svg%3E"); }
 .rw-title { font-family: var(--serif); font-size: clamp(2.8rem, 12vw, 4.4rem); font-weight: 600; line-height: 0.95; letter-spacing: -0.015em; font-variant-numeric: lining-nums; }
 .rw-title em { color: var(--sand); font-style: italic; font-weight: 500; }
-.rw-section :is(a, button, summary):focus-visible { outline-color: currentColor; }
+.rw-section.is-sand .muted { color: #4a3f26; }
 .rw-fine { max-width: 52ch; font-size: 0.95rem; }
 
 /* Queda a mano debajo del encabezado del sitio. */
@@ -48,12 +48,12 @@
 @media (max-width: 359px) { .rw-subnav .subnav-link { padding-inline: 4px; letter-spacing: 0.1em; } }
 
 /* ---------------------------------------------------------------- La tarjeta de puntos (/rewards y Mi cuenta) */
-.rw-balance { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 20px; min-height: 190px; padding: 20px; overflow: hidden; border-radius: 16px; background: repeating-linear-gradient(135deg, rgba(31, 43, 46, 0.05) 0 1px, transparent 1px 13px), var(--sand); color: var(--bone-ink); }
+.rw-balance { container-type: inline-size; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 20px; min-height: 190px; padding: 20px; overflow: hidden; border-radius: 16px; background: repeating-linear-gradient(135deg, rgba(31, 43, 46, 0.05) 0 1px, transparent 1px 13px), var(--sand); color: var(--bone-ink); }
 .rw-balance.is-loading { align-content: center; color: #4a3f26; }
 .rw-balance-logo { position: absolute; top: 20px; right: 20px; width: 56px; height: auto; }
 .rw-balance-main { display: grid; gap: 6px; }
 .rw-balance-label { font-size: 1.05rem; }
-.rw-balance-value { font-family: var(--serif); font-size: clamp(5rem, 24vw, 7.4rem); font-weight: 600; line-height: 0.76; letter-spacing: -0.02em; font-variant-numeric: lining-nums; overflow-wrap: anywhere; }
+.rw-balance-value { font-family: var(--serif); font-size: min(30cqi, 7.4rem); font-weight: 600; line-height: 0.76; letter-spacing: -0.02em; font-variant-numeric: lining-nums; overflow-wrap: anywhere; }
 .rw-balance-stats { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0; padding-top: 14px; border-top: 1px solid rgba(31, 43, 46, 0.24); }
 .rw-balance-stats div { display: grid; gap: 2px; }
 .rw-balance-stats dt { color: #4a3f26; font-size: 0.88rem; }
@@ -100,8 +100,19 @@
 .rw-card.is-locked { background: transparent; box-shadow: inset 0 0 0 1px rgba(31, 43, 46, 0.2); }
 .rw-card.is-locked .rw-photo { filter: grayscale(1); opacity: 0.45; }
 .rw-card.is-locked :is(.rw-card-name, .rw-card-points, .rw-card-text) { color: #5a6466; }
-.rw-card.is-locked .btn { border-color: rgba(31, 43, 46, 0.3); color: #5a6466; }
-.rw-card.is-skeleton { min-height: 300px; }
+.rw-card.is-locked .btn { border-color: rgba(31, 43, 46, 0.3); color: #5a6466; opacity: 1; }
+.rw-catalog.has-feature .rw-card.is-locked:first-child :is(.rw-card-name, .rw-card-points, .rw-card-text, .btn) { color: var(--muted); }
+.rw-catalog.has-feature .rw-card.is-locked:first-child .btn { border-color: rgba(255, 255, 255, 0.3); background: transparent; }
+/* El anillo del foco va por fuera del botón: tiene que verse contra la tarjeta. */
+.rw-catalog :focus-visible { outline-color: var(--bone-ink); }
+.rw-catalog.has-feature .rw-card:first-child :focus-visible { outline-color: var(--sand); }
+/* Mientras carga ocupa lo mismo que lo que viene: así los links a #ranking y #sumar caen en su lugar. */
+.rw-card.is-skeleton { min-height: 405px; }
+.rw-card.is-skeleton:first-child { min-height: 470px; }
+.rw-card.is-skeleton:last-child { min-height: 240px; }
+.rw-ranking-wait { min-height: 940px; }
+@media (min-width: 560px) { .rw-card.is-skeleton, .rw-card.is-skeleton:last-child { min-height: 550px; } .rw-card.is-skeleton:first-child { min-height: 710px; } .rw-card.is-skeleton:last-child { min-height: 320px; } }
+@media (min-width: 940px) { .rw-card.is-skeleton:nth-child(n) { min-height: 547px; } }
 @media (min-width: 940px) {
   .rw-catalog { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
   .rw-catalog.has-feature .rw-card:first-child { grid-column: span 2; grid-row: span 2; }
@@ -123,7 +134,7 @@
   .podium-item.is-1 .podium-pos { font-size: 5.4rem; }
   .podium-name { font-size: 1.5rem; }
   .podium-points { font-size: 1.4rem; }
-  .ranking-row { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; }
+  .ranking-row { grid-template-columns: minmax(32px, max-content) minmax(0, 1fr) auto; gap: 10px; }
 }
 @media (max-width: 359px) { .podium-name { font-size: 1.2rem; } }
 

@@ -402,6 +402,7 @@
 .pn .fe-stepper button { height: 64px; padding: 0; border: 1px solid var(--pn-input); border-radius: 10px; background: var(--pn-paper); color: var(--pn-ink); font: 500 1.7rem/1 var(--sans); cursor: pointer; }
 .fe-stepper button:hover:not(:disabled) { border-color: var(--pn-gray); background: var(--pn-hover); }
 .fe-stepper button:disabled { opacity: 0.4; cursor: default; }
-.pn .fe-stepper input { width: 100%; height: 64px; padding: 0; border: 1px solid var(--pn-input); border-radius: 10px; background: var(--pn-paper); color: var(--pn-ink); font: 700 2.1rem/1 var(--sans); font-variant-numeric: tabular-nums; text-align: center; }
+/* Los :not() igualan el peso de la regla general de los campos del panel. */
+.pn .fe-stepper input:not([type='checkbox']):not([type='radio']):not([type='file']) { width: 100%; height: 64px; padding: 0; border: 1px solid var(--pn-input); border-radius: 10px; background: var(--pn-paper); color: var(--pn-ink); font: 700 2.1rem/1 var(--sans); font-variant-numeric: tabular-nums; text-align: center; }
 .fe-deliver > p { min-height: 1.5em; text-align: center; }
 .fe-deliver > .pn-btn { min-height: 48px; font-size: 1rem; }

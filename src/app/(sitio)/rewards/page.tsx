@@ -54,7 +54,7 @@ export default function RewardsPage() {
         <h2 id="ranking-title" className="rw-title">
           Ranking de la <em>temporada</em>
         </h2>
-        <Suspense fallback={<p className="muted" role="status">Cargando el ranking…</p>}>
+        <Suspense fallback={<p className="muted rw-ranking-wait" role="status">Cargando el ranking…</p>}>
           <Ranking />
         </Suspense>
       </section>

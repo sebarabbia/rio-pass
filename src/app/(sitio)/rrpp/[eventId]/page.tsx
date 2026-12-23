@@ -81,7 +81,11 @@ async function RrppEvent({ params }: { params: PageProps<'/rrpp/[eventId]'>['par
   const blockedReason =
     capLeft === 0
       ? 'Se llegó al tope de invitaciones de esta fecha: ya no se pueden mandar más.'
-      : 'Ya usaste todas tus invitaciones. Si anulás una sin usar, se libera el lugar.'
+      : status.quota <= 1
+        ? 'Para esta fecha tenés solo tu QR para entrar.'
+        : status.used > status.quota
+          ? 'Ya usaste todas tus invitaciones.'
+          : 'Ya usaste todas tus invitaciones. Si anulás una sin usar, se libera el lugar.'
 
   return (
     <div className="page">

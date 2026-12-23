@@ -51,6 +51,7 @@ h1, h2, h3, p { margin: 0; }
 a { color: inherit; }
 img { max-width: 100%; display: block; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+:is(.band-light, .next-ticket) :focus-visible { outline-color: var(--bone-ink); }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 ::selection { background: rgba(255, 255, 255, 0.25); }
 
@@ -269,7 +270,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .pill { flex: none; padding: 5px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; justify-self: start; }
 .pill-ok { background: var(--ok-soft); color: var(--ok-text); }
 .pill-bad { background: var(--bad-soft); color: var(--bad-text); }
-.pill-muted { background: var(--surface-strong); color: var(--muted); }
+.pill-muted { background: var(--surface-strong); color: var(--text-2); }
 .points-label { color: var(--muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; margin-bottom: 8px; }
 
 /* ---------------------------------------------------------------- Panel organizador */

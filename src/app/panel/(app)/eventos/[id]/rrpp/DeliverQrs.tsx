@@ -44,10 +44,16 @@ export function DeliverQrs({ eventId, ids, name, initial, delivered = false, cla
     if (pending) return
     if (!valid) return setError(`Poné una cantidad entre 1 y ${MAX}.`)
     start(async () => {
-      const result = await deliverRrppQrs(eventId, ids, quantity).catch(() => ({ error: 'No se pudo guardar. Revisá la conexión y probá de nuevo.' }))
-      if (result?.error) return setError(result.error)
+      const result = await deliverRrppQrs(eventId, ids, quantity, delivered).catch(() => ({
+        error: 'No se pudo guardar. Revisá la conexión y probá de nuevo.',
+        count: 0,
+      }))
+      if (result.error) return setError(result.error)
       setOpen(false)
-      toast(many ? `${qrs} para cada uno de los ${ids.length} RRPP` : `${name}: ${qrs}`)
+      // Mientras la ventana estaba abierta, otra persona pudo entregarle a alguien de la lista.
+      const count = result.count ?? 0
+      if (count === 0) toast(many ? 'Ya tenían sus QRs: no se cambió nada' : `${name} ya tenía sus QRs: no se cambió nada`, 'error')
+      else toast(many ? `${qrs} para ${count === 1 ? '1 RRPP' : `cada uno de los ${count} RRPP`}` : `${name}: ${qrs}`)
     })
   }
 

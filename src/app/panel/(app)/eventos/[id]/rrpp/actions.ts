@@ -21,16 +21,20 @@ function revalidate(eventId: string) {
   revalidatePath('/rrpp')
 }
 
-/** Le entrega a cada RRPP `quantity` QR para la fecha (contando su pase), o les cambia la cantidad. */
-export async function deliverRrppQrs(eventId: string, ids: string[], quantity: number): Promise<{ error?: string } | void> {
+/**
+ * Le entrega a cada RRPP `quantity` QR para la fecha (contando su pase). Con `change`, se los cambia a
+ * quien ya los tiene; sin eso, a quien ya los tiene no lo toca. Devuelve a cuántos les llegó.
+ */
+export async function deliverRrppQrs(eventId: string, ids: string[], quantity: number, change: boolean): Promise<{ error?: string; count?: number }> {
   const supabase = await requireOrganizer()
   if (!UUID_RE.test(eventId) || !Array.isArray(ids) || ids.length === 0 || !ids.every((id) => UUID_RE.test(id))) {
     return { error: 'Datos inválidos. Recargá la página.' }
   }
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) return { error: ERRORS.cantidad_invalida }
-  const { error } = await supabase.rpc('deliver_rrpp_qrs', { _event_id: eventId, _rrpp_ids: ids, _quantity: quantity })
+  const { data, error } = await supabase.rpc('deliver_rrpp_qrs', { _event_id: eventId, _rrpp_ids: ids, _quantity: quantity, _change: change === true })
   if (error) return { error: ERRORS[error.message] ?? 'No se pudo guardar. Probá de nuevo.' }
   revalidate(eventId)
+  return { count: data }
 }
 
 /** Le quita la fecha a un RRPP: no puede regalar más y se anula su pase si no lo usó. */

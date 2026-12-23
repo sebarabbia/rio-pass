@@ -212,7 +212,9 @@ async function EventRrpp({ params, searchParams }: Props) {
                   const notify = r.phone
                     ? whatsappLink(
                         r.phone,
-                        `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tus ${quota} QR para ${event.name} (${when}). Entrá a ${origin}/rrpp/${event.id} para regalarlos. Tu QR propio ya está en tu cuenta.`,
+                        quota > 1
+                          ? `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tus ${quota} QR para ${event.name} (${when}). Entrá a ${origin}/rrpp/${event.id} para regalarlos. Tu QR propio ya está en tu cuenta.`
+                          : `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tu QR para entrar a ${event.name} (${when}). Está en tu cuenta: ${origin}/cuenta`,
                       )
                     : null
                   return (
