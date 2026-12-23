@@ -63,7 +63,8 @@ async function deliver(to: string, id: string, { mail, codes }: Built) {
     html: mail.html,
     text: mail.text,
     attachments,
-    messageId: `<${id}@rio-pass>`,
+    // Con el dominio real de la cuenta: uno inventado suma puntos para caer en spam.
+    messageId: `<${id}@${GMAIL_USER.split('@')[1]}>`,
   })
 }
 

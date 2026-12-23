@@ -31,6 +31,7 @@ function layout(preheader: string, title: string, body: string) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;">
 <tr><td bgcolor="#2B3A3F" style="padding:20px 28px;${SERIF}font-size:30px;color:#E2C58C;">RIO</td></tr>
 <tr><td style="padding:28px 28px 14px;"><h1 style="margin:0 0 14px;${SERIF}font-size:28px;line-height:1.15;font-weight:normal;color:#1f2b2e;">${esc(title)}</h1>${body}</td></tr>
+<tr><td style="padding:14px 28px 22px;border-top:1px solid #d9dddb;${FONT}font-size:13px;line-height:1.5;color:#5a6466;">Rio, Paraná, Entre Ríos. Te escribimos por una compra de entradas en nuestra web.</td></tr>
 </table></td></tr></table></body></html>`
 }
 

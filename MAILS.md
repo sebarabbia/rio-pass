@@ -37,7 +37,7 @@ Hacé una compra con una cuenta tuya, revisá que llegue el mail y devolvela des
 
 - Gmail deja mandar unos 500 mails por día. Si se llega al tope, los que faltan salen solos cuando se libera.
 - Si cambiás la contraseña de esa cuenta de Google, la clave de aplicación deja de servir: hay que repetir los pasos 3 y 4.
-- Los primeros mails pueden caer en spam. La página de la compra lo avisa.
+- Los mails pueden caer en spam: el de prueba del 23/12/2026 cayó ahí. La página de la compra lo avisa. Con un Gmail nuevo no hay forma de asegurarlo; lo que más ayuda es pasar a un dominio propio.
 
 ## Si algo falla
 
