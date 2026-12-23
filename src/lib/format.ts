@@ -29,10 +29,10 @@ export function formatLongDay(iso: string) {
 }
 
 /** "Sáb 20 dic · 23:30 h" (listas) */
-export const formatShortWhen = (iso: string) => `${formatShortDay(iso)} · ${formatTime(iso)} h`
+export const formatShortWhen = (iso: string) => `${formatShortDay(iso)} · ${formatTime(iso)}\u00a0h`
 
 /** "Sábado 20 de diciembre de 2026 · 23:30 h" (páginas de una fecha, compra o entrada) */
-export const formatLongWhen = (iso: string) => `${formatLongDay(iso)} · ${formatTime(iso)} h`
+export const formatLongWhen = (iso: string) => `${formatLongDay(iso)} · ${formatTime(iso)}\u00a0h`
 
 /** "23:30" */
 export function formatTime(iso: string) {
