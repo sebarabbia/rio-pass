@@ -10,7 +10,7 @@ import { RiverLine } from '@/components/RiverLine'
 import { SealedArt } from '@/components/SealedArt'
 import { getCurrentUser } from '@/lib/auth'
 import { anyFlyerUrl, getUpcomingEvents, GOING_MIN, type PublicEvent } from '@/lib/events'
-import { dateParts, firstName, formatLongDay, formatShortDay, formatTime } from '@/lib/format'
+import { dateParts, firstName, formatLongNight, formatShortNight, formatTime } from '@/lib/format'
 import { getPointsRules, getPublicPodium } from '@/lib/rewards'
 import { earnRules } from '@/lib/rewards-shared'
 import { getTicketOffer } from '@/lib/sales'
@@ -131,7 +131,7 @@ async function HeroActions({ next }: { next?: PublicEvent }) {
     <>
       <p className="hero2-sub">
         {name && `Hola, ${name}. `}
-        {onSale ? 'Comprá tu entrada y te llega el QR por mail.' : next && `La próxima es el ${formatLongDay(next.starts_at).replace(/ de \d{4}$/, '').toLowerCase()}.`}
+        {onSale ? 'Comprá tu entrada y te llega el QR por mail.' : next && `La próxima es el ${formatLongNight(next.starts_at).replace(/ de \d{4}$/, '').toLowerCase()}.`}
       </p>
       <div className="hero-actions">
         {next && (
@@ -162,7 +162,7 @@ async function isOnSale(eventId: string) {
 
 async function DatesMarquee() {
   const events = await getUpcomingEvents()
-  return <Marquee items={events.map((e) => `${formatShortDay(e.starts_at)} — ${e.name}`)} />
+  return <Marquee items={events.map((e) => `${formatShortNight(e.starts_at)} — ${e.name}`)} />
 }
 
 async function Agenda() {

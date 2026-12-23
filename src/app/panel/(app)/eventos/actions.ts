@@ -4,7 +4,7 @@ import { revalidatePath, updateTag } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { chars, HINT_MAX, readSectorNames, SECRET_EVENT_NAME } from '@/lib/event-defaults'
 import { EVENTS_TAG, FLYERS_BUCKET } from '@/lib/events'
-import { fromLocalInputs, slugify } from '@/lib/format'
+import { fromLocalInputs, fromNightInputs, slugify } from '@/lib/format'
 import { requireOrganizer, syncSectors } from '@/lib/organizer'
 import type { Database } from '@/lib/database.types'
 
@@ -83,7 +83,8 @@ export async function saveEvent(_prev: EventFormState, formData: FormData): Prom
   const problem = invalid()
   if (problem) return failed(...problem)
 
-  const startsAt = fromLocalInputs(date, startTime)
+  // `date` es la noche: si abre de madrugada, el inicio real es al día siguiente.
+  const startsAt = fromNightInputs(date, startTime)
   let endsAt: string | null = null
   if (endTime) {
     endsAt = fromLocalInputs(date, endTime)

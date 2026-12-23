@@ -7,7 +7,7 @@ import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
 import { hasRole, requireUser } from '@/lib/auth'
 import { upcomingSince } from '@/lib/events'
-import { firstName, formatLongWhen, formatMoney, formatShortDay, formatTime } from '@/lib/format'
+import { firstName, formatLongWhen, formatMoney, formatShortNight, formatTime } from '@/lib/format'
 import { getMyRewards } from '@/lib/rewards'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { hasExpired, recentOrdersSince, syncOrder } from '@/lib/sales'
@@ -204,7 +204,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
                     <p className="muted">
                       <Dots
                         items={[
-                          o.events && formatShortDay(o.events.starts_at),
+                          o.events && formatShortNight(o.events.starts_at),
                           entries(o.order_items.reduce((sum, item) => sum + item.quantity, 0)),
                           formatMoney(o.total),
                         ]}
@@ -268,7 +268,7 @@ function TicketList({ tickets, past = false }: { tickets: TicketRow[]; past?: bo
             <div>
               <p className="card-title"><EventName name={ticket.events?.name ?? 'Evento'} /></p>
               <p className="muted">
-                <Dots items={[ticket.events && formatShortDay(ticket.events.starts_at), ticket.events && `${formatTime(ticket.events.starts_at)} h`, TICKET_KIND_LABEL[ticket.kind], ticket.ticket_types?.name]} />
+                <Dots items={[ticket.events && formatShortNight(ticket.events.starts_at), ticket.events && `${formatTime(ticket.events.starts_at)} h`, TICKET_KIND_LABEL[ticket.kind], ticket.ticket_types?.name]} />
               </p>
               {ticket.order_position && <p className="muted small">Entrada {ticket.order_position} de la compra</p>}
             </div>

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { RewardClaim } from '@/components/RewardClaim'
 import type { EntryOption } from '@/components/RewardEntryPicker'
-import { formatShortDay, formatTime } from '@/lib/format'
+import { formatShortDay, formatShortNight, formatTime } from '@/lib/format'
 import {
   formatPoints,
   formatWindow,
@@ -111,7 +111,7 @@ function howToUse(r: RedemptionRow, hours: RedemptionWindow | undefined, canChoo
 function closedDetail(r: RedemptionRow) {
   const when =
     r.kind === 'entrada' && r.events
-      ? `${r.events.name}, ${formatShortDay(r.events.starts_at)}`
+      ? `${r.events.name}, ${formatShortNight(r.events.starts_at)}`
       : r.delivered_at
         ? `${formatShortDay(r.delivered_at)}, ${formatTime(r.delivered_at)} h`
         : formatShortDay(r.created_at)

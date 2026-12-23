@@ -28,11 +28,39 @@ export function formatLongDay(iso: string) {
   return capital(longFormat.format(new Date(iso)).replace(',', ''))
 }
 
-/** "Sáb 20 dic · 23:30 h" (listas) */
-export const formatShortWhen = (iso: string) => `${formatShortDay(iso)} · ${formatTime(iso)}\u00a0h`
+const NIGHT_UNTIL = '08:00'
 
-/** "Sábado 20 de diciembre de 2026 · 23:30 h" (páginas de una fecha, compra o entrada) */
-export const formatLongWhen = (iso: string) => `${formatLongDay(iso)} · ${formatTime(iso)}\u00a0h`
+/**
+ * El día de la noche a la que pertenece una fecha. La gente dice "la fiesta del viernes" aunque las
+ * puertas abran a la 01:00 del sábado: si arranca antes de las 8, es la noche del día anterior.
+ * Usarlo para mostrar cuándo es una fecha; para momentos sueltos (un pago, un ingreso), no.
+ */
+export function nightOf(iso: string) {
+  const { date, time } = toLocalInputs(iso)
+  const noon = Date.parse(fromLocalInputs(date, '12:00'))
+  return new Date(time < NIGHT_UNTIL ? noon - 24 * 60 * 60 * 1000 : noon).toISOString()
+}
+
+/** Noche ("2027-02-05", el viernes) + hora de apertura ("01:00") -> ISO real (sábado 01:00). Inversa de nightOf. */
+export function fromNightInputs(night: string, time: string) {
+  const iso = fromLocalInputs(night, time)
+  return time < NIGHT_UNTIL ? new Date(Date.parse(iso) + 24 * 60 * 60 * 1000).toISOString() : iso
+}
+
+/** Día de una fecha: "Vie 5 feb" (listas) */
+export const formatShortNight = (iso: string) => formatShortDay(nightOf(iso))
+
+/** Día de una fecha: "Viernes 5 de febrero de 2027" */
+export const formatLongNight = (iso: string) => formatLongDay(nightOf(iso))
+
+/** Una fecha en listas: "Vie 5 feb · 01:00 h" */
+export const formatShortWhen = (iso: string) => `${formatShortNight(iso)} · ${formatTime(iso)}\u00a0h`
+
+/** Una fecha en su página, compra o entrada: "Viernes 5 de febrero de 2027 · 01:00 h" */
+export const formatLongWhen = (iso: string) => `${formatLongNight(iso)} · ${formatTime(iso)}\u00a0h`
+
+/** Un momento puntual (un pago): "Sáb 20 dic · 23:30 h" */
+export const formatMoment = (iso: string) => `${formatShortDay(iso)} · ${formatTime(iso)}\u00a0h`
 
 /** "23:30" */
 export function formatTime(iso: string) {
@@ -68,9 +96,9 @@ export function firstName(fullName: string) {
 
 const partFormat = new Intl.DateTimeFormat('es-AR', { timeZone: TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short' })
 
-/** "2027-01-15T…" -> { day: "15", month: "ene", weekday: "vie" } (hora argentina), para diagramar la fecha en grande. */
+/** "2027-01-15T…" -> { day: "15", month: "ene", weekday: "vie" } (la noche, ver nightOf), para diagramar la fecha en grande. */
 export function dateParts(iso: string) {
-  const parts = Object.fromEntries(partFormat.formatToParts(new Date(iso)).map((p) => [p.type, p.value]))
+  const parts = Object.fromEntries(partFormat.formatToParts(new Date(nightOf(iso))).map((p) => [p.type, p.value]))
   const clean = (v: string | undefined) => (v ?? '').replace(/\./g, '')
   return { day: clean(parts.day), month: clean(parts.month), weekday: clean(parts.weekday) }
 }

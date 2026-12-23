@@ -15,8 +15,13 @@ const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 150)
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-/** "Viernes 22 de enero de 2027" y "23:30 h", igual que en la web (src/lib/format.ts). */
-const date = (e: EventView) => cap(day.format(new Date(e.starts_at)).replace(',', ''))
+/** La noche: si abre de madrugada (antes de las 8) lleva el día anterior. Igual que nightOf en src/lib/format.ts. */
+const night = (iso: string) => {
+  const start = new Date(iso)
+  return time.format(start) < '08:00' ? new Date(start.getTime() - 24 * 60 * 60 * 1000) : start
+}
+/** "Viernes 5 de febrero de 2027" y "01:00 h", igual que en la web. */
+const date = (e: EventView) => cap(day.format(night(e.starts_at)).replace(',', ''))
 const hour = (e: EventView) => `${time.format(new Date(e.starts_at))}\u00a0h`
 const when = (e: EventView) => `${date(e)} · ${hour(e)}`
 /** Mismo punto exacto que src/lib/venue.ts. */

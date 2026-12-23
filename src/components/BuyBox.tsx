@@ -7,6 +7,7 @@ import { buyTickets } from '@/actions/sales'
 import { formatMoney } from '@/lib/format'
 import { formatPoints, type Discount } from '@/lib/rewards-shared'
 import type { OfferItem } from '@/lib/sales'
+import { INSTAGRAM } from '@/lib/venue'
 
 const MAX = 6
 
@@ -187,7 +188,8 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
       {!anyOnSale && (
         <p className="tk-small">
           {rows.every((r) => r.available === 0) ? 'Se agotaron las entradas online.' : 'En este momento no hay entradas a la venta.'}{' '}
-          Podés pedirle tu QR sin cargo a uno de nuestros RRPP.
+          Podés pedirle tu QR sin cargo a uno de nuestros RRPP: están entre los seguidos de{' '}
+          <a href={INSTAGRAM.url} target="_blank" rel="noreferrer">{INSTAGRAM.handle}</a>.
         </p>
       )}
 

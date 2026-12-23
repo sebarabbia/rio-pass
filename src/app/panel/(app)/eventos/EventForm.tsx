@@ -5,7 +5,7 @@ import { useActionState, useEffect, useRef, useState, useTransition, type FormEv
 import { LockIcon } from '@/components/SealedArt'
 import { toast } from '@/components/Toast'
 import { DEFAULT_RRPP_CAP, DEFAULT_RRPP_QUOTA, DEFAULT_VENUE, HINT_MAX, SECRET_EVENT_NAME, sectorSuggestions } from '@/lib/event-defaults'
-import { fromLocalInputs, TIME_ZONE } from '@/lib/format'
+import { formatLongDay, fromNightInputs } from '@/lib/format'
 import type { CompressedImage } from '@/lib/image'
 import { createClient } from '@/lib/supabase/client'
 import { isNextControlFlow } from '../../_components/next-flow'
@@ -45,15 +45,14 @@ type Props = {
   cancelHref: string
 }
 
-const DAY = 24 * 60 * 60 * 1000
-const weekday = new Intl.DateTimeFormat('es-AR', { timeZone: TIME_ZONE, weekday: 'long' })
-
-/** Si abre de madrugada, de qué noche es: cargar la 01:00 con el día de la noche la adelanta una fecha entera. */
-function earlyNotice(date: string, time: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !time || time >= '06:00') return null
-  const noon = new Date(fromLocalInputs(date, '12:00')).getTime()
-  const day = (offset: number) => weekday.format(noon + offset * DAY)
-  return `Las ${time} del ${day(0)} es la noche del ${day(-1)}. Si es la noche del ${day(0)}, poné ${day(1)}.`
+/** La fecha que se carga es la noche. Si abre de madrugada, se confirma el día real de las puertas. */
+function earlyNotice(night: string, time: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(night) || !/^\d{2}:\d{2}$/.test(time)) return null
+  const doors = formatLongDay(fromNightInputs(night, time))
+  const shown = formatLongDay(fromNightInputs(night, '12:00'))
+  if (doors === shown) return null
+  const short = (day: string) => day.replace(/ de \d{4}$/, '').toLowerCase()
+  return `En la web dice ${short(shown)}. Las puertas abren a las ${time} del ${short(doors)}.`
 }
 
 /** Cambios de estado que se pagan caro si fueron un toque de más. */
@@ -98,7 +97,7 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
   const [localError, setLocalError] = useState<EventFormState | null>(null)
   const [locked, setLocked] = useState(initial?.locked ?? false)
   const [date, setDate] = useState(initial?.date ?? '')
-  const [startTime, setStartTime] = useState(initial?.startTime ?? '23:30')
+  const [startTime, setStartTime] = useState(initial?.startTime ?? '01:00')
   const flyer = useRef<CompressedImage | null>(null)
   const flyerSquare = useRef<CompressedImage | null>(null)
   const optimizing = optimizingFlyer || optimizingSquare

@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { InvitationForm } from '@/components/InvitationForm'
 import { InvitationList, type InvitationRow } from '@/components/InvitationList'
-import { formatShortDay, formatTime } from '@/lib/format'
+import { formatShortNight, formatTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
@@ -69,7 +69,7 @@ async function Courtesies({ params, searchParams }: Props) {
   const sectors = event.ticket_types
     .filter((s) => s.is_active)
     .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'es'))
-  const when = `${formatShortDay(event.starts_at)} ${formatTime(event.starts_at)} h`
+  const when = `${formatShortNight(event.starts_at)} ${formatTime(event.starts_at)} h`
   const total = count ?? 0
 
   return (

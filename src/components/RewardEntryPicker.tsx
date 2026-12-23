@@ -1,7 +1,7 @@
 'use client'
 
 import { useId } from 'react'
-import { formatShortDay, formatTime } from '@/lib/format'
+import { formatShortNight, formatTime } from '@/lib/format'
 import type { EntryEvent } from '@/lib/rewards-shared'
 
 /** Una fecha para la entrada libre. `taken`: la persona ya tiene un QR para esa noche. */
@@ -41,7 +41,7 @@ export function RewardEntryPicker({
           <span className="rw-date-text">
             <span className="rw-date-name">{event.name}</span>
             <span className="rw-date-when">
-              {formatShortDay(event.starts_at)} · {formatTime(event.starts_at)} h
+              {formatShortNight(event.starts_at)} · {formatTime(event.starts_at)} h
               {event.taken ? ' · Ya tenés un QR' : ''}
             </span>
           </span>

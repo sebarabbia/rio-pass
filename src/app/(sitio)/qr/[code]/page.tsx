@@ -4,7 +4,7 @@ import { cache, Suspense } from 'react'
 import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
 import { getCurrentUser } from '@/lib/auth'
-import { formatLongWhen, formatShortDay, formatTime } from '@/lib/format'
+import { formatLongWhen, formatShortNight, formatTime } from '@/lib/format'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createPublicClient } from '@/lib/supabase/public'
@@ -85,7 +85,7 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
           <dl className="ticket-meta">
             <div>
               <dt>Fecha</dt>
-              <dd>{formatShortDay(ticket.event_starts_at)}</dd>
+              <dd>{formatShortNight(ticket.event_starts_at)}</dd>
             </div>
             <div>
               <dt>Hora</dt>

@@ -11,7 +11,7 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { TransferTicket } from '@/components/TransferTicket'
 import { requireUser } from '@/lib/auth'
 import { upcomingSince } from '@/lib/events'
-import { formatLongWhen, formatMoney, formatShortWhen } from '@/lib/format'
+import { formatLongWhen, formatMoment, formatMoney, formatShortWhen } from '@/lib/format'
 import { formatPoints } from '@/lib/rewards-shared'
 import { hasExpired, syncOrder } from '@/lib/sales'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
@@ -219,7 +219,7 @@ async function Order({ params, searchParams }: Props) {
           {order.paid_at && (
             <div>
               <dt>Pagada</dt>
-              <dd>{formatShortWhen(order.paid_at)}</dd>
+              <dd>{formatMoment(order.paid_at)}</dd>
             </div>
           )}
           {paidWith && (

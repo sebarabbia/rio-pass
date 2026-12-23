@@ -4,7 +4,7 @@ import { Suspense } from 'react'
 import { ActionForm } from '@/components/ActionForm'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { flyerUrl } from '@/lib/events'
-import { toLocalInputs } from '@/lib/format'
+import { nightOf, toLocalInputs } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
@@ -51,7 +51,7 @@ async function EditEvent({ params, searchParams }: PageProps<'/panel/eventos/[id
   // En una fecha secreta, el formulario edita lo real (lo que está guardado aparte).
   const secret = event.is_locked ? event.secret : null
   const name = secret?.name ?? event.name
-  const start = toLocalInputs(event.starts_at)
+  const start = { date: toLocalInputs(nightOf(event.starts_at)).date, time: toLocalInputs(event.starts_at).time }
 
   return (
     <div className="pn-stack pn-ev-edit">

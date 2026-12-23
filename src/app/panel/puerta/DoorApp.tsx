@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { logout } from '@/app/auth/actions'
 import { Logo } from '@/components/Logo'
-import { formatShortDay, formatTime } from '@/lib/format'
+import { formatShortDay, formatShortNight, formatTime } from '@/lib/format'
 import { nfcErrorMessage, nfcSupported, startNfcScan } from '@/lib/nfc'
 import { formatPoints, TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { createClient } from '@/lib/supabase/client'
@@ -544,7 +544,7 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
         <select className="input" value={eventId} onChange={(e) => onEventChange(e.target.value)}>
           {events.map((e) => (
             <option key={e.id} value={e.id}>
-              {formatShortDay(e.starts_at)} · {e.name}
+              {formatShortNight(e.starts_at)} · {e.name}
             </option>
           ))}
         </select>

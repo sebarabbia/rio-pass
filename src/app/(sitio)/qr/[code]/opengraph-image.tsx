@@ -1,4 +1,4 @@
-import { formatLongDay, formatTime } from '@/lib/format'
+import { formatLongNight, formatTime } from '@/lib/format'
 import { OG_CONTENT_TYPE, OG_SIZE, renderOgCard } from '@/lib/og'
 import type { TicketKind } from '@/lib/rewards-shared'
 import { createPublicClient } from '@/lib/supabase/public'
@@ -27,7 +27,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
     title: ticket.event_name,
     lines: [
       ...(ticket.holder_name ? [`Para ${ticket.holder_name}`] : []),
-      `${formatLongDay(ticket.event_starts_at).replace(/ de \d{4}$/, '')} · ${formatTime(ticket.event_starts_at)} h`,
+      `${formatLongNight(ticket.event_starts_at).replace(/ de \d{4}$/, '')} · ${formatTime(ticket.event_starts_at)} h`,
     ],
     flyerPath: ticket.event_flyer_path,
   })

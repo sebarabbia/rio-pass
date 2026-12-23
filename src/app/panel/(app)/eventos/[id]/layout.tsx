@@ -4,19 +4,13 @@ import { Suspense } from 'react'
 import { EventName } from '@/components/EventName'
 import { LockIcon } from '@/components/SealedArt'
 import { anyFlyerUrl } from '@/lib/events'
-import { formatLongDay, formatTime } from '@/lib/format'
+import { formatLongNight, formatTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { createClient } from '@/lib/supabase/server'
 import { EventTabs } from '../../../_components/EventTabs'
 import { STATUS_CHIP, STATUS_LABEL } from '../../../_components/event-status'
 
 const UUID_RE = /^[0-9a-f-]{36}$/
-
-/** "Viernes 22 de enero de 2027" */
-function longDay(iso: string) {
-  const text = formatLongDay(iso).replace(',', '')
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
 
 // Encabezado común de cada fecha (flyer, día, nombre real y estado) y sus pestañas.
 export default function EventLayout({ children, params }: LayoutProps<'/panel/eventos/[id]'>) {
@@ -58,7 +52,7 @@ async function EventHead({ params }: { params: LayoutProps<'/panel/eventos/[id]'
         </div>
         <div className="pn-event-info">
           <p className="pn-event-when">
-            {longDay(event.starts_at)}, {formatTime(event.starts_at)}
+            {formatLongNight(event.starts_at)}, {formatTime(event.starts_at)}
             {event.ends_at ? ` a ${formatTime(event.ends_at)}` : ''}
           </p>
           <h1 className="pn-event-name">

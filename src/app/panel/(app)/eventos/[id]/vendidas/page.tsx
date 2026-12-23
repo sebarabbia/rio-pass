@@ -7,7 +7,7 @@ import { recheckPurchase, refundPurchase, resendTickets } from '@/actions/sales'
 import { ActionForm } from '@/components/ActionForm'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { getEventDashboard, type EventDashboard, type Origin } from '@/lib/dashboard'
-import { formatMoney, formatShortDay, formatTime } from '@/lib/format'
+import { formatMoney, formatShortDay, formatShortNight, formatTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import type { TicketKind } from '@/lib/rewards-shared'
 import { hasExpired, mailsConfigured } from '@/lib/sales'
@@ -437,7 +437,7 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
     rrppFilter ? supabase.from('profiles').select('full_name, email').eq('id', rrppFilter).maybeSingle() : Promise.resolve(null),
   ])
   const rows = tickets ?? []
-  const when = `${formatShortDay(event.starts_at)} ${formatTime(event.starts_at)} h`
+  const when = `${formatShortNight(event.starts_at)} ${formatTime(event.starts_at)} h`
   const rrppName = rrppProfile?.data?.full_name || rrppProfile?.data?.email || 'un RRPP'
 
   return (

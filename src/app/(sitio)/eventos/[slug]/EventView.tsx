@@ -6,7 +6,7 @@ import { Logo } from '@/components/Logo'
 import { SealedArt } from '@/components/SealedArt'
 import { ShareEvent } from '@/components/ShareEvent'
 import { formatLongWhen, formatShortWhen, formatTime } from '@/lib/format'
-import { mapsUrl } from '@/lib/venue'
+import { INSTAGRAM, mapsUrl } from '@/lib/venue'
 import type { PublicEvent } from '@/lib/events'
 
 // Presentación de la página de una fecha: solo recibe datos (los busca page.tsx).
@@ -146,7 +146,10 @@ export function NoTickets({ past }: { past: boolean }) {
       {past ? (
         <Link href="/#eventos" className="btn btn-primary btn-block">Ver las próximas fechas</Link>
       ) : (
-        <p>Pedile tu QR sin cargo a uno de nuestros RRPP: son limitados y te llega por WhatsApp.</p>
+        <p>
+          Pedile tu QR sin cargo a uno de nuestros RRPP: los encontrás entre los seguidos de{' '}
+          <a href={INSTAGRAM.url} target="_blank" rel="noreferrer">{INSTAGRAM.handle}</a>.
+        </p>
       )}
     </section>
   )

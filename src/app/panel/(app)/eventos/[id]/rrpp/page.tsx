@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { ActionForm } from '@/components/ActionForm'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
-import { firstName, formatShortDay, formatTime } from '@/lib/format'
+import { firstName, formatShortNight, formatTime } from '@/lib/format'
 import { getOrganizers } from '@/lib/organizer'
 import { requireStaff } from '@/lib/panel'
 import { whatsappLink } from '@/lib/share'
@@ -77,7 +77,7 @@ async function EventRrpp({ params, searchParams }: Props) {
   const pending = rows.filter((r) => !r.enabled)
   const cap = event.rrpp_total_cap
   const capPct = cap ? Math.min(100, Math.round((capUsed / cap) * 100)) : 0
-  const when = `${formatShortDay(event.starts_at)} ${formatTime(event.starts_at)} h`
+  const when = `${formatShortNight(event.starts_at)} ${formatTime(event.starts_at)} h`
   const base = `/panel/eventos/${event.id}/rrpp`
   const qrList = `/panel/eventos/${event.id}/vendidas?vista=qr`
 

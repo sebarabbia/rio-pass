@@ -1,3 +1,6 @@
+/** El Instagram de Rio: entre sus seguidos están los RRPP. */
+export const INSTAGRAM = { handle: '@rioviernes_', url: 'https://www.instagram.com/rioviernes_/' }
+
 /** El punto exacto de Complejo Arenas: buscarlo por nombre en Maps no lleva a un lugar puntual. */
 const ARENAS_MAPS = 'https://maps.app.goo.gl/iZquWeJRRhdPxBvf7'
 

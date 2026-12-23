@@ -5,7 +5,7 @@ import { ActionForm } from '@/components/ActionForm'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { LockIcon } from '@/components/SealedArt'
 import { anyFlyerUrl, upcomingSince } from '@/lib/events'
-import { formatShortDay, formatTime } from '@/lib/format'
+import { formatShortNight, formatTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/lib/database.types'
@@ -240,7 +240,7 @@ function EventItem({ event, numbers }: { event: EventRow; numbers?: Numbers }) {
   return (
     <tr>
       <td className="pn-ev-when">
-        <span className="pn-ev-day">{formatShortDay(event.starts_at)}</span>
+        <span className="pn-ev-day">{formatShortNight(event.starts_at)}</span>
         <span className="pn-cell-sub">{formatTime(event.starts_at)} h</span>
       </td>
       <td className="pn-ev-name-cell">

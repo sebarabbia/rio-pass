@@ -5,7 +5,7 @@ import { Suspense } from 'react'
 import { BuyBox } from '@/components/BuyBox'
 import { getCurrentUser } from '@/lib/auth'
 import { flyerUrl, getPublicEvent, GOING_MIN, upcomingSince, type PublicEvent } from '@/lib/events'
-import { formatLongDay, formatShortDay, formatTime } from '@/lib/format'
+import { formatLongNight, formatShortNight, formatTime } from '@/lib/format'
 import { getMyDiscounts, getPointsRules } from '@/lib/rewards'
 import { getTicketOffer, nowIso, type OfferItem } from '@/lib/sales'
 import { siteUrl } from '@/lib/site'
@@ -17,10 +17,10 @@ export async function generateMetadata({ params }: PageProps<'/eventos/[slug]'>)
   const event = await getPublicEvent(slug)
   if (!event) return { title: 'Evento no encontrado' }
   // La imagen de vista previa sale de opengraph-image.tsx (flyer convertido a JPEG).
-  const when = `${formatLongDay(event.starts_at)} · ${formatTime(event.starts_at)} h · ${event.venue}.`
+  const when = `${formatLongNight(event.starts_at)} · ${formatTime(event.starts_at)} h · ${event.venue}.`
   if (event.is_locked) {
     return {
-      title: `${event.name} · ${formatShortDay(event.starts_at)}`,
+      title: `${event.name} · ${formatShortNight(event.starts_at)}`,
       description: event.hint ? `Pista: ${event.hint} ${when}` : `Se revela pronto. ${when}`,
     }
   }

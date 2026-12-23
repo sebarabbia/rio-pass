@@ -8,7 +8,7 @@ import { PageLoading } from '@/components/PageStates'
 import { SealedArt } from '@/components/SealedArt'
 import { hasRole, requireUser } from '@/lib/auth'
 import { anyFlyerUrl, upcomingSince } from '@/lib/events'
-import { firstName, formatShortDay, formatShortWhen } from '@/lib/format'
+import { firstName, formatShortNight, formatShortWhen } from '@/lib/format'
 import { getMyRewards, getPointsRules } from '@/lib/rewards'
 import { formatPoints } from '@/lib/rewards-shared'
 import { createClient } from '@/lib/supabase/server'
@@ -119,7 +119,7 @@ async function RrppHome() {
           {waiting.length > 0 && (
             <div className="card notice">
               <p className="card-title">{enabled.length > 0 ? 'Todavía sin habilitar' : 'Todavía no tenés fechas habilitadas'}</p>
-              <p className="muted">{waiting.map((e) => formatShortDay(e.starts_at)).join(', ')}</p>
+              <p className="muted">{waiting.map((e) => formatShortNight(e.starts_at)).join(', ')}</p>
               <p className="muted">
                 Se habilitan cuando hacés la primera difusión. Avisale a {manager ?? 'tu organizador'} cuando la hagas.
               </p>
