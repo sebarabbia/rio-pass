@@ -92,7 +92,7 @@ function describe(r: DoorResult, key: number): Shown {
     case 'ya_usado':
       return bad('Ya usado', at ? `Este QR ya entró a las ${at} h` : 'Este QR ya se usó')
     case 'otro_evento':
-      return bad('Otra fecha', r.other_event ? `Es para: ${r.other_event}` : 'Es para otro evento')
+      return bad('Otra fecha', r.other_event ? `Es para: ${r.other_event}` : 'Es para otra noche')
     case 'anulado':
       return bad('QR anulado', 'Fue anulado y no permite el ingreso')
     case 'no_registrado':

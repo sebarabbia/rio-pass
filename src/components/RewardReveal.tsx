@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import { RewardClaimForm } from '@/components/RewardClaim'
-import { noEntryText, type EntryOption } from '@/components/RewardEntryPicker'
+import type { EntryOption } from '@/components/RewardEntryPicker'
 import { RewardModalTitle } from '@/components/RewardModal'
-import { formatWindow, type CatalogReward, type RedeemResult } from '@/lib/rewards-shared'
+import { formatWindow, NO_ENTRY_DATES, type CatalogReward, type RedeemResult } from '@/lib/rewards-shared'
 
 /**
  * Lo que tocó en la caja sorpresa. Las dos tapas se abren una sola vez, con CSS; con
@@ -43,7 +43,7 @@ function NextStep({ prize, catalog, entryEvents, onBusy }: Omit<Parameters<typeo
     return (
       <>
         <p className="rw-dialog-text">
-          Se retira en la puerta, la noche del evento{window ? `, de ${window}` : ''}. Si ahora no es el horario, el QR te espera
+          Se retira en la puerta, en una noche de Rio{window ? `, de ${window}` : ''}. Si ahora no es el horario, el QR te espera
           en Mi cuenta.
         </p>
         <Link href={`/canje/${prize.code}`} className="btn btn-primary btn-block">Ver mi QR</Link>
@@ -54,7 +54,7 @@ function NextStep({ prize, catalog, entryEvents, onBusy }: Omit<Parameters<typeo
     if (!entryEvents.some((e) => !e.taken)) {
       return (
         <>
-          <p className="rw-dialog-text">{noEntryText(entryEvents)}</p>
+          <p className="rw-dialog-text">{NO_ENTRY_DATES}</p>
           <Link href="/cuenta#canjes" className="btn btn-primary btn-block">Ir a Mi cuenta</Link>
         </>
       )

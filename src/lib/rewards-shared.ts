@@ -123,6 +123,9 @@ export const REASON_LABELS: Record<PointsReason, string> = {
   canje_devolucion: 'Canje devuelto',
 }
 
+/** Entrada libre sin fecha para elegir: ya tiene QR para todas, no hay lugar, o las que quedan son secretas. */
+export const NO_ENTRY_DATES = 'Por ahora no hay una fecha para elegir. Te la guardamos para la próxima.'
+
 /** Por qué un premio no se puede canjear en este momento. */
 export function unavailableText(reward: Pick<CatalogReward, 'unavailable_reason' | 'window_start' | 'window_end'>) {
   const window = formatWindow(reward.window_start, reward.window_end)
@@ -132,7 +135,7 @@ export function unavailableText(reward: Pick<CatalogReward, 'unavailable_reason'
     case 'sin_fechas':
       return 'Ahora no hay fechas con cupo. Cuando se habilite una, la vas a poder canjear.'
     case 'fuera_de_horario':
-      return window ? `Se puede canjear de ${window}, la noche del evento.` : 'Se puede canjear la noche del evento.'
+      return window ? `Se puede canjear de ${window}, en las noches de Rio.` : 'Se puede canjear en las noches de Rio.'
     default:
       return 'No está disponible por ahora.'
   }
@@ -145,7 +148,7 @@ const REWARD_ERRORS: Record<string, string> = {
   sin_stock: 'Ese premio se agotó.',
   sin_temporada: 'Los canjes se habilitan cuando arranca la temporada.',
   puntos_insuficientes: 'Todavía no te alcanzan los puntos para este premio.',
-  fuera_de_horario: 'Ese premio se canjea solo la noche del evento, en su horario.',
+  fuera_de_horario: 'Ese premio se canjea solo en las noches de Rio, en su horario.',
   elegi_fecha: 'Elegí para qué fecha querés la entrada.',
   canje_no_disponible: 'Ese canje ya se usó o no está disponible.',
   fecha_no_disponible: 'Para esa fecha no se pueden canjear entradas.',

@@ -2,7 +2,7 @@ import { connection } from 'next/server'
 import { Suspense } from 'react'
 import { upcomingSince } from '@/lib/events'
 
-/** Lo que solo tiene sentido si la fecha no pasó (contador, compartir, cómo llegar). */
+/** Lo que solo tiene sentido si la fecha no pasó (contador, compartir). */
 export function IfUpcoming({ startsAt, children }: { startsAt: string; children: React.ReactNode }) {
   return (
     <Suspense fallback={children}>

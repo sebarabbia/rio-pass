@@ -87,7 +87,8 @@ export function InvitationForm({ eventId, eventName, when, origin, sectors, disa
             </div>
           )}
           {state.error && <p className="form-error" role="alert">{state.error}</p>}
-          <SubmitButton pendingText="Generando…">Generar invitación</SubmitButton>
+          {/* Con una recién hecha, lo que toca es mandarla: el botón lleno es el de WhatsApp. */}
+          <SubmitButton className={`btn ${created ? 'btn-secondary' : 'btn-primary'} btn-block`} pendingText="Generando…">Generar invitación</SubmitButton>
         </form>
       )}
     </div>

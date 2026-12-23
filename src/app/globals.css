@@ -180,7 +180,7 @@ img { max-width: 100%; display: block; }
 .btn-sm { min-height: 40px; padding: 0 16px; font-size: 0.75rem; }
 .btn-primary { background: var(--text); color: var(--ink); }
 .btn-secondary { background: transparent; color: var(--text); border-color: var(--line-strong); }
-.btn-ghost { background: transparent; color: var(--muted); border-color: var(--line); }
+.btn-ghost { background: transparent; color: var(--text-2); border-color: var(--line); }
 .btn-danger { background: transparent; color: var(--bad-text); border-color: rgba(255, 163, 163, 0.45); }
 
 /* ---------------------------------------------------------------- Formularios */
@@ -262,6 +262,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .empty { padding: 20px; border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--muted); text-align: center; display: grid; gap: 6px; }
+.empty .btn { justify-self: center; margin-top: 8px; }
 .empty-title { color: var(--text); font-family: var(--serif); font-size: 1.4rem; font-weight: 600; }
 .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
@@ -448,7 +449,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   cursor: pointer;
   user-select: none;
 }
-.door-result.is-ok { background: #138a4e; }
+.door-result.is-ok { background: #0f7a43; }
 .door-result.is-bad { background: #c62828; }
 .door-result.is-rrpp { background: #1d4ed8; } /* RRPP: azul, para distinguirlos de un vistazo */
 /* Premio para entregar: arena con texto oscuro (no es un ingreso) y el nombre del premio bien grande. */
@@ -457,7 +458,6 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .door-result.is-prize .door-result-title { font-family: var(--sans); font-size: clamp(1.3rem, 5.6vw, 2rem); font-weight: 800; line-height: 1.1; letter-spacing: 0.06em; }
 .door-result.is-prize .door-result-name { font-family: var(--sans); font-size: clamp(1.2rem, 5.2vw, 1.8rem); font-weight: 700; line-height: 1.2; }
 .door-result.is-prize .door-result-progress { background: rgba(31, 43, 46, 0.2); }
-.door-result.is-prize .door-result-hint { opacity: 1; }
 .door-result-prize { width: 100%; font-family: var(--serif); font-size: clamp(3rem, 15vw, 6.4rem); font-weight: 700; line-height: 0.95; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
 .door-result-for { display: block; font-size: 1rem; font-weight: 600; }
 .door-result-logo { width: 64px; height: auto; opacity: 0.85; }
@@ -468,11 +468,16 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .door-result-title { font-family: var(--serif); font-size: clamp(2.6rem, 12.5vw, 5.2rem); font-weight: 700; line-height: 0.95; text-transform: uppercase; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
 .door-result-name { font-family: var(--serif); font-size: clamp(2.4rem, 12vw, 4.8rem); font-weight: 600; line-height: 1; overflow-wrap: anywhere; }
 .door-result-sector { font-size: clamp(1.6rem, 7.5vw, 2.6rem); font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
-.door-result-detail { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.04em; opacity: 0.95; max-width: 28ch; }
+.door-result-detail { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.04em; max-width: 28ch; }
 .door-result-progress { width: 100%; max-width: 480px; height: 3px; overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
 .door-result-progress span { display: block; height: 100%; background: currentColor; transform-origin: left; animation: door-shrink linear forwards; }
 @keyframes door-shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-.door-result-hint { margin-top: 12px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.8; }
+.door-result-hint { margin-top: 12px; font-size: 0.875rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+/* Pantallas bajas: primero el resultado y el nombre. */
+@media (max-height: 640px) {
+  .door-result-logo { display: none; }
+  .door-result .door-result-icon { width: min(24vw, 88px); margin-bottom: 0; }
+}
 .btn-xl { width: 100%; min-height: 78px; background: var(--text); color: var(--ink); font-size: 1rem; letter-spacing: 0.22em; }
 .btn-xl.is-stop { background: transparent; color: var(--text); border-color: var(--line-strong); }
 .btn-tall { min-height: 60px; }
@@ -529,7 +534,7 @@ a.link-hint { display: inline-block; text-decoration: none; }
 .door-top .brand-pass { margin: 0; }
 
 /* Puerta: puntos que sumó el ingreso */
-.door-result-points { font-size: 0.95rem; font-weight: 600; opacity: 0.85; }
+.door-result-points { font-size: 1rem; font-weight: 600; }
 
 /* ---------------------------------------------------------------- Auditoría UX */
 /* Contraseña con "Ver" */
@@ -554,7 +559,8 @@ a.link-hint { display: inline-block; text-decoration: none; }
   cursor: pointer;
 }
 .label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.label-link { color: var(--text-2); font-size: 0.85rem; }
+/* Zona de toque de 44px sin correr el diseño. */
+.label-link { display: inline-block; margin: -12px 0; padding: 12px 0; color: var(--text-2); font-size: 0.85rem; }
 .section-gap { margin-top: 12px; }
 
 /* Avisos "✓ Listo" */
@@ -842,6 +848,7 @@ body:has(.topbar:not([style*='display: none']))::after {
 .sealed::before { content: ''; position: absolute; inset: 14px; border: 1px solid rgba(226, 197, 140, 0.35); pointer-events: none; }
 .sealed-lock { width: 22%; height: auto; }
 .sealed-label { font-size: 0.75rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.3em; text-transform: uppercase; }
+@media (max-width: 359px) { .sealed-label { letter-spacing: 0.12em; } }
 .sealed.is-compact { gap: 0; }
 .sealed.is-compact::before { inset: 5px; }
 .sealed.is-compact .sealed-lock { width: 34%; }
@@ -895,7 +902,9 @@ body:has(.topbar:not([style*='display: none']))::after {
 
 /* ---------------------------------------------------------------- QR: entrada de papel con troquel */
 .ticket-page { justify-items: stretch; text-align: center; }
-.ticket { display: grid; max-width: 420px; width: 100%; margin: 4px auto 0; border-radius: var(--radius); background: var(--bone); color: var(--bone-ink); text-align: left; }
+/* En compu, los avisos y botones de abajo miden lo mismo que la entrada. */
+.ticket-page > * { width: 100%; max-width: 420px; margin-inline: auto; }
+.ticket { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 420px; width: 100%; margin: 4px auto 0; border-radius: var(--radius); background: var(--bone); color: var(--bone-ink); text-align: left; }
 .ticket-top { display: grid; gap: 12px; padding: 8px 22px 22px; }
 .ticket.is-rrpp .ticket-sector { color: #1d4ed8; }
 .ticket-event { font-family: var(--serif); font-size: clamp(1.9rem, 8vw, 2.4rem); font-weight: 600; line-height: 0.98; letter-spacing: -0.01em; overflow-wrap: anywhere; }
@@ -916,8 +925,8 @@ body:has(.topbar:not([style*='display: none']))::after {
     radial-gradient(circle at 12px 50%, var(--bg) 11.5px, transparent 12px) left / 50% 100% no-repeat,
     radial-gradient(circle at calc(100% - 12px) 50%, var(--bg) 11.5px, transparent 12px) right / 50% 100% no-repeat;
 }
-.ticket-bottom { display: grid; justify-items: center; gap: 6px; padding: 16px 16px 12px; text-align: center; }
-.ticket .ticket-qr { width: min(84vw, 340px); max-width: 100%; aspect-ratio: 1; }
+.ticket-bottom { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px; padding: 16px 16px 12px; text-align: center; }
+.ticket .ticket-qr { width: 100%; max-width: 340px; aspect-ratio: 1; }
 .ticket .ticket-qr svg { display: block; width: 100%; height: 100%; }
 .ticket.is-invalid .ticket-qr { opacity: 0.12; }
 .ticket .ticket-holder { margin-top: 4px; color: var(--bone-ink); font-family: var(--serif); font-size: 1.9rem; font-style: italic; font-weight: 600; line-height: 1.05; overflow-wrap: anywhere; }

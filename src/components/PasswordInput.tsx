@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 
 type Props = {
   id: string
@@ -15,9 +15,14 @@ export function PasswordInput({ id, name = 'password', autoComplete, minLength, 
   const [visible, setVisible] = useState(false)
   // Con el valor en estado no se vacía si el formulario vuelve con un error en otro campo.
   const [value, setValue] = useState('')
+  // Con mala señal se puede escribir antes de que cargue la página: se toma lo que ya estaba puesto.
+  const adopt = useCallback((input: HTMLInputElement | null) => {
+    if (input?.value) setValue(input.value)
+  }, [])
   return (
     <div className="password-field">
       <input
+        ref={adopt}
         id={id}
         name={name}
         value={value}

@@ -52,8 +52,9 @@ async function Order({ params, searchParams }: Props) {
   const rawPaymentId = typeof query.payment_id === 'string' ? query.payment_id : typeof query.collection_id === 'string' ? query.collection_id : null
   const paymentId = rawPaymentId && /^\d+$/.test(rawPaymentId) ? rawPaymentId : null
   const mpStatus = typeof query.status === 'string' ? query.status : typeof query.collection_status === 'string' ? query.collection_status : null
+  let unsure = false // no se pudo consultar: no se puede afirmar que no pagó
   if ((order.status === 'pendiente' || order.status === 'cancelado') && (order.payments ?? []).length === 0) {
-    await syncOrder(supabase, orderId, paymentId)
+    unsure = !(await syncOrder(supabase, orderId, paymentId)).ok
     order = (await load()).data ?? order
   }
 
@@ -84,7 +85,7 @@ async function Order({ params, searchParams }: Props) {
   const paidButReview = lastPayment?.status === 'aprobado' && order.status !== 'pagado' && order.status !== 'reembolsado'
   const rejected = lastPayment?.status === 'rechazado' || (!lastPayment && mpStatus === 'rejected')
   // Reservó y no pagó (cerró Mercado Pago o tocó "Volver al sitio").
-  const abandoned = order.status === 'pendiente' && !lastPayment && !paymentId && (mpStatus === null || mpStatus === 'null')
+  const abandoned = order.status === 'pendiente' && !unsure && !lastPayment && !paymentId && (mpStatus === null || mpStatus === 'null')
   const expired = hasExpired(order.expires_at)
   const retry = event ? `/eventos/${event.slug}#entradas` : '/'
 
@@ -120,7 +121,7 @@ async function Order({ params, searchParams }: Props) {
     title = 'Esta reserva ya no está activa'
     text = 'La reemplazaste por otra compra o se venció. Si pagaste igual, te llega por mail la confirmación de Mercado Pago y la revisamos.'
     canRetry = true
-  } else if (expired && !lastPayment && mpStatus !== 'approved') {
+  } else if (expired && !unsure && !lastPayment && mpStatus !== 'approved') {
     title = 'La reserva venció'
     text = 'Pasaron más de 15 minutos sin pagar y las entradas se liberaron. Podés volver a comprar.'
     canRetry = true
@@ -137,11 +138,11 @@ async function Order({ params, searchParams }: Props) {
 
       {count > 0 && (
         <section aria-labelledby="tus-entradas">
-          <h2 id="tus-entradas" className="block-title">Tus entradas</h2>
+          <h2 id="tus-entradas" className="block-title">{count > 1 ? 'Tus entradas' : 'Tu entrada'}</h2>
           <ul className="list">
             {cards.map((t) => (
               <li key={t.id} className="card next-ticket">
-                <p className="card-title">{count > 1 ? `Entrada ${t.order_position} de ${count}` : 'Tu entrada'}</p>
+                {count > 1 && <p className="card-title">Entrada {t.order_position} de {count}</p>}
                 {t.svg ? (
                   <>
                     {/* La captura de cada QR tiene que decir para qué fecha es. */}
@@ -172,11 +173,11 @@ async function Order({ params, searchParams }: Props) {
         <div className="order-mail">
           <p role="status">
             {mail?.status === 'enviado' ? (
-              <>También te las mandamos a <strong>{mail.to_email}</strong>.</>
+              <>También te {count > 1 ? 'las' : 'la'} mandamos a <strong>{mail.to_email}</strong>.</>
             ) : mail && mail.status !== 'error' && mail.status !== 'descartado' ? (
-              <>En un ratito te llegan también a <strong>{mail.to_email}</strong>.</>
+              <>En un ratito te {count > 1 ? 'llegan' : 'llega'} también a <strong>{mail.to_email}</strong>.</>
             ) : !mail ? (
-              <>Si querés, te las mandamos también por mail.</>
+              <>Si querés, te {count > 1 ? 'las' : 'la'} mandamos también por mail.</>
             ) : (
               <>No pudimos mandarte el mail, pero tus QR sirven igual.</>
             )}

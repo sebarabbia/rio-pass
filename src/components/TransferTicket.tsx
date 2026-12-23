@@ -15,6 +15,8 @@ export function TransferTicket({ ticketId }: { ticketId: string }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [checking, setChecking] = useState(false)
+  // Al corregir los datos, el error del intento anterior ya no corresponde.
+  const [corrected, setCorrected] = useState<TransferState | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   function check(e: React.FormEvent) {
@@ -37,9 +39,9 @@ export function TransferTicket({ ticketId }: { ticketId: string }) {
             Le pasás esta entrada a <strong>{name.trim()}</strong> ({email.trim()}). Le llega un QR nuevo por mail y el tuyo deja de
             servir. No se puede deshacer.
           </p>
-          {state.error && <p className="form-error" role="alert">{state.error}</p>}
+          {state.error && state !== corrected && <p className="form-error" role="alert">{state.error}</p>}
           <SubmitButton className="btn btn-primary btn-block" pendingText="Pasando…">Sí, pasar entrada</SubmitButton>
-          <button type="button" className="btn btn-secondary btn-block" onClick={() => setChecking(false)}>Corregir</button>
+          <button type="button" className="btn btn-secondary btn-block" onClick={() => { setCorrected(state); setChecking(false) }}>Corregir</button>
         </form>
       ) : (
         <form onSubmit={check} className="transfer-form" noValidate>

@@ -19,7 +19,7 @@ export function MyPoints({ me, movements }: { me: MyRewards | null; movements: M
       <h2 id="puntos" className="block-title">Mis puntos</h2>
       {me ? (
         <RewardBalance me={me}>
-          <Link href="/rewards" className="btn btn-primary">Ver premios</Link>
+          <Link href="/rewards" className="btn btn-secondary">Ver premios</Link>
           <Link href="/rewards#ranking" className="btn btn-secondary">Ver ranking</Link>
         </RewardBalance>
       ) : (

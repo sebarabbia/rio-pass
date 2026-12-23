@@ -71,16 +71,11 @@ export function EventView({ event, flyer, flyerSquare, shareUrl, goingMin, ticke
           <IfUpcoming startsAt={event.starts_at}>
             <div className="ev-actions">
               <ShareEvent url={shareUrl} title={`${event.name} · Rio`} text={`${event.name} en Rio, ${formatShortWhen(event.starts_at)}`} />
-              <a href={mapsUrl(event.venue)} target="_blank" rel="noopener noreferrer" className="ev-link">
-                <PinIcon />
-                Cómo llegar
-              </a>
             </div>
+            <Link href="/#eventos" className="ev-back">
+              Ver todas las fechas
+            </Link>
           </IfUpcoming>
-
-          <Link href="/#eventos" className="ev-back">
-            Ver todas las fechas
-          </Link>
         </div>
       </div>
     </article>
@@ -123,7 +118,7 @@ export function EventSkeleton() {
       <div className="ev-flyer" />
       <div className="ev-body">
         <p className="ev-head muted" role="status">
-          Cargando evento…
+          Cargando…
         </p>
       </div>
     </article>
@@ -149,7 +144,7 @@ export function NoTickets({ past }: { past: boolean }) {
         {past ? 'Esta fecha ya pasó' : 'Las entradas todavía no están a la venta'}
       </h2>
       {past ? (
-        <p>Las próximas están en la agenda.</p>
+        <Link href="/#eventos" className="btn btn-primary btn-block">Ver las próximas fechas</Link>
       ) : (
         <p>Pedile tu QR sin cargo a uno de nuestros RRPP: son limitados y te llega por WhatsApp.</p>
       )}

@@ -5,6 +5,7 @@ import { formatShortDay, formatTime } from '@/lib/format'
 import {
   formatPoints,
   formatWindow,
+  NO_ENTRY_DATES,
   REDEMPTION_STATUS_LABEL,
   type RedemptionStatus,
   type RewardKind,
@@ -41,6 +42,7 @@ export function MyRedemptions({
   if (redemptions.length === 0) return null
   const pending = redemptions.filter((r) => r.status === 'pendiente')
   const closed = redemptions.filter((r) => r.status !== 'pendiente')
+  const canChoose = entryEvents.some((e) => !e.taken)
   return (
     <section className="section-block" aria-labelledby="canjes">
       <h2 id="canjes" className="block-title">Mis canjes</h2>
@@ -50,9 +52,9 @@ export function MyRedemptions({
             <li key={r.id} className="card rw-redemption">
               <div>
                 <p className="card-title">{r.name}</p>
-                <p className="muted">{howToUse(r, windows.find((w) => w.redemption_id === r.id))}</p>
+                <p className="muted">{howToUse(r, windows.find((w) => w.redemption_id === r.id), canChoose)}</p>
               </div>
-              <PendingAction redemption={r} entryEvents={entryEvents} />
+              <PendingAction redemption={r} entryEvents={entryEvents} canChoose={canChoose} />
             </li>
           ))}
         </ul>
@@ -82,24 +84,24 @@ export function MyRedemptions({
   )
 }
 
-function PendingAction({ redemption, entryEvents }: { redemption: RedemptionRow; entryEvents: EntryOption[] }) {
+function PendingAction({ redemption, entryEvents, canChoose }: { redemption: RedemptionRow; entryEvents: EntryOption[]; canChoose: boolean }) {
   switch (redemption.kind) {
     case 'retiro':
-      return <Link href={`/canje/${redemption.code}`} className="btn btn-primary btn-sm">Ver QR</Link>
+      return <Link href={`/canje/${redemption.code}`} className="btn btn-secondary btn-sm">Ver QR</Link>
     case 'entrada':
-      return <RewardClaim redemptionId={redemption.id} entryEvents={entryEvents} />
+      return canChoose && <RewardClaim redemptionId={redemption.id} entryEvents={entryEvents} />
     case 'descuento':
-      return <Link href="/#eventos" className="btn btn-primary btn-sm">Usar en una compra</Link>
+      return <Link href="/#eventos" className="btn btn-secondary btn-sm">Usar en una compra</Link>
     case 'caja':
       return null // se abre al canjearla: nunca queda sin usar
   }
 }
 
-function howToUse(r: RedemptionRow, hours: RedemptionWindow | undefined) {
+function howToUse(r: RedemptionRow, hours: RedemptionWindow | undefined, canChoose: boolean) {
   const window = formatWindow(hours?.window_start ?? null, hours?.window_end ?? null)
   const how = {
-    retiro: `Se retira en la puerta, la noche del evento${window ? `, de ${window}` : ''}.`,
-    entrada: 'Falta elegir la fecha.',
+    retiro: `Se retira en la puerta, en una noche de Rio${window ? `, de ${window}` : ''}.`,
+    entrada: canChoose ? 'Falta elegir la fecha.' : NO_ENTRY_DATES,
     descuento: `${r.discount_percent ? `${r.discount_percent}% en una entrada. ` : ''}Se aplica antes de pagar.`,
     caja: '',
   }[r.kind]

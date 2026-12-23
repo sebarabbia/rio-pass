@@ -101,9 +101,10 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   const upcomingTickets = (tickets ?? []).filter(isUpcoming).sort((a, b) => a.events!.starts_at.localeCompare(b.events!.starts_at))
   const pastTickets = (tickets ?? []).filter((t) => !isUpcoming(t))
   const [nextTicket, ...otherTickets] = upcomingTickets
-  // Con varias para la misma fecha, los QR se ven todos juntos en la compra.
+  // Con varias para la misma fecha, los QR se ven todos juntos en la compra. Solo si la compra es propia:
+  // una entrada que le pasaron conserva el pedido de quien la compró, y esa página no la puede abrir.
   const sameNight = nextTicket ? upcomingTickets.filter((t) => t.events!.slug === nextTicket.events!.slug) : []
-  const together = sameNight.length > 1 && !!nextTicket.order_id && sameNight.every((t) => t.order_id === nextTicket.order_id)
+  const together = sameNight.length > 1 && !!orders?.some((o) => o.id === nextTicket.order_id) && sameNight.every((t) => t.order_id === nextTicket.order_id)
   const nextQr = nextTicket ? await qrSvg(ticketUrl(origin, nextTicket.code)) : null
 
   const name = firstName(user.fullName)
@@ -133,7 +134,8 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
           ) : (
             <Link href={`/qr/${nextTicket.code}`} className="btn btn-primary btn-block">Ver en grande</Link>
           )}
-          {canTransfer(nextTicket) && <TransferTicket ticketId={nextTicket.id} />}
+          {/* La key lo cierra y lo vacía al pasar una: si no, queda listo para confirmar, pero sobre la siguiente. */}
+          {canTransfer(nextTicket) && <TransferTicket key={nextTicket.id} ticketId={nextTicket.id} />}
         </section>
       )}
       {/* El trabajo de organizadores y de la puerta vive aparte, en /panel. Un cliente no ve esto. */}
@@ -176,7 +178,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         {!nextTicket && (
           <div className="empty">
             <p className="empty-title">No tenés entradas para las próximas fechas</p>
-            <p>Cuando te regalen una invitación o compres una entrada, tu QR para la puerta va a aparecer acá.</p>
+            <Link href="/#eventos" className="btn btn-primary">Ver las fechas</Link>
           </div>
         )}
         {pastTickets.length > 0 && (

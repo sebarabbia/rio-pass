@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useId, useRef, useState, useTransition } from 'react'
 import { claimRewardEntry } from '@/app/(sitio)/rewards/actions'
-import { defaultEntry, noEntryText, RewardEntryPicker, type EntryOption } from '@/components/RewardEntryPicker'
+import { defaultEntry, RewardEntryPicker, type EntryOption } from '@/components/RewardEntryPicker'
 import { RewardModal, RewardModalTitle } from '@/components/RewardModal'
 import { rewardErrorMessage } from '@/lib/rewards-shared'
 
@@ -72,12 +72,9 @@ export function RewardClaim({ redemptionId, entryEvents }: { redemptionId: strin
     setBusy(false)
   }
 
-  if (!entryEvents.some((e) => !e.taken)) {
-    return <p className="muted small">{noEntryText(entryEvents)}</p>
-  }
   return (
     <>
-      <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)}>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)}>
         Elegir fecha
       </button>
       {open && (
