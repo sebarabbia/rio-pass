@@ -283,9 +283,24 @@ async function Entradas({ params }: Props) {
 async function MercadoPagoStatus() {
   const supabase = await createClient()
   const mp = await paymentsStatus(supabase)
+  if (!mp.ok && mp.error === 'mp_error') {
+    return (
+      <p className="pn-notice" role="status">
+        Mercado Pago no respondió o rechazó el Access Token. Si sigue así en unos minutos, volvé a copiarlo en Supabase.
+      </p>
+    )
+  }
   if (mp.ok && mp.configured) {
+    if (mp.test_mode && mp.test_token === false) {
+      return (
+        <p className="pn-notice" role="status">
+          Mercado Pago está en modo prueba, pero el Access Token cargado es el de producción: un pago con tarjeta real se
+          cobraría. Para probar, cargá en Supabase el Access Token de prueba.
+        </p>
+      )
+    }
     return mp.test_mode ? (
-      <p className="pn-notice">Mercado Pago está en modo prueba: solo pueden comprar los organizadores y los pagos no son reales.</p>
+      <p className="pn-notice">Mercado Pago está en modo prueba: solo pueden comprar los organizadores y los pagos no son reales. El Access Token de prueba funciona.</p>
     ) : (
       <p className="pn-notice is-ok">Mercado Pago está conectado: la web cobra las entradas.</p>
     )

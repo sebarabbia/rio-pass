@@ -67,7 +67,12 @@ let testSeller: boolean | null = null
  * de una cuenta de prueba: si alguien se olvida del aviso, igual no se venden QR con plata falsa.
  */
 async function isTestMode() {
-  if (TEST_FLAG) return true
+  return TEST_FLAG || (await isTestSeller())
+}
+
+/** El token cargado, ¿es de una cuenta vendedora de prueba? */
+async function isTestSeller() {
+  if (MP_TOKEN.startsWith('TEST-')) return true
   if (testSeller === null) {
     const me = await mp<{ tags?: string[]; nickname?: string }>('/users/me')
     testSeller = (me.tags ?? []).includes('test_user') || /^TEST/i.test(me.nickname ?? '')
@@ -385,7 +390,12 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}))
     switch (body.action) {
       case 'status':
-        return json({ configured: Boolean(MP_TOKEN), test_mode: MP_TOKEN ? await isTestMode() : TEST_FLAG })
+        // test_token avisa en el panel si el token no corresponde al modo (por ejemplo, el real en modo prueba).
+        return json({
+          configured: Boolean(MP_TOKEN),
+          test_mode: MP_TOKEN ? await isTestMode() : TEST_FLAG,
+          test_token: MP_TOKEN ? await isTestSeller() : null,
+        })
       case 'checkout':
         return json(await checkout(user, body.event_id, body.items, body.redemption_id))
       case 'sync':

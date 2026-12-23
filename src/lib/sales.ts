@@ -104,7 +104,7 @@ export function refundOrder(supabase: Supabase, orderId: string) {
 }
 
 export function paymentsStatus(supabase: Supabase) {
-  return callPagos<{ configured: boolean; test_mode: boolean }>(supabase, { action: 'status' })
+  return callPagos<{ configured: boolean; test_mode: boolean; test_token?: boolean | null }>(supabase, { action: 'status' })
 }
 
 /** ¿Ya pasó esta fecha/hora? (fuera del render para no usar Date.now() en componentes) */
