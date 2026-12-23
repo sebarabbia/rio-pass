@@ -1,5 +1,6 @@
 import 'server-only'
 import { cache } from 'react'
+import { SUPABASE_URL } from '@/lib/supabase/config'
 import { createPublicClient } from '@/lib/supabase/public'
 import type { createClient } from '@/lib/supabase/server'
 
@@ -114,7 +115,7 @@ export function paymentsStatus(supabase: Supabase) {
 /** ¿Está conectado el Gmail que manda las entradas? null si no se pudo consultar. */
 export async function mailsConfigured(): Promise<boolean | null> {
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/mails`, { cache: 'no-store', signal: AbortSignal.timeout(4000) })
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/mails`, { cache: 'no-store', signal: AbortSignal.timeout(4000) })
     return res.ok ? Boolean((await res.json()).configured) : null
   } catch {
     return null
