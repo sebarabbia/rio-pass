@@ -25,7 +25,7 @@ const MP_WEBHOOK_SECRET = Deno.env.get('MP_WEBHOOK_SECRET') ?? ''
 const SITE_URL = (Deno.env.get('SITE_URL') ?? 'https://rio-pass.vercel.app').replace(/\/$/, '')
 const MP_API = 'https://api.mercadopago.com'
 // Las credenciales de prueba nuevas también empiezan con APP_USR-: el modo se indica aparte.
-const TEST_MODE = Deno.env.get('MP_TEST_MODE') === 'true' || MP_TOKEN.startsWith('TEST-')
+const TEST_FLAG = Deno.env.get('MP_TEST_MODE') === 'true' || MP_TOKEN.startsWith('TEST-')
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
 
@@ -58,6 +58,21 @@ async function mp<T = Record<string, unknown>>(path: string, init: RequestInit =
     throw new AppError(res.status === 404 ? 'pago_inexistente' : 'mp_error', res.status === 404 ? 404 : 502)
   }
   return (text ? JSON.parse(text) : {}) as T
+}
+
+let testSeller: boolean | null = null
+
+/**
+ * ¿Estamos en modo prueba? Además de MP_TEST_MODE, se le pregunta a Mercado Pago si el token es
+ * de una cuenta de prueba: si alguien se olvida del aviso, igual no se venden QR con plata falsa.
+ */
+async function isTestMode() {
+  if (TEST_FLAG) return true
+  if (testSeller === null) {
+    const me = await mp<{ tags?: string[]; nickname?: string }>('/users/me')
+    testSeller = (me.tags ?? []).includes('test_user') || /^TEST/i.test(me.nickname ?? '')
+  }
+  return testSeller
 }
 
 type MpPayment = { id: number; status: string; external_reference: string | null } & Record<string, unknown>
@@ -174,14 +189,19 @@ type OrderDraft = {
   items: { ticket_type_id: string; name: string; quantity: number; unit_price: number }[]
 }
 
-async function checkout(userId: string, eventId: unknown, items: unknown, redemptionId: unknown) {
+async function checkout(user: { id: string; isOrganizer: boolean }, eventId: unknown, items: unknown, redemptionId: unknown) {
   if (!MP_TOKEN) throw new AppError('mp_no_configurado', 503)
   if (typeof eventId !== 'string' || !UUID_RE.test(eventId) || !Array.isArray(items)) throw new AppError('pedido_vacio')
   // Canje de descuento RIO REWARDS (opcional): la base valida que sea de esta persona y que no se haya usado.
   if (redemptionId != null && (typeof redemptionId !== 'string' || !UUID_RE.test(redemptionId))) throw new AppError('descuento_no_disponible')
 
+  // Las tarjetas de prueba son públicas: en modo prueba solo compra un organizador, para que
+  // nadie se lleve un QR válido sin pagar. El resto ve que la venta todavía no está habilitada.
+  const testMode = await isTestMode()
+  if (testMode && !user.isOrganizer) throw new AppError('mp_no_configurado', 503)
+
   const { data, error } = await admin.rpc('create_ticket_order', {
-    _buyer: userId,
+    _buyer: user.id,
     _event_id: eventId,
     _items: items,
     _redemption_id: redemptionId ?? null,
@@ -190,17 +210,21 @@ async function checkout(userId: string, eventId: unknown, items: unknown, redemp
   const order = data as OrderDraft
 
   const back = `${SITE_URL}/compra/${order.order_id}?pago=1`
+  const [firstName, ...lastName] = (order.buyer_name ?? '').trim().split(/\s+/)
   const preference = {
     items: order.items.map((i) => ({
       id: i.ticket_type_id,
       title: `${order.event_name} · ${i.name}`.slice(0, 250),
+      description: `Entrada digital con QR para ${order.event_name}`.slice(0, 250),
       category_id: 'tickets',
       quantity: i.quantity,
       unit_price: Number(i.unit_price),
       currency_id: 'ARS',
     })),
     // En modo prueba el comprador tiene que ser un usuario de prueba: no se manda el email real.
-    ...(TEST_MODE ? {} : { payer: { email: order.buyer_email ?? undefined, name: order.buyer_name ?? undefined } }),
+    ...(testMode
+      ? {}
+      : { payer: { email: order.buyer_email ?? undefined, name: firstName || undefined, surname: lastName.join(' ') || undefined } }),
     external_reference: order.order_id,
     // Sin notification_url: los avisos llegan a la URL cargada en el panel de Mercado Pago
     // (Webhooks), que es la que firma y la única que avisa los pagos de prueba.
@@ -361,9 +385,9 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}))
     switch (body.action) {
       case 'status':
-        return json({ configured: Boolean(MP_TOKEN), test_mode: TEST_MODE })
+        return json({ configured: Boolean(MP_TOKEN), test_mode: MP_TOKEN ? await isTestMode() : TEST_FLAG })
       case 'checkout':
-        return json(await checkout(user.id, body.event_id, body.items, body.redemption_id))
+        return json(await checkout(user, body.event_id, body.items, body.redemption_id))
       case 'sync':
         return json(await sync(user, body.order_id, body.payment_id))
       case 'refund':

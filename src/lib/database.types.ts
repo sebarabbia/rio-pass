@@ -1014,51 +1014,6 @@ export type Database = {
           },
         ]
       }
-      season_prizes: {
-        Row: {
-          created_at: string
-          description: string
-          id: string
-          league: string
-          position_from: number
-          position_to: number
-          season_id: string
-          title: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          description?: string
-          id?: string
-          league?: string
-          position_from: number
-          position_to: number
-          season_id: string
-          title: string
-          updated_at?: string
-        }
-        Update: {
-          created_at?: string
-          description?: string
-          id?: string
-          league?: string
-          position_from?: number
-          position_to?: number
-          season_id?: string
-          title?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "season_prizes_season_id_fkey"
-            columns: ["season_id"]
-            isOneToOne: false
-            referencedRelation: "seasons"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       seasons: {
         Row: {
           created_at: string
@@ -1314,18 +1269,6 @@ export type Database = {
           user_id: string
         }[]
       }
-      admin_season_ranking: {
-        Args: { _league?: string; _season_id: string }
-        Returns: {
-          attendances: number
-          email: string | null
-          full_name: string
-          phone: string | null
-          points: number
-          pos: number
-          user_id: string
-        }[]
-      }
       apply_mp_payment: { Args: { _payment: Json }; Returns: Json }
       cancel_redemption: {
         Args: { _redemption_id: string }
@@ -1468,7 +1411,6 @@ export type Database = {
           name: string
         }[]
       }
-      my_ranking: { Args: { _season_id?: string }; Returns: Json }
       my_redemption_windows: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1554,16 +1496,6 @@ export type Database = {
           event_id: string
           issued: number
           sold: number
-        }[]
-      }
-      season_ranking: {
-        Args: { _league?: string; _limit?: number; _season_id?: string }
-        Returns: {
-          attendances: number
-          is_me: boolean
-          name: string
-          points: number
-          pos: number
         }[]
       }
       set_current_season: { Args: { _season_id: string }; Returns: undefined }

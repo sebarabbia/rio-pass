@@ -285,7 +285,7 @@ async function MercadoPagoStatus() {
   const mp = await paymentsStatus(supabase)
   if (mp.ok && mp.configured) {
     return mp.test_mode ? (
-      <p className="pn-notice">Mercado Pago está en modo prueba: las compras de la web no son reales.</p>
+      <p className="pn-notice">Mercado Pago está en modo prueba: solo pueden comprar los organizadores y los pagos no son reales.</p>
     ) : (
       <p className="pn-notice is-ok">Mercado Pago está conectado: la web cobra las entradas.</p>
     )
@@ -295,7 +295,7 @@ async function MercadoPagoStatus() {
       <strong>Falta conectar Mercado Pago.</strong>
       <p>
         Podés dejar los precios cargados, pero hasta que se configuren las credenciales la web no deja comprar. Los pasos
-        están en el README, en la sección “Mercado Pago”.
+        están en la guía MERCADO-PAGO.md del proyecto.
       </p>
     </div>
   )

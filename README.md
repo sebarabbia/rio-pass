@@ -144,16 +144,9 @@ Las reglas, los premios y las decisiones tomadas están en [RIO-REWARDS.md](RIO-
 
 **Seguridad:** las credenciales viven solo en los secretos de Supabase (Edge Function `pagos`). El precio y el total se calculan en la base, nunca en el navegador. Ante cada aviso de Mercado Pago se consulta el pago en su API con nuestro token (fuente de verdad) y se aplica con `apply_mp_payment`, que es idempotente y verifica monto y moneda: un aviso falso no puede emitir entradas. La firma de los avisos se controla y, si no coincide, queda en los logs (suele ser la clave mal cargada) pero el pago se aplica igual, para que nadie se quede sin sus QR. Si un aviso no llega, el pago se aplica igual cuando el cliente vuelve a la web, cuando abre Mi cuenta o con "Revisar pago" en el panel.
 
-**Configuración (una vez)**
-1. En [Mercado Pago Developers → Tus integraciones](https://www.mercadopago.com.ar/developers/panel/app) creá una aplicación de **Checkout Pro** (pagos online). Al crearla te da las **credenciales de prueba** y una cuenta vendedora de prueba.
-2. En la aplicación, **Webhooks → Configurar notificaciones**: cargá la misma URL en **"URL modo pruebas"** y en **"URL modo productivo"**: `https://xupmwmmfdlumlvukoafa.supabase.co/functions/v1/pagos/webhook`, marcá el evento **Pagos**, guardá y copiá la **clave secreta**. (Los pagos de prueba solo avisan a esta URL del panel.)
-3. En Supabase → **Edge Functions → Secrets** cargá:
-   - `MP_ACCESS_TOKEN` = el Access Token (primero el de prueba).
-   - `MP_WEBHOOK_SECRET` = la clave secreta de los webhooks.
-   - `MP_TEST_MODE` = `true` mientras uses credenciales de prueba.
-4. Probá una compra: abrí la web en una ventana de incógnito, pagá con la cuenta **compradora de prueba** y una tarjeta de prueba (titular `APRO` para aprobado, `OTHE` para rechazado).
-5. Si un pago no aparece: Supabase → Edge Functions → `pagos` → **Logs** (ahí se ve si el aviso llegó, si la firma no coincidió o si Mercado Pago no respondió), y en el panel **Vendidas y cortesías → Revisar pago**.
-6. Para vender de verdad: completá los datos de tu cuenta de Mercado Pago, reemplazá `MP_ACCESS_TOKEN` por el de **producción** y borrá `MP_TEST_MODE` (o ponelo en `false`). Revisá que la URL de webhooks esté cargada también en modo productivo.
+**Modo prueba:** con `MP_TEST_MODE=true`, o si el token es de una cuenta de prueba (se consulta a Mercado Pago), solo compran los organizadores. Las tarjetas de prueba son públicas y cada compra emite un QR válido.
+
+**Configuración:** paso a paso en [MERCADO-PAGO.md](MERCADO-PAGO.md). Avisos (webhooks): `https://xupmwmmfdlumlvukoafa.supabase.co/functions/v1/pagos/webhook`, evento Pagos. Si un pago no aparece: Supabase → Edge Functions → `pagos` → **Logs**.
 
 ## Configuración de Auth (una vez, en el dashboard de Supabase)
 
