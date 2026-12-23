@@ -129,6 +129,7 @@ declare
   _code text;
   _ticket public.tickets;
   _card public.nfc_cards;
+  _pass uuid;
   _result public.scan_result := 'rechazado';
   _reason text;
   _person uuid;
@@ -308,6 +309,9 @@ begin
           _reason := 'ya_ingreso';
         else
           _result := 'permitido';
+          -- Su pase de esta fecha: si el celular lo dejó pasar con ese y todavía no lo mandó, se da cuenta.
+          select t.id into _pass from public.tickets t
+          where t.event_id = _event_id and t.user_id = _person and t.kind = 'rrpp' order by t.id limit 1;
         end if;
       end if;
 
@@ -390,7 +394,8 @@ begin
     'other_event', _other_event,
     'points', _points,
     'rrpp', _is_rrpp,
-    'ticket_id', _ticket.id
+    'ticket_id', _ticket.id,
+    'pass', _pass
   );
   if _client_id is not null then
     update public.access_scans set response = _response where id = _scan_id;
@@ -503,8 +508,9 @@ begin
   _person := coalesce(_scan.user_id, _ticket.user_id);
   if _person is not null then
     perform pg_advisory_xact_lock(hashtextextended('persona:' || _scan.event_id::text || ':' || _person::text, 0));
-    select * into _other from public.access_scans s
-    where s.event_id = _scan.event_id and s.user_id = _person and s.result = 'permitido' and s.reason is null
+    select s.* into _other from public.access_scans s
+    left join public.tickets t on t.id = s.ticket_id
+    where s.event_id = _scan.event_id and coalesce(s.user_id, t.user_id) = _person and s.result = 'permitido' and s.reason is null
     order by s.id limit 1;
     if found then
       update public.attendances set first_scan_id = _other.id

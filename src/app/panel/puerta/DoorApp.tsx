@@ -243,6 +243,25 @@ function createEngine(eventId: string) {
 const IDLE: Snapshot = { online: true, connecting: true, tickets: null, ready: false, syncedAt: null, pending: 0, count: null, duplicates: [], late: [], offset: 0, blocked: null, volatile: false }
 const getIdle = () => IDLE
 
+/**
+ * Con mala señal se abre la copia guardada en el celular, que puede ser de otro día (o la página quedó
+ * abierta desde entonces) y no traer la fecha de hoy: sus QR darían "Otra fecha". Cuando la nueva ya está
+ * guardada (`ready`), se vuelve a cargar sola, aunque la cámara esté abierta: sin la fecha de hoy todo
+ * lo que se lea es de prueba y no se pierde nada.
+ */
+function useFreshPage(events: DoorEvent[], builtAt: number, now: number, offset: number, ready: boolean) {
+  const openedAt = useRef(0)
+  useEffect(() => {
+    openedAt.current ||= Date.now()
+  }, [])
+  const outdated = ready && !events.some((e) => isTonight(e, now))
+  useEffect(() => {
+    if (!outdated) return
+    const isCopy = openedAt.current + offset - builtAt > COPY_MS
+    if ((isCopy || now - builtAt > OLD_PAGE_MS) && mayReload()) location.reload()
+  }, [outdated, offset, now, builtAt])
+}
+
 export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: DoorEvent[]; staffName: string; isOrganizer: boolean; builtAt: number }) {
   const canNfc = useSyncExternalStore(noopSubscribe, nfcSupported, () => false)
 
@@ -254,7 +273,6 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
   const tonight = mounted ? events.find((e) => isTonight(e, minute * 60_000)) : undefined
   const eventId = chosen ?? tonight?.id ?? (saved && events.some((e) => e.id === saved) ? saved : (events[0]?.id ?? ''))
   const event = events.find((e) => e.id === eventId) ?? null
-  const wrongNight = !!event && mounted && !isTonight(event, minute * 60_000)
 
   const [cameraOn, setCameraOn] = useState(false)
   const [opening, setOpening] = useState(false)
@@ -320,21 +338,9 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
     return keepTrying([READER_WASM], () => setPrepared(true))
   }, [])
 
-  // Con mala señal se abre la copia guardada en el celular, que puede ser de otro día (o la página quedó
-  // abierta desde entonces) y no tener la fecha de hoy. Cuando la nueva ya está guardada y nadie está
-  // usando la puerta, se vuelve a cargar sola.
-  const mountedAt = useRef(0)
-  useEffect(() => {
-    mountedAt.current ||= Date.now()
-  }, [])
-  const quiet = !cameraOn && !opening && !nfcOn && !searching && !busy && !shown && !snap.pending
-  const outdated = prepared && quiet && (events.length ? wrongNight && snap.online && !snap.connecting : true)
-  const offset = snap.offset
-  useEffect(() => {
-    if (!outdated) return
-    const isCopy = mountedAt.current + offset - builtAt > COPY_MS
-    if ((isCopy || Date.now() + offset - builtAt > OLD_PAGE_MS) && mayReload()) location.reload()
-  }, [outdated, offset, builtAt])
+  const quiet = !opening && !searching && !busy && !shown && !snap.pending && snap.late.length + snap.duplicates.length === 0
+  const settled = events.length === 0 || (snap.online && !snap.connecting)
+  useFreshPage(events, builtAt, minute * 60_000 + snap.offset, snap.offset, mounted && prepared && quiet && settled)
 
   // Con ingresos sin mandar, cerrar la página pide confirmación (igual quedan guardados).
   const pending = snap.pending
@@ -720,6 +726,8 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
     )
   }
 
+  // Con la hora de la base, que es la que decide: la del celular puede estar mal.
+  const wrongNight = !!event && mounted && !isTonight(event, minute * 60_000 + snap.offset)
   const status = <DoorStatus snap={snap} prepared={prepared} />
   // Se ven igual con la cámara abierta: tapados no sirven.
   const alerts = (
@@ -732,6 +740,16 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
       {snap.volatile && pending > 0 && (
         <p className="door-warning" role="alert">
           No cierres esta página: hay ingresos sin mandar y este celular no los puede guardar.
+        </p>
+      )}
+      {wrongNight && (
+        <p className="door-warning" role="alert">
+          Esta fecha no es la de hoy: podés probar, pero los QR no se gastan.
+        </p>
+      )}
+      {Math.abs(snap.offset) > BAD_CLOCK_MS && (
+        <p className="door-warning" role="alert">
+          La hora de este celular está mal. Ponela en automático en los ajustes.
         </p>
       )}
     </>
@@ -759,16 +777,6 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
         </select>
       </label>
 
-      {wrongNight && (
-        <p className="door-warning" role="alert">
-          Esta fecha no es la de hoy: podés probar, pero los QR no se gastan.
-        </p>
-      )}
-      {Math.abs(snap.offset) > BAD_CLOCK_MS && (
-        <p className="door-warning" role="alert">
-          La hora de este celular está mal. Ponela en automático en los ajustes.
-        </p>
-      )}
       {!cameraOn && alerts}
       {!cameraOn && toAttend}
 

@@ -39,6 +39,8 @@ export type DoorResult = {
   sector: string | null
   previous_at: string | null
   previous_by?: string | null
+  /** Al apoyar una tarjeta: el pase de esa persona para esta fecha. */
+  pass?: string | null
   /** Principio del identificador de la lectura que lo usó. */
   previous_scan?: string | null
   other_event?: string | null
@@ -236,8 +238,11 @@ export class DoorEngine {
   private timer: ReturnType<typeof setTimeout> | undefined
   private ticking: Promise<void> | null = null
   private fails = 0
-  /** Volvió la señal o se abrió la app: aunque todavía figure sin conexión, vale la pena preguntarle a la base. */
-  private hope = 0
+  /**
+   * Volvió la señal o se abrió la app: aunque figure sin conexión, la próxima lectura le pregunta a la
+   * base. Las consultas de la lista que fallen mientras la señal termina de volver no lo cambian.
+   */
+  private hope = false
   /** Lo guardado en el celular que ya se pudo leer. */
   private listLoaded = false
   private queueLoaded = false
@@ -365,7 +370,7 @@ export class DoorEngine {
   /** Actualizar ya mismo (volvió la señal, se volvió a abrir la app). */
   poke() {
     if (!this.running) return
-    if (!this.online) this.hope = 2
+    this.hope = true
     this.retryAt.clear()
     this.pauseUntil = 0
     this.send()
@@ -375,7 +380,7 @@ export class DoorEngine {
   /** El navegador avisó que se cortó la conexión: no hace falta esperar a que falle una lectura. */
   dropped() {
     this.fails = FAILS_TO_OFFLINE
-    this.hope = 0
+    this.hope = false
     this.online = false
     this.emit()
   }
@@ -386,7 +391,7 @@ export class DoorEngine {
     // Más lento que esto no sirve para decidir con una persona esperando.
     if (ms !== null && ms > CUTOFF_MS) return
     this.fails = 0
-    this.hope = 0
+    this.hope = false
     if (this.online) return
     this.online = true
     // Volvió: lo pendiente sale ya, sin esperar su turno de reintento.
@@ -397,7 +402,6 @@ export class DoorEngine {
 
   /** `sure`: fallaron en el momento todos los intentos, no es que se demoró. */
   private unansweredOnce(sure = false) {
-    if (this.hope) this.hope -= 1
     this.fails = sure ? FAILS_TO_OFFLINE : this.fails + 1
     if (this.fails >= FAILS_TO_OFFLINE) this.online = false
   }
@@ -567,7 +571,7 @@ export class DoorEngine {
         answer = await this.within(request, patience)
       } catch (e) {
         slow = e instanceof Timeout && e.slow
-        this.hope = 0
+        this.hope = false
         this.unansweredOnce(!slow)
       }
       // La base repitió un rechazo de antes (la respuesta se había perdido). Desde entonces pudieron
@@ -670,10 +674,21 @@ export class DoorEngine {
     return false
   }
 
+  /** El pase de RRPP de esta persona está esperando para mandarse. */
+  private passQueued(pass: string | null | undefined) {
+    for (const q of this.queue.values()) if (q.ticketId === pass) return true
+    return false
+  }
+
   private accept(key: string, scanId: string, r: DoorResult): Checked {
     this.setCount(r.count)
     // "Ya usado", pero por una lectura de este mismo celular que nunca se vio en verde: es la misma persona.
     const mine = r.result === 'rechazado' && (r.reason === 'ya_usado' || r.reason === 'ya_ingreso') ? this.lost(r.previous_scan) : undefined
+    // La tarjeta quedó sin respuesta y la persona ya pasó con su pase, que todavía no se mandó.
+    if (key.startsWith('nfc:') && r.repeated && r.result === 'permitido' && this.passQueued(r.pass)) {
+      this.emit()
+      return { ...r, result: 'rechazado', reason: 'ya_ingreso', scanId, offline: false }
+    }
     this.settle(key)
     if (mine) {
       this.settle(mine.key)
@@ -729,7 +744,8 @@ export class DoorEngine {
     const at = new Date(this.serverNow()).toISOString()
     // Se marca antes de guardar: dos lecturas seguidas del mismo QR no pueden pasar las dos.
     this.markUsed(row[0], at)
-    const queued: QueuedScan = { id: scanId, eventId: this.eventId, ticketId: row[0], method, at, holder: row[2], hash }
+    // (por nombre también va el código que tenía la lista: si la entrada ya es de otra persona, la base se da cuenta)
+    const queued: QueuedScan = { id: scanId, eventId: this.eventId, ticketId: row[0], method, at, holder: row[2], hash: hash ?? row[1] }
     this.queue.set(scanId, queued)
     await this.save(queued)
     this.settle(read.key)

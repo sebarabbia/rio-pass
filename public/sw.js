@@ -36,17 +36,25 @@ self.addEventListener('fetch', (e) => {
   else if (url.pathname === '/puerta') e.respondWith(Response.redirect(DOOR, 302))
 })
 
-/** Si el almacenamiento del celular falla (sin espacio, dañado), la web tiene que andar igual. */
+/**
+ * Si el almacenamiento del celular falla (sin espacio, dañado, colgado), la web tiene que andar igual:
+ * pasado un tiempo se sigue sin él. Pero si después resulta que no hay internet, se lo espera.
+ */
+const after = (ms, value) => new Promise((ok) => setTimeout(() => ok(value), ms))
+const soon = (p, otherwise) => Promise.race([p.catch(() => otherwise), after(HUNG_MS, otherwise)])
 const open = (name) => soon(caches.open(name), null)
 const find = async (cache, key) => (cache ? soon(cache.match(key, { ignoreVary: true }), undefined) : undefined)
-/** (también si se cuelga sin avisar, como pasa a veces en iPhone) */
-const soon = (p, otherwise) => Promise.race([p.catch(() => otherwise), new Promise((ok) => setTimeout(() => ok(otherwise), HUNG_MS))])
+const stored = (name, key) => caches.open(name).then((c) => c.match(key, { ignoreVary: true }))
 
 async function file(request) {
   const cache = await open(FILES)
   const saved = await find(cache, request)
   if (saved) return saved
-  const res = await fetch(request)
+  const res = await fetch(request).catch(async (err) => {
+    const late = await stored(FILES, request).catch(() => null)
+    if (late) return late
+    throw err
+  })
   if (cache && res.ok && res.type === 'basic') cache.put(request, res.clone()).then(() => tidy(cache)).catch(() => {})
   return res
 }
@@ -122,9 +130,13 @@ async function save(path, res) {
 async function page(e, path) {
   const network = fetch(e.request)
   network.catch(() => {})
-  const saved = await find(await open(PAGES), path)
+  const kept = stored(PAGES, path).catch(() => undefined)
+  const saved = await soon(kept, undefined)
   if (!saved) {
-    const res = await network
+    // No hay copia, o el celular tarda en leerla: sirve igual si no hay internet o la web no contesta.
+    const down = network.then(() => new Promise(() => {}), () => {})
+    const late = Promise.race([down, after(WAIT_MS)]).then(() => kept).then((copy) => copy ?? Promise.reject(new Error('sin copia')))
+    const res = await Promise.any([network, late]).catch(() => network)
     e.waitUntil(save(path, res.clone()).catch(() => {}))
     return res
   }
@@ -132,8 +144,7 @@ async function page(e, path) {
   // mitad o tarda demasiado, se abre la guardada: la puerta sigue validando y el QR se ve.
   const fresh = network.then(async (res) => ((await save(path, res.clone())).show ? res : null)).catch(() => null)
   e.waitUntil(fresh)
-  const late = new Promise((ok) => setTimeout(() => ok(null), WAIT_MS))
-  return (await Promise.race([fresh, late])) ?? saved
+  return (await Promise.race([fresh, after(WAIT_MS, null)])) ?? saved
 }
 
 self.addEventListener('message', (e) => {

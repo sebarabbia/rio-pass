@@ -133,6 +133,8 @@ En la web, cada fecha muestra cuántos QR se entregaron ("🔥 N ya tienen su QR
 - **Si la respuesta llega tarde** y la persona ya se había apartado, no aparece un verde encima de otra: queda el aviso "Ya puede pasar: nombre", con el botón *Pasó*.
 - **Deshacer** un ingreso: el acreditador puede una vez por entrada y hasta 10 minutos después; el organizador, siempre. Queda anotado en el resumen de la fecha con el nombre de quien lo hizo.
 - **La sesión** de la puerta se renueva sola y con tiempo (`session.ts`). Si igual se vence, el celular avisa y sigue validando con la lista.
+- **Copia vieja**: si con mala señal se abre una copia guardada que no trae la fecha de hoy, la puerta se recarga sola apenas baja la nueva (aunque esté la cámara abierta).
+- **Salir** no funciona sin internet: borraría la lista y ese celular dejaría de validar.
 - **Límite conocido**: dos celulares sin conexión al mismo tiempo no se pueden avisar entre ellos. Si un QR entra en los dos, sale un aviso en la puerta y en el resumen de la fecha. Se evita usando dos conexiones distintas (wifi y datos).
 - **Fuera de la noche** (antes de las 6 h previas o después de las 4 h posteriores) las lecturas son de prueba: dicen si el QR vale y no lo gastan.
 - La página de la puerta y el QR de cada invitado abren sin internet (`public/sw.js`).

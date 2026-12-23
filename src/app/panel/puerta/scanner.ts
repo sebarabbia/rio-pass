@@ -261,9 +261,10 @@ export class Scanner {
           const out = Math.min(SIDE, side)
           if (canvas.width !== out) canvas.width = canvas.height = out
           ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, out, out)
-          // Un lector por cuadro, por turnos: el de Android a veces devuelve vacío sin avisar que no anda.
+          // Un lector por cuadro, por turnos: el de Android a veces devuelve vacío sin avisar que no anda
+          // (y si el propio todavía no bajó, el de repuesto).
           const { own, native } = this.readers
-          const decode = native && (!own || turn++ % 2 === 0) ? native : (own ?? spareReader)
+          const decode = native && turn++ % 2 === 0 ? native : (own ?? spareReader)
           const codes = await this.inTime(decode(canvas, ctx), () => {
             if (decode === native) this.readers.native = null
           })
