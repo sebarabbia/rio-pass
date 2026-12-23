@@ -19,7 +19,11 @@ export function LogoutForm({ from, className, ask, children }: { from?: 'panel';
         type="submit"
         className={className}
         onClick={(e) => {
-          if (ask && !ask()) e.preventDefault()
+          // Sin conexión la sesión no se puede cerrar, y se borrarían los QR guardados.
+          if (!navigator.onLine) {
+            alert('Sin conexión no se puede salir. Probá cuando vuelva la señal.')
+            e.preventDefault()
+          } else if (ask && !ask()) e.preventDefault()
         }}
       >
         {children}

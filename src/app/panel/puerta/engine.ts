@@ -39,6 +39,8 @@ export type DoorResult = {
   sector: string | null
   previous_at: string | null
   previous_by?: string | null
+  /** Principio del identificador de la lectura que lo usó. */
+  previous_scan?: string | null
   other_event?: string | null
   points?: number | null
   rrpp?: boolean | null
@@ -63,9 +65,18 @@ export type QueuedScan = {
   method: ScanMethod
   at: string
   holder: string | null
+  /** Código (cifrado) que se leyó: si era un QR viejo, la base no gasta la entrada de la otra persona. */
+  hash?: string | null
 }
 
-export type Duplicate = { id: string; holder: string | null; at: string; previousAt: string | null }
+/** Un QR que pasó de más sin conexión. `old`: era el QR viejo de una entrada que se pasó a otra persona. */
+export type Duplicate = { id: string; holder: string | null; at: string; previousAt: string | null; old?: boolean }
+
+/** La base lo aprobó, pero la respuesta llegó cuando ya se estaba atendiendo a otra persona. */
+export type Late = { id: string; result: Checked }
+
+/** Una lectura que se mandó y todavía no tuvo respuesta. */
+export type Asked = { key: string; id: string; at: number }
 
 export type SavedList = {
   eventId: string
@@ -101,6 +112,8 @@ export type Store = {
   loadQueue(): Promise<QueuedScan[]>
   putQueue(scan: QueuedScan): Promise<void>
   dropQueue(id: string): Promise<void>
+  /** Las lecturas sin respuesta, por si la página se recarga en el medio. Se escribe en el acto (no puede esperar). */
+  asked?: { load(eventId: string): Asked[]; save(eventId: string, list: Asked[]): void }
 }
 
 export type Deps = {
@@ -126,6 +139,10 @@ export type Snapshot = {
   pending: number
   count: number | null
   duplicates: Duplicate[]
+  /** Personas que se apartaron y ya pueden pasar. */
+  late: Late[]
+  /** Cuánto le falta al reloj de este celular para estar en hora (ms). */
+  offset: number
   /** 'sesion': hay que ingresar de nuevo. 'permiso': la cuenta ya no es de la puerta. */
   blocked: 'sesion' | 'permiso' | null
   /** No se pudo guardar en el celular: no cerrar la página con ingresos sin mandar. */
@@ -133,7 +150,7 @@ export type Snapshot = {
 }
 
 export const CUTOFF_MS = 1500 // lo máximo que espera una persona parada en la puerta
-const CUTOFF_SHAKY_MS = 900 // la lectura anterior no tuvo respuesta: se espera menos
+const LOOKUP_MS = 2500 // un QR que no está en la lista (recién comprado): vale la pena esperar un poco más a la base
 const HEDGE_MS = [350, 800] // si no contestó en este tiempo, se vuelve a preguntar (la misma lectura)
 const SCAN_TIMEOUT_MS = 10_000 // después de esto se deja de esperar la respuesta tardía
 const FIRST_TIMEOUT_MS = 8000 // sin lista bajada no queda otra que esperar a la base
@@ -141,12 +158,16 @@ const SYNC_TIMEOUT_MS = 3000
 const SEND_TIMEOUT_MS = 3000
 const FAILS_TO_OFFLINE = 2 // una respuesta perdida no es un corte; dos seguidas, sí
 const FULL_SYNC_TIMEOUT_MS = 20_000
-const SLOW_MS = 1200 // una base que contesta más lento que esto no sirve para decidir en la fila
+const FULL_AGAIN_TIMEOUT_MS = 10_000 // con una lista ya bajada no vale la pena quedarse esperando la completa
 const POLL_ONLINE_MS = 4000
 const POLL_OFFLINE_MS = 2000
 const FULL_EVERY_MS = 10 * 60_000
 const SEND_LANES = 6
 const RETRY_MAX_MS = 4000
+const SEND_PAUSE_MS = 1000 // sin conexión, cada cuánto se prueba mandar lo pendiente
+const LOAD_MS = 2000 // lo que se espera al almacenamiento del celular al abrir
+const SAVE_MS = 400 // y al guardar un ingreso: el verde no puede quedar esperando al celular
+const ASKED_MAX = 200
 
 /** No hubo respuesta. `slow`: se demoró; si no, la red falló en el momento. */
 class Timeout extends Error {
@@ -178,6 +199,11 @@ function isDefinitive(e: RpcError) {
   return !!e.code && !/^(5[37]|08|40|55|PGRST00)/.test(e.code) && (e.status === undefined || (e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429))
 }
 
+/** La base está ocupada o dos lecturas se cruzaron: vale lo mismo que no contestar, se pregunta de nuevo. */
+function isBusy(e: RpcError) {
+  return !isAuthError(e) && !isDefinitive(e)
+}
+
 export class DoorEngine {
   readonly eventId: string
   private readonly deps: Deps
@@ -186,26 +212,45 @@ export class DoorEngine {
   private oldHash = new Map<string, string>()
   private list: Omit<SavedList, 'rows'> | null = null
   private queue = new Map<string, QueuedScan>()
-  /** Lecturas que se mandaron y no tuvieron respuesta: al volver a leer ese QR se repite el mismo identificador. */
-  private unanswered = new Map<string, string>()
+  /**
+   * Lecturas que se mandaron y no tuvieron respuesta (o la tuvieron tarde y nadie la vio). Al volver a
+   * leer ese QR se repite el mismo identificador. Si la base dice que ya se usó en una de estas, es la
+   * misma persona: todavía no pasó.
+   */
+  private unanswered = new Map<string, Asked>()
+  private late: Late[] = []
   private online = true
   private heard = false
   private blocked: Snapshot['blocked'] = null
-  private volatile = false
+  /** Ingresos que no se pudieron escribir en el celular: siguen en memoria y se reintenta. */
+  private unsaved = new Set<string>()
+  private saving = new Set<string>()
+  private savingList = false
+  private saveListAgain = false
+  /** La base contestó la lista al menos una vez desde que se abrió. */
+  private synced = false
+  private fullFailed = false
   private serverCount: number | null = null
   private duplicates: Duplicate[] = []
   private lastFullAt = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   private ticking: Promise<void> | null = null
   private fails = 0
+  /** Volvió la señal o se abrió la app: aunque todavía figure sin conexión, vale la pena preguntarle a la base. */
+  private hope = 0
+  /** Lo guardado en el celular que ya se pudo leer. */
+  private listLoaded = false
+  private queueLoaded = false
+  private loading: Promise<unknown> | null = null
+  private pauseUntil = 0
   private sending = new Set<string>()
   private retryAt = new Map<string, { at: number; wait: number }>()
   private sendTimer: ReturnType<typeof setTimeout> | undefined
   private again = false
   private running = false
   private listeners = new Set<() => void>()
-  private lateListeners = new Set<(scanId: string, r: Checked) => void>()
-  private snap: Snapshot = { online: true, connecting: true, tickets: null, ready: false, syncedAt: null, pending: 0, count: null, duplicates: [], blocked: null, volatile: false }
+  private lateListeners = new Set<(scanId: string, r: Checked) => boolean>()
+  private snap: Snapshot = { online: true, connecting: true, tickets: null, ready: false, syncedAt: null, pending: 0, count: null, duplicates: [], late: [], offset: 0, blocked: null, volatile: false }
 
   constructor(eventId: string, deps: Deps) {
     this.eventId = eventId
@@ -219,8 +264,11 @@ export class DoorEngine {
   }
   getSnapshot = () => this.snap
 
-  /** Una respuesta que llegó tarde y cambia lo que ya se mostró (era rojo o "no está" y en realidad entra). */
-  onLate(cb: (scanId: string, r: Checked) => void) {
+  /**
+   * Una respuesta que llegó tarde y cambia lo que ya se mostró (era "no está en la lista" y en realidad
+   * entra). Devuelve true si la pudo mostrar; si no, la persona queda en `late` hasta que pase.
+   */
+  onLate(cb: (scanId: string, r: Checked) => boolean) {
     this.lateListeners.add(cb)
     return () => void this.lateListeners.delete(cb)
   }
@@ -236,8 +284,10 @@ export class DoorEngine {
       pending: this.queue.size,
       count: this.serverCount === null ? (mine || null) : this.serverCount + mine,
       duplicates: this.duplicates,
+      late: this.late,
+      offset: this.list?.offset ?? 0,
       blocked: this.blocked,
-      volatile: this.volatile,
+      volatile: this.unsaved.size > 0,
     }
     this.listeners.forEach((cb) => cb())
   }
@@ -247,39 +297,77 @@ export class DoorEngine {
     this.emit()
   }
 
+  /** La persona que se había apartado ya pasó: su QR no vuelve a dar verde. */
+  dismissLate(id: string) {
+    this.settleId(id)
+    this.emit()
+  }
+
   // ---------------------------------------------------------------- Arranque
   /** Levanta lo guardado en el celular (sirve aunque no haya internet) y empieza a actualizarse. */
   async start() {
     this.running = true
-    try {
-      const [list, queue] = await Promise.all([this.deps.store.loadList(this.eventId), this.deps.store.loadQueue()])
-      for (const q of queue) this.queue.set(q.id, q)
-      // Quedaron ingresos sin mandar: venía sin conexión. Se le da menos tiempo a la primera lectura.
-      if (queue.length && !this.heard) this.fails = 1
-      if (list && !this.list) {
-        const { rows, ...meta } = list
-        this.list = meta
-        this.serverCount = list.count
-        this.setRows(rows, true)
-      }
-      this.markQueued()
-    } catch {
-      this.volatile = true
-    }
+    for (const a of this.deps.store.asked?.load(this.eventId) ?? []) if (!this.unanswered.has(a.key)) this.unanswered.set(a.key, a)
+    // Si el almacenamiento del celular no contesta, no se lo espera: se trabaja con la base y, si
+    // aparece más tarde, se suma lo que tenía.
+    await this.within(this.loadSaved(), LOAD_MS).catch(() => {})
     this.emit()
     if (this.running) await this.tick()
   }
 
+  /** Lo que no se pudo leer se vuelve a pedir en cada vuelta: puede haber ingresos sin mandar. */
+  private loadSaved(): Promise<unknown> {
+    this.loading ??= Promise.allSettled([
+      this.listLoaded ||
+        this.deps.store.loadList(this.eventId).then((l) => {
+          this.listLoaded = true
+          this.useList(l)
+        }),
+      this.queueLoaded ||
+        this.deps.store.loadQueue().then((q) => {
+          this.queueLoaded = true
+          this.useQueue(q)
+        }),
+    ]).then(() => {
+      this.loading = null
+    })
+    return this.loading
+  }
+
+  private useList(list: SavedList | null) {
+    if (!list || this.list) return
+    const { rows, ...meta } = list
+    this.list = meta
+    this.serverCount = list.count
+    this.setRows(rows, true)
+    this.markQueued()
+    this.emit()
+  }
+
+  private useQueue(queue: QueuedScan[]) {
+    for (const q of queue) {
+      if (!this.queue.has(q.id)) this.queue.set(q.id, q)
+      this.settleId(q.id) // ya pasó, aunque la página se haya cerrado justo en ese momento
+    }
+    // Quedaron ingresos sin mandar: venía sin conexión. Con una sola lectura sin respuesta alcanza.
+    if (queue.length && !this.heard && !this.fails) this.fails = 1
+    this.markQueued()
+    this.emit()
+    if (queue.length) this.send()
+  }
+
+  /** Deja de actualizar la lista. Lo que falta mandar se sigue mandando: esa gente ya entró. */
   stop() {
     this.running = false
     clearTimeout(this.timer)
-    clearTimeout(this.sendTimer)
   }
 
   /** Actualizar ya mismo (volvió la señal, se volvió a abrir la app). */
   poke() {
     if (!this.running) return
+    if (!this.online) this.hope = 2
     this.retryAt.clear()
+    this.pauseUntil = 0
     this.send()
     void this.tick()
   }
@@ -287,19 +375,29 @@ export class DoorEngine {
   /** El navegador avisó que se cortó la conexión: no hace falta esperar a que falle una lectura. */
   dropped() {
     this.fails = FAILS_TO_OFFLINE
+    this.hope = 0
     this.online = false
     this.emit()
   }
 
-  private answered(ms: number) {
+  /** `ms`: cuánto tardó, o null si no dice nada de lo que tarda una validación. */
+  private answered(ms: number | null) {
     this.heard = true
-    if (ms > SLOW_MS) return
+    // Más lento que esto no sirve para decidir con una persona esperando.
+    if (ms !== null && ms > CUTOFF_MS) return
     this.fails = 0
+    this.hope = 0
+    if (this.online) return
     this.online = true
+    // Volvió: lo pendiente sale ya, sin esperar su turno de reintento.
+    this.retryAt.clear()
+    this.pauseUntil = 0
+    this.send()
   }
 
-  /** `sure`: el navegador dijo que no hay red (falla al instante), no que se demoró. */
+  /** `sure`: fallaron en el momento todos los intentos, no es que se demoró. */
   private unansweredOnce(sure = false) {
+    if (this.hope) this.hope -= 1
     this.fails = sure ? FAILS_TO_OFFLINE : this.fails + 1
     if (this.fails >= FAILS_TO_OFFLINE) this.online = false
   }
@@ -325,7 +423,12 @@ export class DoorEngine {
 
   /** Los que entraron con la lista y todavía no se mandaron siguen usados, diga lo que diga la base. */
   private markQueued() {
-    for (const q of this.queue.values()) if (q.eventId === this.eventId) this.markUsed(q.ticketId, q.at)
+    for (const q of this.queue.values()) if (q.eventId === this.eventId && !this.isOld(q)) this.markUsed(q.ticketId, q.at)
+  }
+
+  /** Entró con el QR de antes de que la entrada se pasara a otra persona: la entrada sigue valiendo. */
+  private isOld(q: QueuedScan) {
+    return !!q.hash && !this.byHash.has(q.hash) && this.oldHash.get(q.hash) === q.ticketId
   }
 
   private markUsed(ticketId: string | null | undefined, at: string, scanId: string | null = null) {
@@ -335,6 +438,16 @@ export class DoorEngine {
     next[5] = 'usado'
     next[6] = at
     next[11] = scanId?.slice(0, 8) ?? null
+    this.rows.set(r[0], next)
+  }
+
+  private free(ticketId: string | null | undefined, status: TicketStatus = 'valido') {
+    const r = ticketId ? this.rows.get(ticketId) : undefined
+    if (!r) return
+    const next = [...r] as ListRow
+    next[5] = status
+    next[6] = null
+    next[11] = null
     this.rows.set(r[0], next)
   }
 
@@ -352,114 +465,223 @@ export class DoorEngine {
   search(query: string, limit = 30): { rows: ListRow[]; more: boolean } {
     const words = fold(query).split(/\s+/).filter(Boolean)
     if (!words.length) return { rows: [], more: false }
-    const found = [...this.rows.values()].filter((r) => {
+    const whole = words.join(' ')
+    const found = [...this.rows.values()].flatMap((r) => {
       const name = fold(r[2] ?? '')
-      return words.every((w) => name.includes(w))
+      if (!words.every((w) => name.includes(w))) return []
+      // Primero quien se llama justo así, después los que empiezan igual ("ana": Ana antes que Mariana).
+      const rank = name === whole ? 0 : words.every((w) => ` ${name}`.includes(` ${w}`)) ? 1 : 2
+      return [{ row: this.asSeen(r), rank }]
     })
-    found.sort((a, b) => Number(b[5] === 'valido') - Number(a[5] === 'valido') || (a[2] ?? '').localeCompare(b[2] ?? '', 'es') || (a[9] ?? 0) - (b[9] ?? 0))
-    return { rows: found.slice(0, limit), more: found.length > limit }
+    found.sort(
+      ({ row: a, rank: x }, { row: b, rank: y }) =>
+        x - y || Number(b[5] === 'valido') - Number(a[5] === 'valido') || (a[2] ?? '').localeCompare(b[2] ?? '', 'es') || (a[9] ?? 0) - (b[9] ?? 0),
+    )
+    return { rows: found.slice(0, limit).map((f) => f.row), more: found.length > limit }
+  }
+
+  /** Una entrada de la lista por su identificador, como la ve este celular. */
+  row(id: string): ListRow | null {
+    const r = this.rows.get(id)
+    return r ? this.asSeen(r) : null
+  }
+
+  /** Si figura usada por una lectura de este celular que nadie vio en verde, esa persona sigue afuera: puede entrar. */
+  private asSeen(r: ListRow): ListRow {
+    if (r[5] !== 'usado' || !this.lost(r[11])) return r
+    const next = [...r] as ListRow
+    next[5] = 'valido'
+    next[6] = null
+    return next
+  }
+
+  // ---------------------------------------------------------------- Lecturas sin respuesta
+  private expect(key: string, id: string) {
+    this.unanswered.delete(key)
+    this.unanswered.set(key, { key, id, at: this.deps.now() })
+    if (this.unanswered.size > ASKED_MAX) this.unanswered.delete(this.unanswered.keys().next().value!)
+    this.deps.store.asked?.save(this.eventId, [...this.unanswered.values()])
+  }
+
+  private settle(key: string) {
+    const a = this.unanswered.get(key)
+    if (a) this.settleId(a.id)
+  }
+
+  /** Ya se resolvió. Se olvida de todas las formas en que se leyó (su QR, por nombre): si no, daría verde dos veces. */
+  private settleId(id: string) {
+    let found = false
+    for (const [key, a] of this.unanswered) if (a.id === id) found = this.unanswered.delete(key)
+    if (!found) return
+    this.late = this.late.filter((l) => l.id !== id)
+    this.deps.store.asked?.save(this.eventId, [...this.unanswered.values()])
+  }
+
+  /** La lectura sin respuesta de esta entrada, se haya leído su QR o elegido por nombre. */
+  private askedFor(ticketId: string): Asked | undefined {
+    for (const a of this.unanswered.values()) {
+      if (a.key === `id:${ticketId}` || (a.key.startsWith('qr:') && this.byHash.get(a.key.slice(3)) === ticketId)) return a
+    }
+    return undefined
+  }
+
+  /** La lectura sin respuesta que empieza con este identificador. */
+  private lost(prefix: string | null | undefined): Asked | undefined {
+    if (!prefix) return undefined
+    for (const a of this.unanswered.values()) if (a.id.startsWith(prefix)) return a
+    return undefined
   }
 
   // ---------------------------------------------------------------- Validar
   async check(method: ScanMethod, raw: string): Promise<Checked> {
     const value = raw.trim().slice(0, 300)
-    const key = `${method === 'nfc' ? 'nfc' : 'qr'}:${value}`
-    const scanId = this.unanswered.get(key) ?? this.deps.uuid()
-    const args = { _event_id: this.eventId, _method: method, _value: value, _client_id: scanId, _device: this.deps.device }
+    // El identificador de una entrada vale solo elegido de la lista: leído con la cámara, cualquiera lo arma.
+    const chosen = method === 'manual' && value.startsWith('ticket:') ? value.slice(7) : null
+    const hash = chosen ? null : await this.deps.hash(codeOf(value))
+    const ticketId = chosen ?? this.byHash.get(hash!)
+    const key = chosen ? `id:${chosen}` : `${method === 'nfc' ? 'nfc' : 'qr'}:${hash}`
+    const read = { method, value, ticketId, hash, key }
+
+    let asked = this.unanswered.get(key) ?? (ticketId ? (this.askedFor(ticketId) ?? this.lost(this.rows.get(ticketId)?.[11])) : undefined)
+    let scanId = asked?.id ?? this.deps.uuid()
     const canDecide = this.list !== null && method !== 'nfc'
 
     if (this.blocked === 'permiso') return this.fail(scanId, 'sin_permiso')
     // Ya entró por este celular y la base todavía no se enteró: preguntarle diría que es válido.
-    if (canDecide && this.queue.size && (await this.isQueued(value))) return this.decide(scanId, method, value)
+    if (canDecide && ticketId && this.isQueued(ticketId)) return this.decide(scanId, read)
 
     // Sin conexión (o con la sesión vencida) y con la lista bajada: se decide en el momento.
-    if (canDecide && (!this.online || this.blocked || !this.deps.onLine())) return this.decide(scanId, method, value)
+    // (hay celulares que dicen "sin red" y andan: si la base viene contestando, se le pregunta igual)
+    const cut = !this.deps.onLine() && (!this.heard || this.fails > 0)
+    if (canDecide && ((!this.online && !this.hope) || this.blocked || cut)) return this.decide(scanId, read)
+    // Una tarjeta no se puede decidir acá, pero tampoco puede tener la fila parada.
+    const patience = !this.list ? FIRST_TIMEOUT_MS : canDecide || !this.online ? CUTOFF_MS : CUTOFF_MS + LOOKUP_MS
 
-    this.unanswered.set(key, scanId)
-    const request = this.ask(args)
+    let request: Promise<Reply<DoorResult>>
     let answer: Reply<DoorResult> | null = null
-    try {
-      answer = await this.within(request, !canDecide ? FIRST_TIMEOUT_MS : this.fails ? CUTOFF_SHAKY_MS : CUTOFF_MS)
-    } catch (e) {
-      this.unansweredOnce(!(e instanceof Timeout && e.slow))
+    let slow = false
+    for (;;) {
+      this.expect(key, scanId)
+      request = this.ask({ _event_id: this.eventId, _method: method, _value: value, _client_id: scanId, _device: this.deps.device })
+      try {
+        answer = await this.within(request, patience)
+      } catch (e) {
+        slow = e instanceof Timeout && e.slow
+        this.hope = 0
+        this.unansweredOnce(!slow)
+      }
+      // La base repitió un rechazo de antes (la respuesta se había perdido). Desde entonces pudieron
+      // deshacer ese ingreso: se pregunta de nuevo, como una lectura nueva.
+      if (asked && answer?.data?.repeated && answer.data.result === 'rechazado') {
+        this.settleId(asked.id)
+        asked = undefined
+        scanId = this.deps.uuid()
+        answer = null
+        continue
+      }
+      break
     }
 
-    if (answer?.data) {
-      this.unanswered.delete(key)
-      return this.accept(scanId, answer.data)
-    }
+    if (answer?.data) return this.accept(key, scanId, answer.data)
     if (answer?.error) {
       if (isAuthError(answer.error)) this.block(answer.error)
       else if (!canDecide) {
-        this.unanswered.delete(key)
+        this.settle(key)
         return this.fail(scanId, 'error')
       }
     }
     this.emit()
-    if (!canDecide) return this.fail(scanId, this.blocked ? 'sin_sesion' : method === 'nfc' ? 'tarjeta_sin_conexion' : 'sin_conexion')
 
-    const local = await this.decide(scanId, method, value)
-    // Ya pasó: si vuelve a aparecer este QR es otra lectura, no un reintento de esta.
-    if (local.result === 'permitido') this.unanswered.delete(key)
+    let local: Checked
+    if (canDecide) {
+      local = await this.decide(scanId, read)
+      // No está en la lista: puede ser una compra de hace un minuto. La base es la única que sabe.
+      if (local.reason === 'no_esta_en_la_lista' && slow) {
+        const more = await this.within(request, LOOKUP_MS).catch(() => null)
+        if (more?.data) return this.accept(key, scanId, more.data)
+      }
+      // Ya pasó: si vuelve a aparecer este QR es otra lectura, no un reintento de esta.
+      if (local.result === 'permitido') this.settle(key)
+    } else {
+      local = this.fail(scanId, this.blocked ? 'sin_sesion' : method === 'nfc' ? 'tarjeta_sin_conexion' : 'sin_conexion')
+    }
     // La respuesta de la base puede llegar igual, tarde. Si cambia lo que se mostró, se avisa.
-    void request
-      .then(({ data }) => {
-        if (!data) return
-        if (this.unanswered.get(key) === scanId) this.unanswered.delete(key)
-        if (local.result !== 'permitido' && data.result === 'permitido') {
-          const late = this.accept(scanId, data)
-          this.lateListeners.forEach((cb) => cb(scanId, late))
-        } else if (local.result === 'permitido' && data.result === 'permitido') {
-          this.dequeue(scanId)
-          this.setCount(data.count)
-          this.emit()
-        }
-      })
-      .catch(() => {})
+    void request.then(({ data }) => data && this.lateReply(key, scanId, local, data)).catch(() => {})
     return local
   }
 
-  /** Pregunta a la base y, si se demora, repite la misma pregunta: gana la primera respuesta. */
+  private lateReply(key: string, scanId: string, local: Checked, data: DoorResult) {
+    this.setCount(data.count)
+    if (local.result === 'permitido') {
+      if (data.result === 'permitido') this.dequeue(scanId)
+    } else if (this.unanswered.get(key)?.id === scanId) {
+      // (si no, ese QR se volvió a leer y ya se resolvió)
+      if (data.result !== 'permitido' || data.test) this.settle(key)
+      else {
+        this.markUsed(data.ticket_id, new Date(this.serverNow()).toISOString(), scanId)
+        const result: Checked = { ...data, scanId, offline: false }
+        const shown = [...this.lateListeners].some((cb) => cb(scanId, result))
+        // Si no se mostró, sigue anotada: al volver a leer su QR en este celular da verde.
+        if (shown) this.settle(key)
+        else this.late = [{ id: scanId, result }, ...this.late.filter((l) => l.id !== scanId)]
+      }
+    }
+    this.emit()
+  }
+
+  /**
+   * Pregunta a la base y, si se demora, repite la misma pregunta: gana la primera respuesta. Una falla
+   * en el momento (se acaba de desbloquear, pasó del wifi a los datos, la base estaba ocupada) no es un
+   * corte: recién se da por perdida cuando fallaron todos los intentos.
+   */
   private ask(args: Record<string, unknown>): Promise<Reply<DoorResult>> {
     return new Promise((resolve, reject) => {
       let open = 0
+      let tries = 0
       let done = false
       const timers: ReturnType<typeof setTimeout>[] = []
+      const failed = (e: unknown) => {
+        open -= 1
+        if (done || open > 0 || tries <= HEDGE_MS.length) return
+        done = true
+        reject(e)
+      }
       const go = () => {
         if (done) return
         open += 1
+        tries += 1
         const started = this.deps.now()
-        this.call<DoorResult>('door_scan', args, SCAN_TIMEOUT_MS).then(
-          (r) => {
-            this.answered(this.deps.now() - started)
-            if (done) return
-            done = true
-            timers.forEach(clearTimeout)
-            resolve(r)
-          },
-          (e) => {
-            open -= 1
-            if (done || open > 0) return
-            done = true
-            timers.forEach(clearTimeout)
-            reject(e)
-          },
-        )
+        this.call<DoorResult>('door_scan', args, SCAN_TIMEOUT_MS).then((r) => {
+          if (r.error && isBusy(r.error)) return failed(new Timeout(r.error.message ?? 'ocupada'))
+          this.answered(this.deps.now() - started)
+          if (done) return
+          done = true
+          timers.forEach(clearTimeout)
+          resolve(r)
+        }, failed)
       }
       go()
       for (const ms of HEDGE_MS) timers.push(setTimeout(go, ms))
     })
   }
 
-  private async isQueued(value: string) {
-    const id = value.startsWith('ticket:') ? value.slice(7) : this.byHash.get(await this.deps.hash(codeOf(value)))
-    if (!id) return false
-    for (const q of this.queue.values()) if (q.ticketId === id) return true
+  private isQueued(ticketId: string) {
+    for (const q of this.queue.values()) if (q.ticketId === ticketId && !this.isOld(q)) return true
     return false
   }
 
-  private accept(scanId: string, r: DoorResult): Checked {
+  private accept(key: string, scanId: string, r: DoorResult): Checked {
     this.setCount(r.count)
+    // "Ya usado", pero por una lectura de este mismo celular que nunca se vio en verde: es la misma persona.
+    const mine = r.result === 'rechazado' && (r.reason === 'ya_usado' || r.reason === 'ya_ingreso') ? this.lost(r.previous_scan) : undefined
+    this.settle(key)
+    if (mine) {
+      this.settle(mine.key)
+      this.markUsed(r.ticket_id, r.previous_at ?? new Date(this.serverNow()).toISOString())
+      this.emit()
+      // Si fue con su tarjeta, no hay una entrada para deshacer.
+      return { ...r, result: 'permitido', reason: null, previous_at: null, previous_by: null, ticket_id: r.reason === 'ya_usado' ? r.ticket_id : null, scanId: mine.id, offline: false }
+    }
     if (!r.test) {
       if (r.result === 'permitido') this.markUsed(r.ticket_id, new Date(this.serverNow()).toISOString())
       else if (r.reason === 'ya_usado') this.markUsed(r.ticket_id, r.previous_at ?? new Date(this.serverNow()).toISOString())
@@ -477,20 +699,16 @@ export class DoorEngine {
   }
 
   /** Decide con la lista del celular. Un ingreso queda guardado antes de mostrarlo. */
-  private async decide(scanId: string, method: ScanMethod, value: string): Promise<Checked> {
+  private async decide(scanId: string, read: { method: ScanMethod; value: string; ticketId: string | undefined; hash: string | null; key: string }): Promise<Checked> {
+    const { method, value, ticketId, hash } = read
     if (value.includes('/canje/')) return this.fail(scanId, 'es_canje')
-    let id = value.startsWith('ticket:') ? value.slice(7) : undefined
-    let hash = ''
-    if (!id) {
-      hash = await this.deps.hash(codeOf(value))
-      id = this.byHash.get(hash)
-    }
-    const row = id ? this.rows.get(id) : undefined
-    if (!row && !/\/qr\//.test(value) && !/^[\w-]{16,}$/.test(value) && !value.startsWith('ticket:')) return this.fail(scanId, 'no_registrado')
+    const row = ticketId ? this.rows.get(ticketId) : undefined
     if (!row) {
-      const old = this.oldHash.get(hash)
+      const old = hash ? this.oldHash.get(hash) : undefined
       const now = old ? this.rows.get(old) : undefined
-      return now ? { ...this.fail(scanId, 'transferido'), holder: now[2] } : this.fail(scanId, 'no_esta_en_la_lista')
+      if (now) return { ...this.fail(scanId, 'transferido'), holder: now[2] }
+      const looksLikeOurs = hash === null || /\/qr\//.test(value) || /^[\w-]{16,}$/.test(value)
+      return this.fail(scanId, looksLikeOurs ? 'no_esta_en_la_lista' : 'no_registrado')
     }
     const base: Checked = {
       result: 'rechazado', reason: null, kind: row[4], holder: row[2], sector: row[3], previous_at: null,
@@ -499,48 +717,64 @@ export class DoorEngine {
     if (this.list?.status === 'cancelado') return { ...base, reason: 'evento_cancelado' }
     if (row[5] === 'anulado') return { ...base, reason: 'anulado' }
     // La base registró esta misma lectura y la respuesta se perdió: es su ingreso, no otro.
-    if (row[5] === 'usado' && row[11] && scanId.startsWith(row[11])) return { ...base, result: 'permitido' }
+    const mine = row[5] === 'usado' ? this.lost(row[11]) : undefined
+    if (mine) {
+      this.settle(mine.key)
+      this.settle(read.key)
+      return { ...base, result: 'permitido', scanId: mine.id }
+    }
     if (row[5] === 'usado') return { ...base, reason: 'ya_usado', previous_at: row[6] }
     if (!this.isLive()) return { ...base, result: 'permitido', test: true }
 
     const at = new Date(this.serverNow()).toISOString()
     // Se marca antes de guardar: dos lecturas seguidas del mismo QR no pueden pasar las dos.
     this.markUsed(row[0], at)
-    const queued: QueuedScan = { id: scanId, eventId: this.eventId, ticketId: row[0], method, at, holder: row[2] }
+    const queued: QueuedScan = { id: scanId, eventId: this.eventId, ticketId: row[0], method, at, holder: row[2], hash }
     this.queue.set(scanId, queued)
-    try {
-      await this.deps.store.putQueue(queued)
-      this.volatile = false
-    } catch {
-      this.volatile = true // sigue en memoria: se manda igual mientras no cierren la página
-    }
+    await this.save(queued)
+    this.settle(read.key)
+    this.settleId(scanId) // (pudo quedar anotada con su QR y entrar por nombre)
     this.send()
     this.emit()
     return { ...base, result: 'permitido' }
   }
 
+  /** Escribe un ingreso en el celular. Si no puede (o se cuelga), queda en memoria y se vuelve a intentar. */
+  private async save(q: QueuedScan) {
+    if (this.saving.has(q.id)) return
+    this.saving.add(q.id)
+    const write = this.deps.store
+      .putQueue(q)
+      .then(() => {
+        this.unsaved.delete(q.id)
+        if (!this.queue.has(q.id)) void this.deps.store.dropQueue(q.id).catch(() => {}) // ya se mandó
+      })
+      .finally(() => this.saving.delete(q.id))
+    await this.within(write, SAVE_MS).catch(() => {
+      if (this.queue.has(q.id)) this.unsaved.add(q.id)
+    })
+  }
+
   /** Deshacer un ingreso marcado por error (hace falta conexión: lo tienen que saber todos los celulares). */
-  async undo(scanId: string, ticketId: string | null | undefined): Promise<'ok' | 'sin_conexion' | 'fuera_de_plazo' | 'error'> {
+  async undo(scanId: string, ticketId: string | null | undefined): Promise<'ok' | 'sin_conexion' | 'fuera_de_plazo' | 'ya_se_deshizo' | 'error'> {
     this.retryAt.delete(scanId)
+    this.pauseUntil = 0
     this.send()
     for (let i = 0; i < 20 && this.queue.has(scanId); i++) await new Promise((ok) => setTimeout(ok, 150))
     if (this.queue.has(scanId)) return 'sin_conexion'
-    let r: Reply<{ undone?: boolean; count?: number }>
+    let r: Reply<{ undone?: boolean; count?: number; ticket?: TicketStatus }>
     try {
       r = await this.call('door_undo', { _client_id: scanId, _device: this.deps.device }, SYNC_TIMEOUT_MS)
     } catch {
       return 'sin_conexion'
     }
-    if (r.error) return /fuera_de_plazo/.test(r.error.message ?? '') ? 'fuera_de_plazo' : isDefinitive(r.error) ? 'error' : 'sin_conexion'
-    this.setCount(r.data?.count)
-    const row = ticketId ? this.rows.get(ticketId) : undefined
-    if (row) {
-      const next = [...row] as ListRow
-      next[5] = 'valido'
-      next[6] = null
-      next[11] = null
-      this.rows.set(row[0], next)
+    if (r.error) {
+      const known = (['fuera_de_plazo', 'ya_se_deshizo'] as const).find((m) => r.error!.message?.includes(m))
+      return known ?? (isDefinitive(r.error) ? 'error' : 'sin_conexion')
     }
+    this.setCount(r.data?.count)
+    // Sigue usada si otra persona ya había entrado con ese QR por un celular sin conexión.
+    if (r.data?.ticket !== 'usado') this.free(ticketId, r.data?.ticket)
     this.emit()
     return 'ok'
   }
@@ -548,6 +782,7 @@ export class DoorEngine {
   // ---------------------------------------------------------------- Mandar lo pendiente
   private dequeue(id: string) {
     this.retryAt.delete(id)
+    this.unsaved.delete(id)
     if (!this.queue.delete(id)) return
     void this.deps.store.dropQueue(id).catch(() => {})
   }
@@ -557,16 +792,21 @@ export class DoorEngine {
    * pierde no frena a los demás. Se llama al guardar uno nuevo, al volver la señal y en cada vuelta.
    */
   private send() {
-    if (!this.running) return
     clearTimeout(this.sendTimer)
     const now = this.deps.now()
+    const rest = this.pauseUntil - now
+    if (!this.online && rest > 0 && rest <= SEND_PAUSE_MS) {
+      this.sendTimer = setTimeout(() => this.send(), rest)
+      return
+    }
     const lanes = this.online ? SEND_LANES : 2 // sin conexión alcanza con ir probando
     let next = Infinity
     for (const q of this.queue.values()) {
       if (this.sending.size >= lanes) break
       if (this.sending.has(q.id)) continue
       const at = this.retryAt.get(q.id)?.at ?? 0
-      if (at > now) next = Math.min(next, at)
+      // (si le corrigieron la hora al celular, un reintento puede quedar para dentro de una hora: se ignora)
+      if (at > now && at - now <= RETRY_MAX_MS) next = Math.min(next, at)
       else void this.sendOne(q)
     }
     if (next < Infinity) this.sendTimer = setTimeout(() => this.send(), Math.max(50, next - now))
@@ -575,11 +815,12 @@ export class DoorEngine {
   private async sendOne(q: QueuedScan) {
     this.sending.add(q.id)
     const started = this.deps.now()
+    const blocked = this.blocked
     let ok = false
     try {
       const r = await this.call<DoorResult>(
         'door_scan',
-        { _event_id: q.eventId, _method: q.method, _value: `ticket:${q.ticketId}`, _client_id: q.id, _device: this.deps.device, _offline: true, _at: q.at },
+        { _event_id: q.eventId, _method: q.method, _value: `ticket:${q.ticketId}`, _client_id: q.id, _device: this.deps.device, _offline: true, _at: q.at, _code_hash: q.hash ?? null },
         SEND_TIMEOUT_MS,
       )
       if (r.data) {
@@ -594,17 +835,25 @@ export class DoorEngine {
     if (!ok && this.queue.has(q.id)) {
       const wait = Math.min(RETRY_MAX_MS, (this.retryAt.get(q.id)?.wait ?? 200) * 2)
       this.retryAt.set(q.id, { at: this.deps.now() + wait, wait })
+      // Con cientos de ingresos guardados, probar uno atrás del otro solo gasta batería.
+      if (!this.online) this.pauseUntil = this.deps.now() + SEND_PAUSE_MS
     }
-    this.emit()
+    if (ok || blocked !== this.blocked) this.emit()
     this.send()
   }
 
   private sent(q: QueuedScan, r: DoorResult) {
     this.dequeue(q.id)
     if (q.eventId === this.eventId) this.setCount(r.count)
-    const clash = r.reason === 'duplicado' || (r.result === 'rechazado' && r.reason !== 'deshecho')
+    const old = r.reason === 'qr_viejo'
+    // (con hora anterior, la persona que ahora tiene la entrada ya había pasado: sigue usada)
+    if (old && !r.previous_at && q.eventId === this.eventId && this.rows.get(q.ticketId)?.[11] === null) this.free(q.ticketId)
+    // "Ya había entrado con su tarjeta", pero esa lectura fue de este celular y nadie vio el verde: es la misma persona.
+    const mine = this.lost(r.previous_scan)
+    if (mine) this.settle(mine.key)
+    const clash = old || (r.reason === 'duplicado' && !mine) || (r.result === 'rechazado' && r.reason !== 'deshecho')
     if (clash && !this.duplicates.some((d) => d.id === q.id)) {
-      this.duplicates = [{ id: q.id, holder: r.holder ?? q.holder, at: q.at, previousAt: r.previous_at }, ...this.duplicates]
+      this.duplicates = [{ id: q.id, holder: old ? q.holder : (r.holder ?? q.holder), at: q.at, previousAt: r.previous_at, old }, ...this.duplicates]
     }
   }
 
@@ -620,7 +869,7 @@ export class DoorEngine {
       .finally(() => {
         this.ticking = null
         if (!this.running) return
-        const wait = this.again ? 300 : this.online ? POLL_ONLINE_MS : POLL_OFFLINE_MS
+        const wait = this.again ? 300 : this.online && !this.fails ? POLL_ONLINE_MS : POLL_OFFLINE_MS
         this.again = false
         this.timer = setTimeout(() => void this.tick(), wait)
       })
@@ -628,13 +877,19 @@ export class DoorEngine {
   }
 
   private async doTick() {
+    if (!this.listLoaded || !this.queueLoaded) void this.loadSaved()
+    for (const id of this.unsaved) {
+      const q = this.queue.get(id)
+      if (q) void this.save(q).then(() => this.emit())
+    }
     this.send()
     await this.sync()
   }
 
   private async sync(forceFull = false): Promise<void> {
     const before = this.list
-    const full = forceFull || !before || this.deps.now() - this.lastFullAt > FULL_EVERY_MS
+    // Con una lista guardada, primero los cambios (pesan poco y llegan aunque haya poca señal) y después la completa.
+    const full = forceFull || !before || (this.synced && Math.abs(this.deps.now() - this.lastFullAt) > FULL_EVERY_MS)
     const started = this.deps.now()
     // Los que todavía no se mandaron: aunque se manden mientras viaja esta respuesta, ya están usados.
     const queued = new Set([...this.queue.values()].map((q) => q.ticketId))
@@ -643,10 +898,15 @@ export class DoorEngine {
       r = await this.call<SyncReply>(
         'door_sync',
         { _event_id: this.eventId, _since: full ? null : before!.cursor, _device: this.deps.device, _tickets: this.rows.size, _pending: this.queue.size },
-        full ? FULL_SYNC_TIMEOUT_MS : SYNC_TIMEOUT_MS,
+        !full ? SYNC_TIMEOUT_MS : before ? FULL_AGAIN_TIMEOUT_MS : FULL_SYNC_TIMEOUT_MS,
       )
     } catch (e) {
-      this.unansweredOnce(!(e instanceof Timeout && e.slow))
+      const slow = e instanceof Timeout && e.slow
+      if (full && before && slow) {
+        // La completa no llegó a bajar con esta señal: se sigue con los cambios y se prueba más adelante.
+        this.lastFullAt = this.deps.now()
+        this.fullFailed = true
+      } else this.unansweredOnce()
       this.emit()
       return
     }
@@ -660,8 +920,12 @@ export class DoorEngine {
     const d = r.data
     this.blocked = null
     // Bajar la lista completa tarda más y no dice nada de la velocidad de una validación.
-    this.answered(full ? 0 : took)
-    if (full) this.lastFullAt = this.deps.now()
+    this.answered(full ? null : took)
+    this.synced = true
+    if (full) {
+      this.lastFullAt = this.deps.now()
+      this.fullFailed = false
+    }
     this.list = {
       eventId: this.eventId, cursor: d.cursor, total: d.total, status: d.status, opensAt: d.opens_at, closesAt: d.closes_at,
       offset: Date.parse(d.now) - (started + took / 2), syncedAt: this.deps.now(), count: d.count,
@@ -672,20 +936,38 @@ export class DoorEngine {
     const keep = (x: ListRow | undefined) => !!x && x[5] === 'usado' && (queued.has(x[0]) || Date.parse(x[6] ?? '') > mark)
     const incoming = d.tickets.map((t) => {
       const mine = this.rows.get(t[0])
-      return t[5] === 'valido' && mine && keep(mine) ? mine : t
+      // (con otro código es que la entrada se pasó: vale lo que diga la base)
+      if (t[5] !== 'valido' || !mine || mine[1] !== t[1] || !keep(mine)) return t
+      const next = [...t] as ListRow
+      next[5] = mine[5]
+      next[6] = mine[6]
+      next[11] = mine[11]
+      return next
     })
     this.setRows(incoming, full)
     this.markQueued()
     this.emit()
-    if (full || d.tickets.length) {
-      try {
-        await this.deps.store.saveList({ ...this.list, rows: [...this.rows.values()] })
-      } catch {
-        this.volatile = true
-      }
-    }
+    if (full || d.tickets.length) this.saveList()
     // Falta alguno (no debería pasar): se baja entera de nuevo.
-    if (!full && this.rows.size !== d.total && this.deps.now() - this.lastFullAt > 15_000) await this.sync(true)
+    if (!full && this.rows.size !== d.total && Math.abs(this.deps.now() - this.lastFullAt) > (this.fullFailed ? 60_000 : 15_000)) await this.sync(true)
+  }
+
+  /** Guarda la lista en el celular, de a una vez y sin esperar: si el almacenamiento se cuelga, la puerta sigue. */
+  private saveList() {
+    if (!this.list) return
+    if (this.savingList) {
+      this.saveListAgain = true
+      return
+    }
+    this.savingList = true
+    void this.within(this.deps.store.saveList({ ...this.list, rows: [...this.rows.values()] }), 5000)
+      .catch(() => {})
+      .finally(() => {
+        this.savingList = false
+        if (!this.saveListAgain) return
+        this.saveListAgain = false
+        this.saveList()
+      })
   }
 
   private block(e: RpcError) {

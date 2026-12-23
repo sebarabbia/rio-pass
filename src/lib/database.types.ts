@@ -1412,6 +1412,7 @@ export type Database = {
         Args: {
           _at?: string
           _client_id: string
+          _code_hash?: string
           _device?: string
           _event_id: string
           _method: Database["public"]["Enums"]["scan_method"]

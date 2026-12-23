@@ -4,19 +4,25 @@
  *   2. /qr/<código>: lo mismo con el QR de una entrada que ya se abrió una vez en este celular.
  * Los archivos de la web (/_next/static, íconos, lector de QR) no cambian nunca con el mismo
  * nombre, así que se sirven guardados. Todo lo demás pasa de largo, sin tocarlo.
+ *
+ * Una página se guarda recién cuando están guardados todos los archivos que nombra. Así, si se
+ * publica una versión nueva y la señal se corta en el medio, queda la anterior, que anda.
  */
 const FILES = 'rio-archivos-v1'
 const PAGES = 'rio-paginas-v1'
+const DOOR = '/panel/puerta'
 const MAX_FILES = 400
 const MAX_QR = 30
 const WAIT_MS = 3000
+const HUNG_MS = 1500
+const FRESH_MS = 60_000
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
 
 const isFile = (url) => url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/lector/') || url.pathname.startsWith('/icons/')
 /** Qué tiene que tener la página para guardarla: así nunca queda guardado un error o el ingreso. */
-const markOf = (path) => (path === '/panel/puerta' ? 'data-puerta' : /^\/qr\/[\w-]+$/.test(path) ? 'data-entrada' : null)
+const markOf = (path) => (path === DOOR ? 'data-puerta' : /^\/qr\/[\w-]+$/.test(path) ? 'data-entrada' : null)
 
 self.addEventListener('fetch', (e) => {
   const { request } = e
@@ -24,55 +30,110 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (isFile(url)) e.respondWith(file(request))
-  else if (request.mode === 'navigate' && markOf(url.pathname)) e.respondWith(page(e, url.pathname))
+  else if (request.mode !== 'navigate') return
+  else if (markOf(url.pathname)) e.respondWith(page(e, url.pathname))
+  // La puerta instalada con la dirección vieja: sin internet no hay quién la redirija.
+  else if (url.pathname === '/puerta') e.respondWith(Response.redirect(DOOR, 302))
 })
 
+/** Si el almacenamiento del celular falla (sin espacio, dañado), la web tiene que andar igual. */
+const open = (name) => soon(caches.open(name), null)
+const find = async (cache, key) => (cache ? soon(cache.match(key, { ignoreVary: true }), undefined) : undefined)
+/** (también si se cuelga sin avisar, como pasa a veces en iPhone) */
+const soon = (p, otherwise) => Promise.race([p.catch(() => otherwise), new Promise((ok) => setTimeout(() => ok(otherwise), HUNG_MS))])
+
 async function file(request) {
-  const cache = await caches.open(FILES)
-  const saved = await cache.match(request, { ignoreVary: true })
+  const cache = await open(FILES)
+  const saved = await find(cache, request)
   if (saved) return saved
   const res = await fetch(request)
-  if (res.ok && res.type === 'basic') cache.put(request, res.clone()).then(() => trim(cache, MAX_FILES)).catch(() => {})
+  if (cache && res.ok && res.type === 'basic') cache.put(request, res.clone()).then(() => tidy(cache)).catch(() => {})
   return res
 }
 
-async function trim(cache, max, only = () => true) {
+async function trim(cache, max, only) {
   const keys = (await cache.keys()).filter(only)
   for (const k of keys.slice(0, Math.max(0, keys.length - max))) await cache.delete(k)
 }
 
-/** Guarda la página solo si llegó entera y es la que tiene que ser. */
-async function save(path, res) {
-  if (!res.ok || res.redirected || res.type !== 'basic') return false
+/** Saca los archivos más viejos, menos los que nombra alguna página guardada (o la que se está por guardar). */
+async function tidy(cache, need = []) {
+  const keys = await cache.keys()
+  if (keys.length <= MAX_FILES) return
+  const used = new Set(need)
+  const pages = await caches.open(PAGES)
+  for (const k of await pages.keys()) for (const f of filesIn(await (await pages.match(k)).text())) used.add(f)
+  const old = keys.filter((k) => !used.has(k.url) && !used.has(k.url.slice(self.location.origin.length)))
+  for (const k of old.slice(0, keys.length - MAX_FILES)) await cache.delete(k)
+}
+
+/** Los archivos que nombra una página (menos los de navegadores viejos). */
+const filesIn = (html) => [...new Set(html.replace(/<script[^>]*\snomodule[^>]*>/gi, '').match(/\/(?:_next\/static|lector)\/[^"'\\\s<>)]+/g) ?? [])]
+
+/** Baja los que falten. 0: alguno no se pudo bajar. 1: están, pero no se pudieron guardar. 2: están guardados. */
+async function bring(files) {
+  const cache = await open(FILES)
+  const all = await Promise.all(
+    files.map(async (u) => {
+      if (await find(cache, u)) return 2
+      try {
+        const res = await fetch(u)
+        if (!res.ok) return 0
+        const body = await res.blob() // entero: a medio bajar no sirve
+        return cache ? await cache.put(u, new Response(body, { headers: { 'content-type': res.headers.get('content-type') ?? '' } })).then(() => 2, () => 1) : 1
+      } catch {
+        return 0
+      }
+    }),
+  )
+  if (cache) await tidy(cache, files).catch(() => {})
+  return Math.min(2, ...all)
+}
+
+/** Lee la página entera. 'si': es la que tiene que ser. 'no-existe': ese QR ya no es de nadie. Null: cualquier otra cosa. */
+async function read(path, res) {
+  if (!res.ok || res.redirected || res.type !== 'basic') return null
   const html = await res.text()
-  if (!html.includes(markOf(path)) || !html.includes('</html>')) return false
-  const cache = await caches.open(PAGES)
-  await cache.delete(path)
-  await cache.put(path, new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } }))
-  await trim(cache, MAX_QR, (r) => new URL(r.url).pathname.startsWith('/qr/'))
-  return true
+  if (!html.includes('</html>')) return null
+  if (html.includes(markOf(path))) return { html, kind: 'si' }
+  return path !== DOOR && html.includes('data-sin-entrada') ? { html, kind: 'no-existe' } : null
+}
+
+/** Guarda la página si llegó bien. Devuelve si se puede mostrar y si quedó guardada. */
+async function save(path, res) {
+  const got = await read(path, res)
+  if (!got) return { show: false, kept: false }
+  const pages = await open(PAGES)
+  if (got.kind === 'no-existe') {
+    await pages?.delete(path).catch(() => {})
+    return { show: true, kept: true }
+  }
+  const files = await bring(filesIn(got.html))
+  if (files < 2 || !pages) return { show: files > 0, kept: false }
+  try {
+    await pages.put(path, new Response(got.html, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-guardada': String(Date.now()) } }))
+    await trim(pages, MAX_QR, (r) => new URL(r.url).pathname.startsWith('/qr/'))
+    return { show: true, kept: true }
+  } catch {
+    return { show: true, kept: false } // sin espacio: se muestra igual y queda la copia anterior
+  }
 }
 
 async function page(e, path) {
-  const saved = await (await caches.open(PAGES)).match(path)
   const network = fetch(e.request)
+  network.catch(() => {})
+  const saved = await find(await open(PAGES), path)
   if (!saved) {
     const res = await network
     e.waitUntil(save(path, res.clone()).catch(() => {}))
     return res
   }
+  // Se revisa entera antes de mostrarla. Si vino un error, manda a ingresar de nuevo, se cortó a la
+  // mitad o tarda demasiado, se abre la guardada: la puerta sigue validando y el QR se ve.
+  const fresh = network.then(async (res) => ((await save(path, res.clone())).show ? res : null)).catch(() => null)
+  e.waitUntil(fresh)
   const late = new Promise((ok) => setTimeout(() => ok(null), WAIT_MS))
-  if (path === '/panel/puerta') {
-    // La puerta se revisa entera antes de mostrarla: si vino un error o manda a ingresar de nuevo
-    // (la base no contestó), se abre la guardada, que sigue validando con la lista del celular.
-    const fresh = network.then(async (res) => ((await save(path, res.clone()).catch(() => false)) ? res : null)).catch(() => null)
-    e.waitUntil(fresh)
-    return (await Promise.race([fresh, late])) ?? saved
-  }
-  const fresh = network.catch(() => null)
-  e.waitUntil(fresh.then((res) => res && save(path, res.clone()).catch(() => {})))
-  const res = await Promise.race([fresh, late])
-  return res && res.status < 500 ? res.clone() : saved
+  return (await Promise.race([fresh, late])) ?? saved
 }
 
 self.addEventListener('message', (e) => {
@@ -80,18 +141,13 @@ self.addEventListener('message', (e) => {
   const { page: path, files } = e.data
   e.waitUntil(
     (async () => {
-      const cache = await caches.open(FILES)
-      const results = await Promise.all(
-        files.map(async (u) => {
-          if (await cache.match(u, { ignoreVary: true })) return true
-          const res = await fetch(u).catch(() => null)
-          if (!res?.ok) return false
-          await cache.put(u, res)
-          return true
-        }),
-      )
-      let ok = results.every(Boolean)
-      if (markOf(path)) ok = (await save(path, await fetch(path, { credentials: 'same-origin' })).catch(() => false)) && ok
+      let ok = (await bring(files)) === 2
+      if (markOf(path)) {
+        // Si se acaba de guardar al abrirla, no se pide otra vez.
+        const saved = await find(await open(PAGES), path)
+        const recent = saved && Date.now() - Number(saved.headers.get('x-guardada')) < FRESH_MS
+        if (!recent) ok = (await save(path, await fetch(path, { credentials: 'same-origin' }))).kept && ok
+      }
       e.ports[0]?.postMessage({ ok })
     })().catch(() => e.ports[0]?.postMessage({ ok: false })),
   )

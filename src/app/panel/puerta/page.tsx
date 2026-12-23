@@ -33,6 +33,9 @@ export default function DoorPage() {
   )
 }
 
+/** Cuándo se armó esta página: la puerta se da cuenta de si abrió una copia vieja. */
+const serverNow = () => Date.now()
+
 async function Door() {
   // Sin sesión va al ingreso del panel; sin rol de puerta ni de organizador, a "sin acceso".
   const user = await requireStaff('/panel/puerta', 'puerta')
@@ -58,5 +61,5 @@ async function Door() {
     )
   }
 
-  return <DoorApp events={events} staffName={firstName(user.fullName)} isOrganizer={hasRole(user, 'organizador')} />
+  return <DoorApp events={events} staffName={firstName(user.fullName)} isOrganizer={hasRole(user, 'organizador')} builtAt={serverNow()} />
 }

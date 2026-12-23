@@ -1,4 +1,4 @@
-import type { QueuedScan, SavedList, Store } from './engine'
+import type { Asked, QueuedScan, SavedList, Store } from './engine'
 
 /**
  * Lo que la puerta guarda en el celular (IndexedDB): la lista de cada fecha y los ingresos que
@@ -7,12 +7,16 @@ import type { QueuedScan, SavedList, Store } from './engine'
 
 const DB = 'rio-puerta'
 const DEVICE_KEY = 'rioPass.puerta.celular'
+const ASKED_KEY = 'rioPass.puerta.sinRespuesta'
+const ASKED_KEEP_MS = 12 * 60 * 60 * 1000
+const HUNG_MS = 3000 // en iPhone el almacenamiento a veces se cuelga sin avisar: se corta y se reabre
 const KEEP_LISTS_MS = 3 * 24 * 60 * 60 * 1000 // las listas de fechas pasadas se borran solas
 
 let opening: Promise<IDBDatabase> | null = null
 
 function open(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
+    setTimeout(() => reject(new Error('sin respuesta')), HUNG_MS)
     const req = indexedDB.open(DB, 1)
     req.onupgradeneeded = () => {
       req.result.createObjectStore('listas', { keyPath: 'eventId' })
@@ -42,6 +46,7 @@ async function run<T>(store: 'listas' | 'pendientes', mode: IDBTransactionMode, 
   const once = async () => {
     const db = await open()
     return new Promise<T>((resolve, reject) => {
+      setTimeout(() => reject(new Error('sin respuesta')), HUNG_MS)
       const tx = db.transaction(store, mode, mode === 'readwrite' ? { durability: 'strict' } : undefined)
       const req = op(tx.objectStore(store))
       tx.oncomplete = () => resolve(req.result)
@@ -63,6 +68,30 @@ export const doorStore: Store = {
   loadQueue: () => run<QueuedScan[]>('pendientes', 'readonly', (s) => s.getAll()),
   putQueue: async (scan) => void (await run('pendientes', 'readwrite', (s) => s.put(scan))),
   dropQueue: async (id) => void (await run('pendientes', 'readwrite', (s) => s.delete(id))),
+  // En localStorage porque se escribe en el acto: la página se puede recargar un instante después.
+  asked: {
+    load: (eventId) => readAsked()[eventId] ?? [],
+    save(eventId, list) {
+      try {
+        const all = readAsked()
+        if (list.length) all[eventId] = list
+        else delete all[eventId]
+        localStorage.setItem(ASKED_KEY, JSON.stringify(all))
+      } catch {
+        /* sin almacenamiento: queda en memoria */
+      }
+    },
+  },
+}
+
+function readAsked(): Record<string, Asked[]> {
+  try {
+    const all = JSON.parse(localStorage.getItem(ASKED_KEY) ?? '{}') as Record<string, Asked[]>
+    const from = Date.now() - ASKED_KEEP_MS
+    return Object.fromEntries(Object.entries(all).map(([id, list]) => [id, list.filter((a) => a.at > from)] as const).filter(([, list]) => list.length))
+  } catch {
+    return {}
+  }
 }
 
 /** Borra las listas de fechas que ya pasaron (tienen nombres de personas). */

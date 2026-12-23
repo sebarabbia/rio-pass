@@ -11,13 +11,14 @@ export type DoorPhone = {
   pending: number
   entries: number
 }
-export type DoorClash = { key: string; holder: string | null; sector: string | null; at: string; previousAt: string | null; isVoid: boolean }
-export type DoorReport = { phones: DoorPhone[]; clashes: DoorClash[]; undone: number }
+export type DoorClash = { key: string; holder: string | null; sector: string | null; at: string; previousAt: string | null; isVoid: boolean; isOld: boolean }
+export type DoorUndone = { key: string; holder: string | null; at: string; by: string | null }
+export type DoorReport = { phones: DoorPhone[]; clashes: DoorClash[]; undone: DoorUndone[] }
 
 type RawReport = {
   devices: { device: string; name: string; last_seen_at: string; tickets: number; pending: number; entries: number }[]
-  duplicates: { holder: string | null; sector: string | null; at: string; previous_at: string | null; void: boolean }[]
-  undone: number
+  duplicates: { holder: string | null; sector: string | null; at: string; previous_at: string | null; void: boolean; old: boolean }[]
+  undone: { holder: string | null; at: string; by: string | null }[]
 }
 
 const LIVE_MS = 60_000
@@ -34,7 +35,7 @@ export async function getDoorReport(eventId: string): Promise<DoorReport | null>
   for (const d of raw.devices) total.set(d.name, (total.get(d.name) ?? 0) + 1)
   const seen = new Map<string, number>()
   return {
-    undone: raw.undone,
+    undone: raw.undone.map((u, i) => ({ key: `${u.at}-${i}`, holder: u.holder, at: u.at, by: u.by })),
     phones: raw.devices.map((d) => {
       const n = (seen.get(d.name) ?? 0) + 1
       seen.set(d.name, n)
@@ -48,6 +49,6 @@ export async function getDoorReport(eventId: string): Promise<DoorReport | null>
         entries: d.entries,
       }
     }),
-    clashes: raw.duplicates.map((c, i) => ({ key: `${c.at}-${i}`, holder: c.holder, sector: c.sector, at: c.at, previousAt: c.previous_at, isVoid: c.void })),
+    clashes: raw.duplicates.map((c, i) => ({ key: `${c.at}-${i}`, holder: c.holder, sector: c.sector, at: c.at, previousAt: c.previous_at, isVoid: c.void, isOld: c.old })),
   }
 }

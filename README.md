@@ -70,7 +70,8 @@ Las migraciones en `supabase/migrations/` ya están aplicadas al proyecto `rio-p
   - `issue_invitation`: emite un QR. Organizador sin límite; RRPP solo en fechas publicadas y dentro de su cupo (`events.rrpp_invite_quota`), de forma atómica.
   - `void_ticket`: anula un QR sin usar (el RRPP solo los suyos).
   - `get_ticket_by_code`: datos públicos de un QR a partir de su código (sin email ni teléfono).
-  - `validate_access`: valida un ingreso en la puerta (QR, código o tarjeta NFC) de forma atómica.
+  - `door_scan`: valida un ingreso en la puerta (QR, código, tarjeta NFC o elegido por nombre) de forma atómica. Cada lectura lleva un identificador: repetirla devuelve la misma respuesta. `validate_access` queda por compatibilidad.
+  - `door_sync` / `door_undo` / `door_report`: lista de la fecha para validar sin conexión, deshacer un ingreso y estado de los celulares.
   - `door_stats`: contador de ingresos de la noche.
   - `deliver_reward`: entrega un premio en la puerta a partir del QR de canje, una sola vez y en su horario.
   - `rewards_catalog`, `reward_entry_events`: premios con su disponibilidad del momento y fechas para una entrada libre (públicas).
@@ -78,7 +79,7 @@ Las migraciones en `supabase/migrations/` ya están aplicadas al proyecto `rio-p
   - `get_redemption_by_code`: datos públicos de un canje a partir de su código.
   - `rewards_ranking`: ranking único de la temporada (nombre completo y puntos, sin datos de contacto).
   - `admin_rewards_ranking`, `cancel_redemption`: ranking con contacto y saldo, y cancelar un canje. Solo organizador.
-  - `search_door_guests`: busca QR de un evento por nombre del titular, solo acreditador u organizador.
+  - `door_search`: busca QR de un evento por nombre, email completo o número de compra, solo acreditador u organizador.
   - `set_user_profile`, `set_rrpp_manager`, `set_rrpp_access`, `event_rrpp_board`: perfiles, responsables y habilitación de RRPP (organizador).
   - `rrpp_event_status`: estado del RRPP en cada fecha (habilitado, cupo, tope, su QR).
   - `event_going_counts`: contador público de QR entregados por fecha.
@@ -124,6 +125,26 @@ En la web, cada fecha muestra cuántos QR se entregaron ("🔥 N ya tienen su QR
 3. Cada lectura muestra pantalla completa verde (con nombre y sector), **azul si es un RRPP**, o roja con el motivo: ya usado (y a qué hora), otra fecha, anulado, QR no válido, tarjeta bloqueada / sin asignar / no reconocida, o ya ingresó esta noche.
 4. Un **QR de canje** pone la pantalla color arena con el premio para entregar. No cuenta como ingreso. Si no corresponde, sale en rojo con el motivo: ya entregado (y a qué hora), fuera de horario, anulado o no se retira en la puerta.
 5. Los QR son de un solo uso. Las tarjetas entran una vez por noche (anti-passback). Cada ingreso queda registrado como asistencia, que es la base de los puntos (Etapa 4).
+
+### Cómo valida (y por qué no se traba)
+
+- **Con conexión manda la base**: es la única que sabe lo que leyeron los otros celulares, así que un QR leído a la vez en dos celulares entra una sola vez. Si se demora, el celular repite la misma pregunta (mismo identificador) y a los 1,5 s decide solo.
+- **Sin conexión decide el celular** con la lista de la fecha, que baja al abrir la puerta y se actualiza cada 4 segundos. Los códigos van cifrados en un solo sentido y no incluye mails. Los ingresos quedan guardados en el celular y se mandan solos cuando vuelve la señal.
+- **Si la respuesta llega tarde** y la persona ya se había apartado, no aparece un verde encima de otra: queda el aviso "Ya puede pasar: nombre", con el botón *Pasó*.
+- **Deshacer** un ingreso: el acreditador puede una vez por entrada y hasta 10 minutos después; el organizador, siempre. Queda anotado en el resumen de la fecha con el nombre de quien lo hizo.
+- **La sesión** de la puerta se renueva sola y con tiempo (`session.ts`). Si igual se vence, el celular avisa y sigue validando con la lista.
+- **Límite conocido**: dos celulares sin conexión al mismo tiempo no se pueden avisar entre ellos. Si un QR entra en los dos, sale un aviso en la puerta y en el resumen de la fecha. Se evita usando dos conexiones distintas (wifi y datos).
+- **Fuera de la noche** (antes de las 6 h previas o después de las 4 h posteriores) las lecturas son de prueba: dicen si el QR vale y no lo gastan.
+- La página de la puerta y el QR de cada invitado abren sin internet (`public/sw.js`).
+- Archivos: `puerta/engine.ts` (decisiones), `store.ts` (lo guardado en el celular), `scanner.ts` (cámara), `session.ts` (sesión y llamadas a la base), `DoorApp.tsx` (pantalla).
+
+### Antes de cada noche
+
+1. No publicar cambios desde 48 h antes.
+2. Cuatro celulares para escanear, uno para problemas y uno de repuesto, con cargador.
+3. Abrir la puerta en cada uno **con internet**, permitir la cámara y mirar que diga "En línea" con la cantidad de QR.
+4. Leer un QR de prueba en dos celulares.
+5. Dejar impresa la lista: Panel → la fecha → Resumen → *Imprimir la lista*.
 
 ## Puntos y premios (RIO REWARDS)
 
@@ -207,7 +228,7 @@ En un par de minutos el botón aparece solo en la web. Google muestra "continuar
 
 - **Vista previa en WhatsApp:** cada link (home, evento, QR) tiene una imagen 1200×630 generada en el servidor (`opengraph-image.tsx` + `lib/og.tsx`) con el flyer pasado a JPEG (los flyers se guardan en WebP y el generador no los lee).
 - **App instalable:** `app/manifest.ts` (Rio Pass) y `public/puerta.webmanifest` (Rio Puerta, abre directo en la puerta; `/puerta` redirige a `/panel/puerta`). En Android: menú de Chrome → *Agregar a pantalla de inicio*; en iPhone: Compartir → *Agregar a inicio*.
-- **Puerta:** buscar invitados por nombre (`search_door_guests`, sin acentos ni mayúsculas) para dar ingreso sin el QR, y aviso si la fecha elegida no es la de hoy.
+- **Puerta:** buscar invitados por nombre (en la lista del celular, sin acentos ni mayúsculas) para dar ingreso sin el QR, y aviso si la fecha elegida no es la de hoy.
 - **Avisos "✓ Listo"** en las acciones del panel (`components/ActionForm` + `components/Toast`).
 
 ## Deploy (Vercel)

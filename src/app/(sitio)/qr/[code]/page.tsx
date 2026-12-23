@@ -23,13 +23,15 @@ const TICKET_TAG: Record<TicketKind, string | null> = {
 // Se usa en la metadata (vista previa de WhatsApp) y en la página: una sola consulta por request.
 const getTicket = cache(async (code: string) => {
   if (!CODE_RE.test(code)) return null
-  const { data } = await createPublicClient().rpc('get_ticket_by_code', { _code: code })
-  return data?.[0] ?? null
+  const { data, error } = await createPublicClient().rpc('get_ticket_by_code', { _code: code })
+  // La base no contestó: no es lo mismo que un QR que no existe (en el celular se abre la copia guardada).
+  if (error) throw new Error('No se pudo leer el QR')
+  return data[0] ?? null
 })
 
 export async function generateMetadata({ params }: PageProps<'/qr/[code]'>): Promise<Metadata> {
   const { code } = await params
-  const ticket = await getTicket(code)
+  const ticket = await getTicket(code).catch(() => null)
   const robots = { index: false, follow: false }
   if (!ticket) return { title: 'QR no encontrado', robots }
   const kind = TICKET_KIND_LABEL[ticket.kind]
@@ -136,7 +138,8 @@ async function ActivateHint() {
 /** Link roto o incompleto (pasa al copiarlo a mano): se explica qué hacer en vez de un 404 genérico. */
 function TicketMissing() {
   return (
-    <div className="page center">
+    // `data-sin-entrada`: el celular borra la copia que tuviera guardada de este QR (public/sw.js).
+    <div className="page center" data-sin-entrada>
       <p className="kicker">QR no encontrado</p>
       <h1 className="page-title">Este QR no existe</h1>
       <p className="muted">El link está incompleto o la entrada se pasó a otra persona. Si es tuya, el QR está en Mi cuenta.</p>

@@ -6,12 +6,12 @@ import { LogoutForm } from '@/components/LogoutForm'
 import { Logo } from '@/components/Logo'
 import { formatShortDay, formatShortNight, formatTime } from '@/lib/format'
 import { nfcErrorMessage, nfcSupported, startNfcScan } from '@/lib/nfc'
-import { keepForOffline } from '@/lib/offline'
+import { keepTrying } from '@/lib/offline'
 import { formatPoints, TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
-import { createClient } from '@/lib/supabase/client'
-import { DoorEngine, fromPostgrest, type Checked, type Duplicate, type ScanMethod, type Snapshot } from './engine'
+import { DoorEngine, type Checked, type Duplicate, type Late, type ScanMethod, type Snapshot } from './engine'
 import { GuestSearch } from './GuestSearch'
 import { cameraErrorMessage, READER_WASM, Scanner, warmUpReader, type Sighting } from './scanner'
+import { askDoor, doorSession } from './session'
 import { deviceId, doorStore, forgetOldLists, sha256 } from './store'
 
 type DoorEvent = { id: string; name: string; starts_at: string; ends_at: string | null; venue: string }
@@ -58,22 +58,28 @@ const UNDO_MS = 10 * 60_000
 const CLOCK_SKEW_MS = 10_000 // diferencia tolerada entre el reloj del celular y el de la base
 const HOUR = 60 * 60 * 1000
 const EVENT_KEY = 'rioPass.puerta.evento'
+const RELOADED_KEY = 'rioPass.puerta.recargada'
+const RELOAD_AGAIN_MS = 10 * 60_000
+const COPY_MS = 60_000 // una página armada hace más que esto al abrirla salió de la copia del celular
+const OLD_PAGE_MS = 12 * 60 * 60_000
+const BAD_CLOCK_MS = 2 * 60_000 // desde cuánto se avisa que el celular está mal de hora
 
 /** El código de un canje, venga del QR (URL completa) o tipeado a mano. */
 function redemptionCode(value: string) {
   return value.replace(/^.*\/canje\//, '').replace(/[?#/].*$/, '')
 }
 
-/** "a las 01:12 h", o "hace 20 segundos" si fue recién (ahí la hora no dice nada). */
-function whenUsed(iso: string) {
-  const ago = Math.round((Date.now() - Date.parse(iso)) / 1000)
-  if (ago >= 0 && ago < 100) return `hace ${Math.max(1, ago)} segundos`
+/** "a las 01:12 h", o "hace 20 segundos" si fue hace poco (ahí la hora no dice nada). */
+function whenUsed(iso: string, offset = 0) {
+  const ago = Math.round((Date.now() + offset - Date.parse(iso)) / 1000)
+  if (ago < 100) return ago < 5 ? 'recién' : `hace ${ago} segundos`
   const night = ago > 14 * 3600 ? `el ${formatShortDay(iso).toLowerCase()} ` : ''
   return `${night}a las ${formatTime(iso)} h`
 }
 
 // ---------- Textos del resultado ----------
-function describe(r: Checked, key: number): Shown {
+/** `offset`: cuánto le falta al reloj del celular para estar en hora. */
+function describe(r: Checked, key: number, offset: number): Shown {
   if (r.result === 'permitido') {
     const kind = r.kind === 'tarjeta' ? 'Tarjeta' : r.kind ? TICKET_KIND_LABEL[r.kind as TicketKind] : null
     if (r.test) {
@@ -96,7 +102,7 @@ function describe(r: Checked, key: number): Shown {
   const by = r.previous_by ? ` · lo pasó ${r.previous_by}` : ''
   switch (r.reason) {
     case 'ya_usado':
-      return bad('Ya usado', r.previous_at ? `Entró ${whenUsed(r.previous_at)}${by}` : 'Este QR ya se usó')
+      return bad('Ya usado', r.previous_at ? `Entró ${whenUsed(r.previous_at, offset)}${by}` : 'Este QR ya se usó')
     case 'transferido':
       return bad('Ya no vale', `Esta entrada se pasó${r.holder ? ` a ${r.holder}` : ' a otra persona'}. El QR nuevo está en su mail`, null)
     case 'otro_evento':
@@ -108,7 +114,7 @@ function describe(r: Checked, key: number): Shown {
     case 'no_registrado':
       return bad('QR no válido', 'No es un QR de Rio', null)
     case 'ya_ingreso':
-      return bad('Ya ingresó', r.previous_at ? `Entró ${whenUsed(r.previous_at)}` : 'Ya entró esta noche')
+      return bad('Ya ingresó', r.previous_at ? `Entró ${whenUsed(r.previous_at, offset)}` : 'Ya entró esta noche')
     case 'bloqueada':
       return bad('Tarjeta bloqueada')
     case 'sin_asignar':
@@ -116,9 +122,9 @@ function describe(r: Checked, key: number): Shown {
     case 'no_registrada':
       return bad('Tarjeta no reconocida', 'No está cargada en el sistema', null)
     case 'no_esta_en_la_lista':
-      return warn('No está en la lista', 'Sin conexión no se puede revisar más. Buscalo por nombre o apartalo un momento.')
+      return warn('No está en la lista', 'Sin conexión no se puede revisar más. Apartalo un momento y volvé a leerlo en este celular.')
     case 'tarjeta_sin_conexion':
-      return warn('Sin conexión', 'Las tarjetas necesitan internet. Pedile su QR.')
+      return warn('Sin conexión', 'Las tarjetas necesitan internet. Volvé a apoyarla o pedile su QR.')
     case 'sin_conexion':
       return warn('Sin conexión', 'Este celular todavía no bajó la lista. Conectalo al wifi o a los datos.')
     case 'sin_sesion':
@@ -136,7 +142,7 @@ function describe(r: Checked, key: number): Shown {
  * alguna de esas, el premio figura entregado pero la persona no lo recibió. En otro momento, lo
  * entregó otro celular.
  */
-function describeCanje(r: PrizeResult, key: number, lost: Attempt[]): Shown {
+function describeCanje(r: PrizeResult, key: number, lost: Attempt[], offset: number): Shown {
   const prize = r.prize ?? 'Premio'
   if (r.result === 'permitido') {
     return { key, tone: 'prize', ms: PRIZE_MS, prize, title: 'Entregá el premio', name: r.holder, detail: 'Dale el ticket o el producto' }
@@ -153,7 +159,7 @@ function describeCanje(r: PrizeResult, key: number, lost: Attempt[]): Shown {
       if (lost.some((a) => delivered >= a.from - CLOCK_SKEW_MS && delivered <= a.to + CLOCK_SKEW_MS)) {
         return bad('Ya entregado', `${prize}: se registró recién (${formatTime(r.previous_at)} h), cuando falló la conexión. Si no se lo diste, dáselo`)
       }
-      return bad('Ya entregado', `${prize}: se entregó ${whenUsed(r.previous_at)}`)
+      return bad('Ya entregado', `${prize}: se entregó ${whenUsed(r.previous_at, offset)}`)
     }
     case 'canje_no_se_retira':
       return bad('No se retira acá', `${prize}: se usa en la web, desde su cuenta`)
@@ -202,6 +208,17 @@ function isTonight(event: DoorEvent, now: number) {
   const end = event.ends_at ? new Date(event.ends_at).getTime() : start + 10 * HOUR
   return now >= start - 6 * HOUR && now <= end + 4 * HOUR
 }
+/** Una recarga cada tanto y nada más: si no se puede anotar, no se recarga. */
+function mayReload() {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(RELOADED_KEY) ?? 0) < RELOAD_AGAIN_MS) return false
+    sessionStorage.setItem(RELOADED_KEY, String(Date.now()))
+    return true
+  } catch {
+    return false
+  }
+}
+
 function readSavedEvent() {
   try {
     return localStorage.getItem(EVENT_KEY)
@@ -211,9 +228,9 @@ function readSavedEvent() {
 }
 
 /** El motor con las piezas reales del navegador (en las pruebas se le ponen otras). */
-function createEngine(eventId: string, supabase: ReturnType<typeof createClient>) {
+function createEngine(eventId: string) {
   return new DoorEngine(eventId, {
-    rpc: async (fn, args, signal) => fromPostgrest(await supabase.rpc(fn as never, args as never).abortSignal(signal)),
+    rpc: (fn, args, signal) => doorSession.rpc(fn, args, signal),
     store: doorStore,
     device: deviceId(),
     hash: sha256,
@@ -223,11 +240,10 @@ function createEngine(eventId: string, supabase: ReturnType<typeof createClient>
   })
 }
 
-const IDLE: Snapshot = { online: true, connecting: true, tickets: null, ready: false, syncedAt: null, pending: 0, count: null, duplicates: [], blocked: null, volatile: false }
+const IDLE: Snapshot = { online: true, connecting: true, tickets: null, ready: false, syncedAt: null, pending: 0, count: null, duplicates: [], late: [], offset: 0, blocked: null, volatile: false }
 const getIdle = () => IDLE
 
-export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[]; staffName: string; isOrganizer: boolean }) {
-  const supabase = useMemo(() => createClient(), [])
+export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: DoorEvent[]; staffName: string; isOrganizer: boolean; builtAt: number }) {
   const canNfc = useSyncExternalStore(noopSubscribe, nfcSupported, () => false)
 
   // Fecha: la elegida ahora; si no, la de esta noche; si no, la última elegida en este celular o la más próxima.
@@ -262,6 +278,8 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
   const hideTimerRef = useRef<number | undefined>(undefined)
   const repeatedTimerRef = useRef<number | undefined>(undefined)
   const keyRef = useRef(0)
+  const lateRef = useRef<{ scanId: string; key: number } | null>(null) // la lectura que está en pantalla
+  const busyRef = useRef(false)
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
   const wantAwakeRef = useRef(false)
   const audioRef = useRef<AudioContext | null>(null)
@@ -269,12 +287,13 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
   // ---------- Motor: lista en el celular, validación y envío de lo pendiente ----------
   const engine = useMemo(() => {
     if (!mounted || !eventId) return null
-    return createEngine(eventId, supabase)
-  }, [mounted, eventId, supabase])
+    return createEngine(eventId)
+  }, [mounted, eventId])
   const snap = useSyncExternalStore(engine?.subscribe ?? noopSubscribe, engine?.getSnapshot ?? getIdle, getIdle)
 
   useEffect(() => {
     if (!engine) return
+    doorSession.reset() // pudo haber ingresado otra persona en este celular
     void engine.start()
     const back = () => {
       if (document.visibilityState === 'visible') engine.poke()
@@ -291,14 +310,31 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
     }
   }, [engine])
 
-  // Deja todo listo para funcionar sin internet: el lector de QR y la página misma.
+  // Deja todo listo para funcionar sin internet: el lector de QR y la página misma. Si se corta en el
+  // medio, prueba de nuevo hasta que quede: recién ahí la puerta figura lista.
+  const [prepared, setPrepared] = useState(false)
   useEffect(() => {
     void navigator.storage?.persist?.().catch(() => false)
     void forgetOldLists()
-    void warmUpReader()
-      .catch(() => {})
-      .then(() => keepForOffline([READER_WASM]))
+    void warmUpReader().catch(() => {})
+    return keepTrying([READER_WASM], () => setPrepared(true))
   }, [])
+
+  // Con mala señal se abre la copia guardada en el celular, que puede ser de otro día (o la página quedó
+  // abierta desde entonces) y no tener la fecha de hoy. Cuando la nueva ya está guardada y nadie está
+  // usando la puerta, se vuelve a cargar sola.
+  const mountedAt = useRef(0)
+  useEffect(() => {
+    mountedAt.current ||= Date.now()
+  }, [])
+  const quiet = !cameraOn && !opening && !nfcOn && !searching && !busy && !shown && !snap.pending
+  const outdated = prepared && quiet && (events.length ? wrongNight && snap.online && !snap.connecting : true)
+  const offset = snap.offset
+  useEffect(() => {
+    if (!outdated) return
+    const isCopy = mountedAt.current + offset - builtAt > COPY_MS
+    if ((isCopy || Date.now() + offset - builtAt > OLD_PAGE_MS) && mayReload()) location.reload()
+  }, [outdated, offset, builtAt])
 
   // Con ingresos sin mandar, cerrar la página pide confirmación (igual quedan guardados).
   const pending = snap.pending
@@ -388,6 +424,7 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
   const hide = useCallback(() => {
     window.clearTimeout(hideTimerRef.current)
     setShown(null)
+    lateRef.current = null
     readyAtRef.current = 0
     // El QR que se acaba de atender se ignora desde que se cierra el cartel, no desde que se leyó:
     // si sigue frente a la cámara saltaría "Ya usado" encima de lo que se acaba de validar.
@@ -410,36 +447,28 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
   const deliver = useCallback(
     async (value: string): Promise<Shown> => {
       const code = redemptionCode(value)
-      const from = Date.now()
+      const offset = engine?.getSnapshot().offset ?? 0 // para comparar con la hora de la base
+      const from = Date.now() + offset
       const lost = lostDeliveriesRef.current.get(code) ?? []
-      let data: PrizeResult | null = null
-      const ctrl = new AbortController()
-      const timer = setTimeout(() => ctrl.abort(), DELIVER_TIMEOUT_MS)
-      try {
-        const late = new Promise<never>((_, no) => ctrl.signal.addEventListener('abort', () => no(new Error('demora'))))
-        const r = await Promise.race([supabase.rpc('deliver_reward', { _event_id: eventId, _value: value }).abortSignal(ctrl.signal), late])
-        data = r.data as PrizeResult | null
-      } catch {
-        /* sin respuesta */
-      }
-      clearTimeout(timer)
+      const data = await askDoor<PrizeResult>('deliver_reward', { _event_id: eventId, _value: value }, DELIVER_TIMEOUT_MS)
       keyRef.current += 1
       if (data) {
         lostDeliveriesRef.current.delete(code)
-        return describeCanje(data, keyRef.current, lost)
+        return describeCanje(data, keyRef.current, lost, offset)
       }
       // Pudo haberse registrado igual: se recuerda para explicarlo si al reintentar ya figura entregado.
-      lostDeliveriesRef.current.set(code, [...lost, { from, to: Date.now() }])
+      lostDeliveriesRef.current.set(code, [...lost, { from, to: Date.now() + offset }])
       return { key: keyRef.current, tone: 'warn', ms: BAD_MS, title: 'Sin conexión', name: null, detail: 'No entregues el premio todavía: volvé a escanear el QR' }
     },
-    [eventId, supabase],
+    [engine, eventId],
   )
 
   // ---------- Validación ----------
   const validate = useCallback(
     async (method: ScanMethod, raw: string) => {
       const value = raw.trim()
-      if (!engine || !value) return
+      if (!engine || !value || busyRef.current) return
+      busyRef.current = true
       release(seenRef.current)
       seenRef.current.set(value, Infinity)
       readyAtRef.current = Infinity
@@ -447,6 +476,7 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
       setShown(null)
       setRepeated(null)
       setBusy(true)
+      lateRef.current = null // lo que conteste tarde la base ya no es de quien está adelante
       let s: Shown | null = null
       let again = false
       try {
@@ -457,12 +487,13 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
           if (r.reason === 'es_canje') s = await deliver(value)
           else {
             keyRef.current += 1
-            s = describe(r, keyRef.current)
+            s = describe(r, keyRef.current, engine.getSnapshot().offset)
             lateRef.current = { scanId: r.scanId, key: s.key }
           }
         }
         again = s.tone === 'warn'
       } finally {
+        busyRef.current = false
         setBusy(false)
         readyAtRef.current = 0
       }
@@ -472,18 +503,28 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
     [engine, deliver, show],
   )
 
-  // La base contestó tarde y cambia lo que se mostró: ahora sí entra.
-  const lateRef = useRef<{ scanId: string; key: number } | null>(null)
+  // La base contestó tarde y cambia lo que se mostró: ahora sí entra. Si ese cartel ya se cerró, puede
+  // haber otra persona adelante: no se muestra el verde, queda un aviso con el nombre.
   useEffect(() => {
     if (!engine) return
     return engine.onLate((scanId, r) => {
-      if (lateRef.current?.scanId !== scanId) return
+      if (lateRef.current?.scanId !== scanId) return false
       const key = lateRef.current.key
+      lateRef.current = null
       setLog((prev) => prev.filter((l) => l.key !== key))
       keyRef.current += 1
-      show(describe(r, keyRef.current))
+      show(describe(r, keyRef.current, engine.getSnapshot().offset))
+      return true
     })
   }, [engine, show])
+
+  /** Pasó la persona que se había apartado: queda en el registro como cualquier ingreso. */
+  function onLatePassed(l: Late) {
+    keyRef.current += 1
+    const entry = describe(l.result, keyRef.current, snap.offset)
+    setLog((prev) => [{ ...entry, at: Date.now() }, ...prev].slice(0, 30))
+    engine?.dismissLate(l.id)
+  }
 
   // Un QR que entró por dos celulares mientras no había conexión.
   const clashes = snap.duplicates.length
@@ -642,9 +683,10 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
 
   function onManual(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busyRef.current) return
     unlockAudio()
     const input = e.currentTarget.elements.namedItem('code') as HTMLInputElement
-    const value = input.value
+    const value = input.value.replace(/^\s*ticket:/i, '') // el identificador interno no es un código
     input.value = ''
     input.blur()
     void validate('manual', value)
@@ -657,14 +699,19 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
     if (r === 'ok') setLog((prev) => prev.map((l) => (l.key === entry.key ? { ...l, undone: true } : l)))
     else
       setNotice(
-        r === 'sin_conexion' ? 'Para deshacer hace falta conexión. Probá en un momento.' : r === 'fuera_de_plazo' ? 'Pasaron más de 10 minutos: lo puede deshacer un organizador.' : 'No se pudo deshacer.',
+        {
+          sin_conexion: 'Para deshacer hace falta conexión. Probá en un momento.',
+          fuera_de_plazo: 'Pasaron más de 10 minutos: lo puede deshacer un organizador.',
+          ya_se_deshizo: 'Esa entrada ya se deshizo una vez: ahora la tiene que deshacer un organizador.',
+          error: 'No se pudo deshacer.',
+        }[r],
       )
   }
 
   if (events.length === 0) {
     return (
-      <main className="door-app" data-puerta="sin-fechas">
-        <DoorTop staffName={staffName} isOrganizer={isOrganizer} pending={0} />
+      <main className="door-app" data-puerta="sin-fechas" data-lector={READER_WASM}>
+        <DoorTop staffName={staffName} isOrganizer={isOrganizer} pending={0} online />
         <div className="empty">
           <p className="empty-title">No hay fechas publicadas</p>
           <p>Cuando se publique la próxima, la vas a poder elegir acá.</p>
@@ -673,11 +720,33 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
     )
   }
 
-  const status = <DoorStatus snap={snap} />
+  const status = <DoorStatus snap={snap} prepared={prepared} />
+  // Se ven igual con la cámara abierta: tapados no sirven.
+  const alerts = (
+    <>
+      {snap.blocked === 'sesion' && (
+        <p className="door-warning" role="alert">
+          Se venció la sesión en este celular. <Link href="/panel/ingresar?next=/panel/puerta">Ingresá de nuevo</Link>
+        </p>
+      )}
+      {snap.volatile && pending > 0 && (
+        <p className="door-warning" role="alert">
+          No cierres esta página: hay ingresos sin mandar y este celular no los puede guardar.
+        </p>
+      )}
+    </>
+  )
+  const toAttend = (
+    <>
+      <LateList items={snap.late} onPassed={onLatePassed} />
+      <Duplicates items={snap.duplicates} onDismiss={(id) => engine?.dismissDuplicate(id)} />
+    </>
+  )
 
   return (
-    <main className="door-app" data-puerta="lista">
-      <DoorTop staffName={staffName} isOrganizer={isOrganizer} pending={pending} />
+    // `data-lector`: public/sw.js guarda también lo que figura acá (ver ahí).
+    <main className="door-app" data-puerta="lista" data-lector={READER_WASM}>
+      <DoorTop staffName={staffName} isOrganizer={isOrganizer} pending={pending} online={snap.online} />
 
       <label className="door-event">
         <span className="label">Fecha</span>
@@ -695,22 +764,18 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
           Esta fecha no es la de hoy: podés probar, pero los QR no se gastan.
         </p>
       )}
-      {snap.blocked === 'sesion' && (
+      {Math.abs(snap.offset) > BAD_CLOCK_MS && (
         <p className="door-warning" role="alert">
-          Se venció la sesión en este celular. <Link href="/panel/ingresar?next=/panel/puerta">Ingresá de nuevo</Link>
+          La hora de este celular está mal. Ponela en automático en los ajustes.
         </p>
       )}
-      {snap.volatile && pending > 0 && (
-        <p className="door-warning" role="alert">
-          No cierres esta página: hay ingresos sin mandar y este celular no los puede guardar.
-        </p>
-      )}
-      {!cameraOn && <Duplicates items={snap.duplicates} onDismiss={(id) => engine?.dismissDuplicate(id)} />}
+      {!cameraOn && alerts}
+      {!cameraOn && toAttend}
 
       <div className="door-now">
         <div className="door-count" aria-live="polite">
           <span className="door-count-value">{snap.count ?? '–'}</span>
-          <span className="door-count-label">ingresos</span>
+          <span className="door-count-label">{snap.count === 1 ? 'ingreso' : 'ingresos'}</span>
         </div>
         {status}
       </div>
@@ -722,9 +787,10 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
           <>
             <div className="door-camera-top">
               <p className="door-camera-count">
-                <strong>{snap.count ?? '–'}</strong> ingresos
+                <strong>{snap.count ?? '–'}</strong> {snap.count === 1 ? 'ingreso' : 'ingresos'}
               </p>
               {status}
+              {alerts}
             </div>
             {(busy || opening || recovering || repeated === 'qr') && (
               <span className="door-busy">{opening || recovering ? 'Abriendo la cámara…' : busy ? 'Validando…' : 'Ese QR ya se leyó'}</span>
@@ -742,7 +808,7 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
                 Cerrar
               </button>
             </div>
-            <Duplicates items={snap.duplicates} onDismiss={(id) => engine?.dismissDuplicate(id)} />
+            <div className="door-camera-alerts">{toAttend}</div>
           </>
         )}
       </div>
@@ -807,6 +873,8 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
           version={snap}
           onClose={() => openSearch(false)}
           onAdmit={async (ticketId) => {
+            // Si se está validando otra lectura, primero termina esa: si no, el verde sería de otra persona.
+            while (Date.now() < readyAtRef.current) await new Promise((ok) => setTimeout(ok, 50))
             await validate('manual', `ticket:${ticketId}`)
           }}
         />
@@ -817,17 +885,36 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
 }
 
 /** Conexión y lista, en una línea: lo que hay que mirar antes de abrir la puerta. */
-function DoorStatus({ snap }: { snap: Snapshot }) {
+function DoorStatus({ snap, prepared }: { snap: Snapshot; prepared: boolean }) {
   const left = snap.pending ? ` · ${snap.pending} por mandar` : ''
   if (snap.tickets === null) {
     return <span className={`door-status ${snap.online ? 'is-wait' : 'is-bad'}`}>{snap.online ? 'Bajando la lista…' : 'Sin conexión y sin lista'}</span>
   }
   if (snap.connecting && !snap.blocked) return <span className="door-status is-wait">Conectando…{left}</span>
+  if (snap.blocked === 'sesion') return <span className="door-status is-off">Sesión vencida, sigue validando{left}</span>
   if (!snap.online || snap.blocked) return <span className="door-status is-off">Sin conexión, sigue validando{left}</span>
+  if (!prepared) return <span className="door-status is-wait">Guardando la puerta en el celular…{left}</span>
   return (
     <span className={`door-status ${snap.ready ? 'is-on' : 'is-wait'}`}>
       En línea · {snap.tickets} QR en la lista{left}
     </span>
+  )
+}
+
+/** Se le dijo que espere y al final su entrada estaba bien. */
+function LateList({ items, onPassed }: { items: Late[]; onPassed: (l: Late) => void }) {
+  if (!items.length) return null
+  return (
+    <div className="door-clash is-ok" role="status">
+      {items.map((l) => (
+        <p key={l.id} className="door-late">
+          <strong>Ya puede pasar: {l.result.holder ?? 'la persona que apartaste'}</strong>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPassed(l)}>
+            Pasó
+          </button>
+        </p>
+      ))}
+    </div>
   )
 }
 
@@ -837,8 +924,12 @@ function Duplicates({ items, onDismiss }: { items: Duplicate[]; onDismiss: (id: 
   return (
     <div className="door-clash" role="alert">
       <p>
-        <strong>Un QR entró dos veces{d.holder ? `: ${d.holder}` : ''}</strong>
+        <strong>
+          {d.old ? 'Entró un QR que ya no valía' : 'Un QR entró dos veces'}
+          {d.holder ? `: ${d.holder}` : ''}
+        </strong>
         {d.previousAt ? ` (${formatTime(d.previousAt)} y ${formatTime(d.at)} h)` : ''}. Pasó mientras no había conexión.
+        {d.old && !d.previousAt ? ' La entrada se había pasado a otra persona, que puede entrar.' : ''}
       </p>
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => onDismiss(d.id)}>
         Entendido{items.length > 1 ? ` (1 de ${items.length})` : ''}
@@ -882,7 +973,7 @@ function ResultScreen({ shown, onClose }: { shown: Shown; onClose: () => void })
   )
 }
 
-function DoorTop({ staffName, isOrganizer, pending }: { staffName: string; isOrganizer: boolean; pending: number }) {
+function DoorTop({ staffName, isOrganizer, pending, online }: { staffName: string; isOrganizer: boolean; pending: number; online: boolean }) {
   return (
     <header className="door-top">
       <div className="brand">
@@ -892,7 +983,13 @@ function DoorTop({ staffName, isOrganizer, pending }: { staffName: string; isOrg
         {staffName && <span className="door-staff">{staffName}</span>}
       </div>
       {isOrganizer ? (
-        <Link href="/panel/eventos" className="nav-link">
+        <Link
+          href="/panel/eventos"
+          className="nav-link"
+          onClick={(e) => {
+            if (pending && !confirm(`Falta mandar ${pending === 1 ? '1 ingreso' : `${pending} ingresos`}. Se manda igual, pero no cierres la página. ¿Salir de la puerta?`)) e.preventDefault()
+          }}
+        >
           Panel
         </Link>
       ) : (
@@ -902,6 +999,11 @@ function DoorTop({ staffName, isOrganizer, pending }: { staffName: string; isOrg
           ask={() => {
             if (pending) {
               alert('Hay ingresos que todavía no se mandaron. Esperá a que vuelva la conexión para salir.')
+              return false
+            }
+            // Salir borra la lista del celular: sin conexión quedaría sin validar y sin poder volver a ingresar.
+            if (!online) {
+              alert('Sin conexión no se puede salir. Probá cuando vuelva la señal.')
               return false
             }
             return confirm('¿Salir de la puerta en este celular? Para volver hay que ingresar de nuevo.')

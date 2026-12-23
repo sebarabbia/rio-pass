@@ -1,10 +1,17 @@
+import jsQR from 'jsqr'
+import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
+
 /**
  * Cámara y lector de QR de la puerta.
  *
  * - Pide buena resolución: por defecto los celulares dan 640x480 y un QR a 40 cm no se llega a leer.
  * - Lee con ZXing (viene con la app, funciona sin internet) y, en Android, además con el lector del
  *   sistema. Si uno no ve el QR, lo ve el otro. Si ZXing no puede arrancar, queda jsQR.
+ * - Empieza a leer con el primer lector que esté listo: no espera a que se bajen los demás.
  * - Se recupera sola: si el celular se bloqueó, entró una llamada o la cámara se congeló, la reabre.
+ *
+ * Los lectores se importan de entrada (no cuando hacen falta) para que queden guardados junto con
+ * la página y funcionen sin internet.
  */
 
 type DetectedBarcode = { rawValue: string; boundingBox?: DOMRectReadOnly }
@@ -22,42 +29,41 @@ export const READER_WASM = '/lector/zxing_reader-3.1.9.wasm'
 const SIDE = 800 // lado del cuadro que se analiza (el centro de la imagen)
 const PAUSE_MS = 45 // respiro entre lecturas: unas 15 por segundo sin calentar el celular
 const FROZEN_MS = 2500
+const READER_WAIT_MS = 6000 // si ZXing no terminó de bajar en este tiempo, mientras tanto lee jsQR
+const HUNG_MS = 1500 // un lector que no contesta en este tiempo se deja de usar
+const REOPEN_MS = [0, 400, 1200] // reintentos al reabrir la cámara
 
 const offCenter = (canvas: HTMLCanvasElement, x: number, y: number) => Math.hypot(x - canvas.width / 2, y - canvas.height / 2) / (canvas.width / 2)
 
 let zxing: Promise<Decode> | null = null
 
-/** Prepara el lector. Se llama al abrir la puerta, así la primera lectura no espera. */
+/** Prepara el lector principal. Se llama al abrir la puerta, así la primera lectura no espera. */
 export function warmUpReader(): Promise<Decode> {
   zxing ??= (async () => {
-    try {
-      const { prepareZXingModule, readBarcodes } = await import('zxing-wasm/reader')
-      await prepareZXingModule({ overrides: { locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? READER_WASM : prefix + path) }, fireImmediately: true })
-      const decode: Decode = async (canvas, ctx) => {
-        const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
-        const found = await readBarcodes(image, { formats: ['QRCode'], tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: 4 })
-        return found
-          .filter((f) => f.isValid && f.text)
-          .map(({ text, position: p }) => ({
-            text,
-            off: offCenter(canvas, (p.topLeft.x + p.topRight.x + p.bottomLeft.x + p.bottomRight.x) / 4, (p.topLeft.y + p.topRight.y + p.bottomLeft.y + p.bottomRight.y) / 4),
-          }))
-      }
-      return decode
-    } catch {
-      const jsQR = (await import('jsqr')).default
-      const decode: Decode = async (canvas, ctx) => {
-        const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
-        const found = jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' })
-        return found?.data ? [{ text: found.data, off: 0 }] : []
-      }
-      return decode
+    await prepareZXingModule({ overrides: { locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? READER_WASM : prefix + path) }, fireImmediately: true })
+    const decode: Decode = async (canvas, ctx) => {
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      const found = await readBarcodes(image, { formats: ['QRCode'], tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: 4 })
+      return found
+        .filter((f) => f.isValid && f.text)
+        .map(({ text, position: p }) => ({
+          text,
+          off: offCenter(canvas, (p.topLeft.x + p.topRight.x + p.bottomLeft.x + p.bottomRight.x) / 4, (p.topLeft.y + p.topRight.y + p.bottomLeft.y + p.bottomRight.y) / 4),
+        }))
     }
+    return decode
   })().catch((e) => {
     zxing = null // que se pueda volver a intentar
     throw e
   })
   return zxing
+}
+
+/** El de repuesto: más lento, pero no necesita bajar nada. */
+const spareReader: Decode = async (canvas, ctx) => {
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const found = jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' })
+  return found?.data ? [{ text: found.data, off: 0 }] : []
 }
 
 async function nativeReader(): Promise<Decode | null> {
@@ -92,6 +98,8 @@ export class Scanner {
   private torch: boolean | null = null
   private restarting = false
   private watch: ReturnType<typeof setInterval> | undefined
+  /** Los lectores listos. Se suman a medida que terminan de prepararse. */
+  private readers: { own: Decode | null; native: Decode | null } = { own: null, native: null }
 
   constructor(video: HTMLVideoElement, on: ScannerEvents) {
     this.video = video
@@ -102,9 +110,12 @@ export class Scanner {
     const session = ++this.session
     await this.openCamera(session)
     if (session !== this.session) return
-    const [own, native] = await Promise.all([warmUpReader(), nativeReader()])
+    const own = warmUpReader().then((d) => void (this.readers.own = d)).catch(() => {})
+    const native = nativeReader().then((d) => void (this.readers.native = d))
+    // Alcanza con uno. Si ninguno está listo a tiempo (el archivo no termina de bajar), arranca el de repuesto.
+    await Promise.race([own, native.then(() => (this.readers.native ? undefined : own)), new Promise((ok) => setTimeout(ok, READER_WAIT_MS))])
     if (session !== this.session) return
-    void this.loop(session, own, native)
+    void this.loop(session)
     this.watchOver(session)
     document.addEventListener('visibilitychange', this.onVisible)
     window.addEventListener('pageshow', this.onVisible)
@@ -136,6 +147,8 @@ export class Scanner {
   }
 
   private async openCamera(session: number) {
+    // Primero se suelta la anterior: si no, el navegador devuelve la misma imagen congelada.
+    this.closeCamera()
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
@@ -144,7 +157,6 @@ export class Scanner {
       stream.getTracks().forEach((t) => t.stop())
       return
     }
-    this.closeCamera()
     this.stream = stream
     const track = stream.getVideoTracks()[0]
     const caps = (track.getCapabilities?.() ?? {}) as TorchCaps
@@ -152,8 +164,10 @@ export class Scanner {
     if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {})
     const wasOn = this.torch === true
     this.torch = caps.torch ? false : null
-    track.addEventListener('ended', () => void this.restart(session))
-    track.addEventListener('mute', () => setTimeout(() => track.muted && void this.restart(session), 1500))
+    // Los avisos de una cámara que ya se reemplazó no cuentan: reabrirían la nueva una y otra vez.
+    const current = () => this.stream === stream
+    track.addEventListener('ended', () => current() && void this.restart(session))
+    track.addEventListener('mute', () => setTimeout(() => current() && track.muted && void this.restart(session), 1500))
     this.video.srcObject = stream
     await this.video.play()
     if (wasOn && this.torch !== null) await this.setTorch(true)
@@ -170,18 +184,26 @@ export class Scanner {
     if (session !== this.session || this.restarting || document.visibilityState !== 'visible') return
     this.restarting = true
     this.on.onState({ torch: this.torch, recovering: true })
-    try {
-      await this.openCamera(session)
-    } catch (err) {
-      if (session === this.session) this.on.onLost(err)
-    } finally {
-      this.restarting = false
+    let error: unknown = null
+    for (const ms of REOPEN_MS) {
+      if (ms) await new Promise((ok) => setTimeout(ok, ms))
+      if (session !== this.session) break
+      try {
+        await this.openCamera(session)
+        error = null
+        break
+      } catch (err) {
+        error = err
+        if (err instanceof Error && err.name === 'NotAllowedError') break // le sacaron el permiso: insistir no sirve
+      }
     }
+    this.restarting = false
+    if (error && session === this.session) this.on.onLost(error)
   }
 
   private onVisible = () => {
-    if (document.visibilityState !== 'visible' || !this.stream) return
-    const track = this.stream.getVideoTracks()[0]
+    if (document.visibilityState !== 'visible' || this.restarting) return
+    const track = this.stream?.getVideoTracks()[0]
     if (!track || track.readyState === 'ended' || track.muted) void this.restart(this.session)
     else if (this.video.paused) void this.video.play().catch(() => this.restart(this.session))
   }
@@ -207,7 +229,25 @@ export class Scanner {
     }, 1000)
   }
 
-  private async loop(session: number, own: Decode, native: Decode | null) {
+  /** El lector del celular se puede quedar colgado sin avisar: la fila no puede esperarlo. */
+  private async inTime(found: Promise<Sighting[]>, onHung: () => void): Promise<Sighting[]> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<Sighting[]>((ok) => {
+      timer = setTimeout(() => {
+        onHung()
+        ok([])
+      }, HUNG_MS)
+    })
+    try {
+      return await Promise.race([found, late])
+    } catch {
+      return []
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private async loop(session: number) {
     const canvas = document.createElement('canvas')
     const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: false })
     if (!ctx) return
@@ -222,8 +262,11 @@ export class Scanner {
           if (canvas.width !== out) canvas.width = canvas.height = out
           ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, out, out)
           // Un lector por cuadro, por turnos: el de Android a veces devuelve vacío sin avisar que no anda.
-          const decode = native && turn++ % 2 === 0 ? native : own
-          const codes = await decode(canvas, ctx).catch(() => [])
+          const { own, native } = this.readers
+          const decode = native && (!own || turn++ % 2 === 0) ? native : (own ?? spareReader)
+          const codes = await this.inTime(decode(canvas, ctx), () => {
+            if (decode === native) this.readers.native = null
+          })
           if (codes.length && session === this.session) await this.on.onCodes(codes.sort((a, b) => a.off - b.off))
         } catch {
           /* cuadro ilegible: se sigue */

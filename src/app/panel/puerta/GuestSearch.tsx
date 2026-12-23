@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatTime } from '@/lib/format'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
-import { createClient } from '@/lib/supabase/client'
 import type { DoorEngine, ListRow, Snapshot } from './engine'
+import { askDoor } from './session'
 
 type Guest = { id: string; holder: string | null; sector: string | null; kind: TicketKind; status: string; usedAt: string | null; issuer: string | null; position: number | null }
+type Found = { id: string; holder: string | null; sector: string | null; kind: TicketKind; status: string; used_at: string | null; issuer: string | null; order_position: number | null }
 const SHOWN = 30
+const SEARCH_TIMEOUT_MS = 5000
 
 const fromRow = (r: ListRow): Guest => ({ id: r[0], holder: r[2], sector: r[3], kind: r[4] as TicketKind, status: r[5], usedAt: r[6], issuer: r[8], position: r[9] })
 
@@ -26,7 +28,6 @@ const needsServer = (q: string) => q.includes('@') || /\d/.test(q)
  * aparecen mientras se escribe y sin conexión. "Dar ingreso" valida igual que si lo escanearan.
  */
 export function GuestSearch({ eventId, engine, version, onAdmit, onClose }: { eventId: string; engine: DoorEngine; version: Snapshot; onAdmit: (ticketId: string) => Promise<void>; onClose: () => void }) {
-  const supabase = useMemo(() => createClient(), [])
   const [query, setQuery] = useState('')
   const [remote, setRemote] = useState<{ query: string; guests: Guest[] | null } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -47,18 +48,23 @@ export function GuestSearch({ eventId, engine, version, onAdmit, onClose }: { ev
     if (!ask) return
     const ctrl = new AbortController()
     const timer = setTimeout(async () => {
-      const { data, error } = await supabase.rpc('door_search', { _event_id: eventId, _query: term }).abortSignal(ctrl.signal)
+      const data = await askDoor<Found[]>('door_search', { _event_id: eventId, _query: term }, SEARCH_TIMEOUT_MS, ctrl.signal)
       if (ctrl.signal.aborted) return
       setRemote({
         query: term,
-        guests: error ? null : data.map((g) => ({ id: g.id, holder: g.holder, sector: g.sector, kind: g.kind, status: g.status, usedAt: g.used_at, issuer: g.issuer, position: g.order_position })),
+        guests:
+          data?.map((g) => {
+            // Si está en la lista del celular, vale lo que sabe la puerta (un ingreso sin mandar, una respuesta perdida).
+            const mine = engine.row(g.id)
+            return mine ? fromRow(mine) : { id: g.id, holder: g.holder, sector: g.sector, kind: g.kind, status: g.status, usedAt: g.used_at, issuer: g.issuer, position: g.order_position }
+          }) ?? null,
       })
     }, 300)
     return () => {
       clearTimeout(timer)
       ctrl.abort()
     }
-  }, [ask, term, eventId, supabase, version.count])
+  }, [ask, term, eventId, engine, version.count])
 
   const guests = ask ? (remote?.query === term ? remote.guests?.slice(0, SHOWN) : undefined) : local?.rows.map(fromRow)
   const failed = ask && remote?.query === term && remote.guests === null

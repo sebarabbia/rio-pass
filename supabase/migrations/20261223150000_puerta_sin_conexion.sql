@@ -20,13 +20,17 @@ alter table public.access_scans
   add column client_id uuid,
   add column device uuid,
   add column offline boolean not null default false,
-  add column response jsonb;
+  add column response jsonb,
+  add column undone_by uuid references public.profiles (id) on delete set null,
+  add column undone_at timestamptz;
 comment on column public.access_scans.client_id is 'Identificador que pone el celular a cada lectura: un reintento no se registra dos veces.';
 comment on column public.access_scans.device is 'Celular desde el que se leyó.';
 comment on column public.access_scans.offline is 'El celular lo decidió con su lista, sin conexión, y lo mandó después.';
 comment on column public.access_scans.response is 'Lo que se le contestó al celular: se repite igual si vuelve a preguntar.';
+comment on column public.access_scans.undone_by is 'Quién deshizo este ingreso (reason = deshecho).';
 create unique index access_scans_client_id_key on public.access_scans (client_id) where client_id is not null;
-create index access_scans_duplicados_idx on public.access_scans (event_id) where reason = 'duplicado';
+create index access_scans_avisos_idx on public.access_scans (event_id, reason) where reason in ('duplicado', 'qr_viejo', 'deshecho');
+create index access_scans_undone_by_idx on public.access_scans (undone_by) where undone_by is not null;
 
 -- Los cambios de una fecha desde la última vez que preguntó el celular.
 create index tickets_event_updated_idx on public.tickets (event_id, updated_at);
@@ -109,9 +113,10 @@ revoke all on function private.door_window(uuid) from public;
 -- `_client_id`: identificador de la lectura (null: un celular con la versión anterior de la página).
 -- `_offline`:   el celular ya lo dejó pasar con su lista; acá se registra. Nunca vuelve atrás.
 -- `_at`:        hora real de la lectura sin conexión.
+-- `_code_hash`: código (cifrado) del QR que se leyó sin conexión: si era uno viejo, no gasta la entrada.
 create function private.door_check(
   _event_id uuid, _method public.scan_method, _value text,
-  _client_id uuid, _device uuid, _offline boolean, _at timestamptz
+  _client_id uuid, _device uuid, _offline boolean, _at timestamptz, _code_hash text
 )
 returns jsonb
 language plpgsql
@@ -143,7 +148,10 @@ declare
   _response jsonb;
   _event_status public.event_status;
   _live boolean;
+  _opens timestamptz;
+  _closes timestamptz;
   _previous_by text;
+  _previous_scan text;
   _prior record;
 begin
   if _uid is null or not (private.has_role('acreditador') or private.has_role('organizador')) then
@@ -153,11 +161,15 @@ begin
   if not found then
     raise exception 'evento_inexistente';
   end if;
+  select w.opens_at, w.closes_at into _opens, _closes from private.door_window(_event_id) w;
   if _offline then
-    -- La hora del celular, sin dejar que un reloj mal puesto la mande al futuro ni a otra noche.
-    _when := least(now(), greatest(coalesce(_at, now()), now() - interval '18 hours'));
+    -- La hora del celular, sin dejar que un reloj mal puesto la saque de la noche. Se registra
+    -- aunque llegue días después (un celular que se quedó sin batería): esa persona entró.
+    _when := least(now(), _closes, greatest(coalesce(_at, now()), _opens));
+    _live := now() >= _opens;
+  else
+    _live := now() between _opens and _closes;
   end if;
-  select _when between w.opens_at and w.closes_at into _live from private.door_window(_event_id) w;
 
   -- Un reintento de la misma lectura espera a la primera y recibe la misma respuesta.
   if _client_id is not null then
@@ -181,8 +193,9 @@ begin
       return jsonb_build_object('result', 'rechazado', 'reason', 'es_canje', 'count', _count);
     end if;
 
-    if _raw ~ '^ticket:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
-      -- Elegido por nombre en la lista del celular (alguien que no puede mostrar el QR).
+    if (_method = 'manual' or _offline) and _raw ~ '^ticket:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
+      -- Elegido por nombre en la lista del celular (alguien que no puede mostrar el QR). Leído con
+      -- la cámara no vale: cualquiera podría armar un QR con el número interno de una entrada.
       select * into _ticket from public.tickets where id = substr(_raw, 8)::uuid for update;
     else
       _code := regexp_replace(regexp_replace(_raw, '^.*/qr/', ''), '[?#/].*$', '');
@@ -206,20 +219,40 @@ begin
       select coalesce(_ticket.holder_name, p.full_name) into _holder from public.profiles p where p.id = _ticket.user_id;
       _holder := coalesce(_holder, _ticket.holder_name);
       select name into _sector from public.ticket_types where id = _ticket.ticket_type_id;
+      if _person is not null then
+        -- De a una lectura por persona: su tarjeta y su pase leídos a la vez no entran los dos.
+        perform pg_advisory_xact_lock(hashtextextended('persona:' || _event_id::text || ':' || _person::text, 0));
+      end if;
+      if _ticket.kind = 'rrpp' and _ticket.status = 'valido' then
+        select s.created_at, left(s.client_id::text, 8) into _previous_at, _previous_scan
+        from public.access_scans s
+        where s.event_id = _event_id and s.user_id = _person and s.method = 'nfc' and s.result = 'permitido'
+        order by s.created_at limit 1;
+      end if;
 
       if _ticket.event_id <> _event_id then
+        _previous_at := null;
         _reason := 'otro_evento';
         select name into _other_event from public.events where id = _ticket.event_id;
       elsif _event_status = 'cancelado' and not _offline then
+        _previous_at := null;
         _reason := 'evento_cancelado';
-      elsif _ticket.status = 'valido' and _ticket.kind = 'rrpp' and not _offline and exists (
+      elsif _previous_at is not null and not _offline then
         -- El pase es para el RRPP: si ya entró con su tarjeta, no deja pasar a otra persona.
-        select 1 from public.access_scans s
-        where s.event_id = _event_id and s.user_id = _person and s.method = 'nfc' and s.result = 'permitido'
-      ) then
         _reason := 'ya_ingreso';
-        select min(s.created_at) into _previous_at from public.access_scans s
-        where s.event_id = _event_id and s.user_id = _person and s.method = 'nfc' and s.result = 'permitido';
+      elsif _previous_at is not null then
+        -- Entró con la tarjeta y su pase pasó por un celular sin conexión: entraron dos.
+        update public.tickets set status = 'usado', used_at = _when, used_by = _uid where id = _ticket.id and _live;
+        _result := 'permitido';
+        _reason := 'duplicado';
+      elsif _ticket.status <> 'anulado' and _offline and _code_hash is not null and exists (
+        select 1 from private.ticket_old_codes o where o.code_hash = _code_hash and o.ticket_id = _ticket.id
+      ) then
+        -- Entró con el QR de antes de pasar la entrada (el celular no se había enterado). La entrada
+        -- es de la otra persona: si todavía no pasó, sigue valiendo.
+        _result := 'permitido';
+        _reason := 'qr_viejo';
+        _previous_at := _ticket.used_at;
       elsif _ticket.status = 'valido' then
         if _live then
           update public.tickets set status = 'usado', used_at = _when, used_by = _uid where id = _ticket.id;
@@ -235,6 +268,9 @@ begin
       else
         _reason := 'ya_usado';
         _previous_at := _ticket.used_at;
+        -- Si esa lectura salió del mismo celular y nunca recibió la respuesta, sabe que es la misma persona.
+        select left(s.client_id::text, 8) into _previous_scan from public.access_scans s
+        where s.ticket_id = _ticket.id and s.result = 'permitido' and s.reason is null order by s.id desc limit 1;
       end if;
       if _previous_at is not null and _ticket.used_by is not null then
         select private.short_name(p.full_name) into _previous_by from public.profiles p where p.id = _ticket.used_by;
@@ -259,13 +295,15 @@ begin
         _reason := 'sin_asignar';
       else
         _person := _card.user_id;
+        perform pg_advisory_xact_lock(hashtextextended('persona:' || _event_id::text || ':' || _person::text, 0));
         -- Una vez por noche: con la tarjeta o con su pase. Una entrada que compró para otra
         -- persona no cuenta (antes lo dejaba afuera si su invitado llegaba primero).
-        select min(s.created_at) into _previous_at
+        select s.created_at, left(s.client_id::text, 8) into _previous_at, _previous_scan
         from public.access_scans s
         left join public.tickets t on t.id = s.ticket_id
         where s.event_id = _event_id and s.user_id = _person and s.result = 'permitido'
-          and (s.method = 'nfc' or t.kind = 'rrpp');
+          and (s.method = 'nfc' or t.kind = 'rrpp')
+        order by s.created_at limit 1;
         if _previous_at is not null then
           _reason := 'ya_ingreso';
         else
@@ -348,6 +386,7 @@ begin
     'sector', _sector,
     'previous_at', _previous_at,
     'previous_by', _previous_by,
+    'previous_scan', _previous_scan,
     'other_event', _other_event,
     'points', _points,
     'rrpp', _is_rrpp,
@@ -361,7 +400,7 @@ begin
   return _response || jsonb_build_object('count', _count);
 end;
 $$;
-revoke all on function private.door_check(uuid, public.scan_method, text, uuid, uuid, boolean, timestamptz) from public;
+revoke all on function private.door_check(uuid, public.scan_method, text, uuid, uuid, boolean, timestamptz, text) from public;
 
 -- La versión anterior de la página (un celular que la dejó abierta) sigue andando igual.
 create or replace function public.validate_access(_event_id uuid, _method public.scan_method, _value text)
@@ -370,26 +409,27 @@ language sql
 security definer
 set search_path = ''
 as $$
-  select private.door_check(_event_id, _method, _value, null, null, false, null)
+  select private.door_check(_event_id, _method, _value, null, null, false, null, null)
 $$;
 
 create function public.door_scan(
   _event_id uuid, _method public.scan_method, _value text,
-  _client_id uuid, _device uuid default null, _offline boolean default false, _at timestamptz default null
+  _client_id uuid, _device uuid default null, _offline boolean default false, _at timestamptz default null, _code_hash text default null
 )
 returns jsonb
 language sql
 security definer
 set search_path = ''
 as $$
-  select private.door_check(_event_id, _method, _value, _client_id, _device, coalesce(_offline, false), _at)
+  select private.door_check(_event_id, _method, _value, _client_id, _device, coalesce(_offline, false), _at, _code_hash)
 $$;
 comment on function public.door_scan is 'Valida un ingreso. Repetir la llamada con el mismo _client_id devuelve la misma respuesta. Solo acreditador u organizador.';
-revoke all on function public.door_scan(uuid, public.scan_method, text, uuid, uuid, boolean, timestamptz) from public, anon;
-grant execute on function public.door_scan(uuid, public.scan_method, text, uuid, uuid, boolean, timestamptz) to authenticated;
+revoke all on function public.door_scan(uuid, public.scan_method, text, uuid, uuid, boolean, timestamptz, text) from public, anon;
+grant execute on function public.door_scan(uuid, public.scan_method, text, uuid, uuid, boolean, timestamptz, text) to authenticated;
 
 -- ------------------------------------------------------------ Deshacer un ingreso marcado por error
--- El mismo celular, dentro de los 10 minutos, o un organizador en cualquier momento. Queda anotado.
+-- El mismo celular, dentro de los 10 minutos y una sola vez por entrada, o un organizador en
+-- cualquier momento. Queda anotado quién y cuándo, y el organizador lo ve en el resumen.
 create function public.door_undo(_client_id uuid, _device uuid)
 returns jsonb
 language plpgsql
@@ -399,47 +439,89 @@ as $$
 declare
   _uid uuid := auth.uid();
   _scan public.access_scans;
+  _ticket public.tickets;
+  _other public.access_scans;
+  _left public.ticket_status := 'valido';
+  _person uuid;
   _count integer;
 begin
   if _uid is null or not (private.has_role('acreditador') or private.has_role('organizador')) then
     raise exception 'sin_permiso' using errcode = '42501';
   end if;
-  -- Mismo orden que al validar: primero la lectura (por si todavía se está guardando), después la entrada.
+  -- Mismo orden que al validar y al devolver una compra: la lectura (por si todavía se está
+  -- guardando), la compra, la entrada y la persona. Así no se traban entre sí.
   perform pg_advisory_xact_lock(hashtextextended('lectura:' || _client_id::text, 0));
-  select * into _scan from public.access_scans where client_id = _client_id for update;
+  select * into _scan from public.access_scans where client_id = _client_id;
   if not found or _scan.ticket_id is null then
     raise exception 'lectura_inexistente';
   end if;
+  perform 1 from public.orders where id = (select order_id from public.tickets where id = _scan.ticket_id) for share;
+  select * into _ticket from public.tickets where id = _scan.ticket_id for update;
+  select * into _scan from public.access_scans where client_id = _client_id;
   if _scan.reason = 'deshecho' then
-    return jsonb_build_object('undone', true);
+    return jsonb_build_object('undone', true, 'ticket', _ticket.status);
   end if;
-  if _scan.result <> 'permitido' or _scan.reason is not null then
+  if _scan.result <> 'permitido' or _scan.reason is not null or _ticket.status <> 'usado' then
     raise exception 'no_se_puede_deshacer';
   end if;
-  if not private.has_role('organizador')
-     and not (_scan.scanned_by = _uid and _scan.device = _device and _scan.created_at > now() - interval '10 minutes') then
-    raise exception 'fuera_de_plazo';
+  if not private.has_role('organizador') then
+    if _device is null or _scan.device is distinct from _device or _scan.scanned_by is distinct from _uid
+       or _scan.created_at <= now() - interval '10 minutes' then
+      raise exception 'fuera_de_plazo';
+    end if;
+    -- Leer y deshacer una y otra vez el mismo QR haría pasar gente sin que se note.
+    if exists (select 1 from public.access_scans s where s.ticket_id = _ticket.id and s.reason = 'deshecho') then
+      raise exception 'ya_se_deshizo';
+    end if;
   end if;
 
-  update public.tickets set status = 'valido', used_at = null, used_by = null
-  where id = _scan.ticket_id and status = 'usado';
-  if not found then
-    raise exception 'no_se_puede_deshacer';
-  end if;
   update public.access_scans
-  set result = 'rechazado', reason = 'deshecho', response = jsonb_build_object('result', 'rechazado', 'reason', 'deshecho')
+  set result = 'rechazado', reason = 'deshecho', response = jsonb_build_object('result', 'rechazado', 'reason', 'deshecho'),
+      undone_by = _uid, undone_at = now()
   where id = _scan.id;
-  -- La asistencia queda si la persona entró con otro QR; los puntos no se duplican si vuelve a pasar.
-  if exists (select 1 from public.access_scans s where s.event_id = _scan.event_id and s.user_id = _scan.user_id and s.result = 'permitido') then
-    update public.attendances a
-    set first_scan_id = (select min(s.id) from public.access_scans s where s.event_id = _scan.event_id and s.user_id = _scan.user_id and s.result = 'permitido')
-    where a.first_scan_id = _scan.id;
+
+  -- ¿Alguien más entró con este mismo QR por un celular sin conexión? Entonces el ingreso es suyo:
+  -- la entrada sigue usada, y deja de figurar como repetida.
+  select * into _other from public.access_scans s
+  where s.ticket_id = _ticket.id and s.result = 'permitido' and s.reason = 'duplicado'
+  order by s.created_at limit 1;
+  if found then
+    _left := 'usado';
+    update public.tickets set used_at = _other.created_at, used_by = _other.scanned_by where id = _ticket.id;
+    update public.access_scans set reason = null, response = response || jsonb_build_object('reason', null, 'previous_at', null) where id = _other.id;
   else
-    delete from public.attendances where first_scan_id = _scan.id;
+    -- Si mientras tanto se devolvió la plata, la entrada no puede volver a valer.
+    if exists (select 1 from public.orders o where o.id = _ticket.order_id and o.status = 'reembolsado') then
+      _left := 'anulado';
+    end if;
+    update public.tickets set status = _left, used_at = null, used_by = null where id = _ticket.id;
+    delete from public.points_ledger where ticket_id = _ticket.id and reason in ('invitado_rrpp', 'qr_extra');
+  end if;
+
+  -- La asistencia y sus puntos quedan solo si la persona entró con otro QR. Si vuelve a pasar, se dan de nuevo.
+  -- (entró sin cuenta y la creó después: la lectura no dice de quién es, la entrada sí)
+  _person := coalesce(_scan.user_id, _ticket.user_id);
+  if _person is not null then
+    perform pg_advisory_xact_lock(hashtextextended('persona:' || _scan.event_id::text || ':' || _person::text, 0));
+    select * into _other from public.access_scans s
+    where s.event_id = _scan.event_id and s.user_id = _person and s.result = 'permitido' and s.reason is null
+    order by s.id limit 1;
+    if found then
+      update public.attendances set first_scan_id = _other.id
+      where event_id = _scan.event_id and user_id = _person and first_scan_id = _scan.id;
+      if found then
+        -- Ese otro QR pasa a ser su entrada de la noche: ya no es uno extra.
+        delete from public.points_ledger where ticket_id = _other.ticket_id and reason = 'qr_extra';
+      end if;
+    else
+      delete from public.attendances where event_id = _scan.event_id and user_id = _person;
+      delete from public.points_ledger
+      where event_id = _scan.event_id and user_id = _person and reason in ('asistencia', 'racha', 'asistencia_perfecta');
+    end if;
   end if;
 
   select count(*) into _count from public.access_scans where event_id = _scan.event_id and result = 'permitido';
-  return jsonb_build_object('undone', true, 'count', _count);
+  return jsonb_build_object('undone', true, 'ticket', _left, 'count', _count);
 end;
 $$;
 revoke all on function public.door_undo(uuid, uuid) from public, anon;
@@ -489,8 +571,20 @@ $$;
 revoke all on function public.door_search(uuid, text) from public, anon;
 grant execute on function public.door_search(uuid, text) to authenticated;
 
--- La búsqueda anterior devolvía el código de cada QR: con eso se podía armar el QR de otra persona.
-drop function if exists public.search_door_guests(uuid, text);
+-- La búsqueda de la versión anterior de la página devolvía el código de cada QR: con eso se podía
+-- armar el QR de otra persona. Sigue andando (un celular puede tener esa página abierta), pero
+-- devuelve el identificador, que solo sirve para dar ingreso desde la puerta.
+create or replace function public.search_door_guests(_event_id uuid, _query text)
+returns table (code text, holder text, sector text, status public.ticket_status, kind public.ticket_kind, used_at timestamptz, issuer text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select 'ticket:' || g.id::text, g.holder, g.sector, g.status, g.kind, g.used_at, g.issuer
+  from public.door_search(_event_id, _query) g
+  limit 20
+$$;
 
 -- ------------------------------------------------------------ Lista para el celular
 -- Sin `_since` baja todo; con `_since`, lo que cambió (con 20 s de margen: una compra que se
@@ -596,16 +690,29 @@ begin
                'holder', coalesce(t.holder_name, h.full_name),
                'sector', tt.name,
                'at', s.created_at,
-               'previous_at', t.used_at,
-               'void', t.status = 'anulado'
+               'previous_at', case when s.reason = 'duplicado' then coalesce((s.response->>'previous_at')::timestamptz, t.used_at) end,
+               'void', t.status = 'anulado',
+               'old', s.reason = 'qr_viejo'
              ) order by s.created_at desc)
       from public.access_scans s
       left join public.tickets t on t.id = s.ticket_id
       left join public.profiles h on h.id = t.user_id
       left join public.ticket_types tt on tt.id = t.ticket_type_id
-      where s.event_id = _event_id and s.reason = 'duplicado'
+      where s.event_id = _event_id and s.reason in ('duplicado', 'qr_viejo')
     ), '[]'::jsonb),
-    'undone', (select count(*) from public.access_scans s where s.event_id = _event_id and s.reason = 'deshecho')
+    'undone', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'holder', coalesce(t.holder_name, h.full_name),
+               'at', s.created_at,
+               'undone_at', s.undone_at,
+               'by', coalesce(nullif(u.full_name, ''), u.email)
+             ) order by s.undone_at desc nulls last)
+      from public.access_scans s
+      left join public.tickets t on t.id = s.ticket_id
+      left join public.profiles h on h.id = t.user_id
+      left join public.profiles u on u.id = s.undone_by
+      where s.event_id = _event_id and s.reason = 'deshecho'
+    ), '[]'::jsonb)
   );
 end;
 $$;
