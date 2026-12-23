@@ -157,6 +157,7 @@ async function handleWebhook(req: Request) {
   // sus QR (los pagos se siguen aplicando).
   if (webhookId) {
     const signature = await validSignature(req, url.searchParams.get('data.id') ?? webhookId)
+    console.log('Aviso de pago', paymentId, signature === null ? 'sin firma (o falta MP_WEBHOOK_SECRET)' : signature ? 'firma válida' : 'firma inválida')
     if (signature === false) console.warn('Aviso con firma inválida (¿MP_WEBHOOK_SECRET?). Se consulta igual en la API:', paymentId)
   }
 
