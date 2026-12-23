@@ -1,6 +1,7 @@
 import { voidInvitation } from '@/actions/invitations'
 import { ActionForm } from '@/components/ActionForm'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
+import { Dots } from '@/components/Dots'
 import { ShareInvitation } from '@/components/ShareInvitation'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 
@@ -41,25 +42,43 @@ export function InvitationList({ rows, eventId, eventName, when, origin, showIss
     )
   }
 
+  // Las anuladas no se mezclan con las que siguen sirviendo.
+  const active = rows.filter((row) => row.status !== 'anulado')
+  const voided = rows.filter((row) => row.status === 'anulado')
+  const props = { eventId, eventName, when, origin, showIssuer }
+  return (
+    <>
+      {active.length > 0 && <Rows rows={active} {...props} />}
+      {voided.length > 0 && (
+        <details className="past-tickets">
+          <summary>Anuladas ({voided.length})</summary>
+          <Rows rows={voided} {...props} />
+        </details>
+      )}
+    </>
+  )
+}
+
+function Rows({ rows, eventId, eventName, when, origin, showIssuer }: Props) {
   return (
     <ul className="list">
       {rows.map((row) => {
         const name = row.holder_name ?? 'Invitado'
-        const contact = [row.holder_phone, row.holder_email].filter(Boolean).join(' · ')
         return (
           <li key={row.id} className={`card invitation${row.status === 'anulado' ? ' is-void' : ''}`}>
             <div className="row">
               <div className="invitation-info">
                 <p className="card-title">{name}</p>
                 <p className="muted small">
-                  {[
+                  <Dots
+                    items={[
                     row.kind === 'rrpp' ? 'QR propio de RRPP' : row.kind === 'premio' ? TICKET_KIND_LABEL.premio : null,
                     row.sector,
-                    contact,
+                    row.holder_phone,
+                    row.holder_email,
                     showIssuer && row.issuer && row.kind !== 'rrpp' && row.kind !== 'premio' ? `por ${row.issuer}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                    ]}
+                  />
                 </p>
               </div>
               <span className={`pill ${STATUS[row.status].pill}`}>{STATUS[row.status].label}</span>

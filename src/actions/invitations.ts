@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/server'
 export type InvitationFormState = {
   error?: string
   created?: { code: string; holderName: string; phone: string | null; email: string; accountCreated: boolean }
-  fields?: { name?: string; email?: string; phone?: string }
+  fields?: { name?: string; email?: string; phone?: string; sectorId?: string }
 }
 
 // Los errores vienen como códigos desde las funciones de la base (issue_invitation, void_ticket).
@@ -48,7 +48,7 @@ export async function issueInvitation(_prev: InvitationFormState, formData: Form
   const email = String(formData.get('email') ?? '').trim()
   const phone = String(formData.get('phone') ?? '').trim()
   const sectorId = String(formData.get('sectorId') ?? '')
-  const fields = { name, email, phone }
+  const fields = { name, email, phone, sectorId }
 
   if (name.length < 2) return { error: ERRORS.nombre_invalido, fields }
   if (!email) return { error: ERRORS.email_requerido, fields }

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import { Suspense } from 'react'
+import { AuthSwitchLink } from '@/components/AuthSwitchLink'
 import { RecoverForm } from './RecoverForm'
 
 export const metadata: Metadata = { title: 'Recuperar contraseña' }
@@ -11,7 +12,10 @@ export default function RecoverPage() {
       <p className="muted page-lead">Escribí tu email y te mandamos un link para elegir una nueva. Tus entradas y tus puntos siguen ahí.</p>
       <RecoverForm />
       <p className="form-footnote">
-        ¿Te acordaste? <Link href="/ingresar">Ingresá</Link>
+        ¿Te acordaste?{' '}
+        <Suspense fallback={<a href="/ingresar">Ingresá</a>}>
+          <AuthSwitchLink href="/ingresar">Ingresá</AuthSwitchLink>
+        </Suspense>
       </p>
     </div>
   )

@@ -16,15 +16,23 @@ const partsFormat = new Intl.DateTimeFormat('en-CA', {
   hourCycle: 'h23',
 })
 
-/** "sáb 20 dic" */
+const capital = (text: string) => text.charAt(0).toLocaleUpperCase('es-AR') + text.slice(1)
+
+/** "Sáb 20 dic" */
 export function formatShortDay(iso: string) {
-  return dayFormat.format(new Date(iso)).replace(/\./g, '')
+  return capital(dayFormat.format(new Date(iso)).replace(/[.,]/g, ''))
 }
 
-/** "sábado, 20 de diciembre de 2026" */
+/** "Sábado 20 de diciembre de 2026" */
 export function formatLongDay(iso: string) {
-  return longFormat.format(new Date(iso))
+  return capital(longFormat.format(new Date(iso)).replace(',', ''))
 }
+
+/** "Sáb 20 dic · 23:30 h" (listas) */
+export const formatShortWhen = (iso: string) => `${formatShortDay(iso)} · ${formatTime(iso)} h`
+
+/** "Sábado 20 de diciembre de 2026 · 23:30 h" (páginas de una fecha, compra o entrada) */
+export const formatLongWhen = (iso: string) => `${formatLongDay(iso)} · ${formatTime(iso)} h`
 
 /** "23:30" */
 export function formatTime(iso: string) {
@@ -55,8 +63,7 @@ export function slugify(text: string) {
 }
 
 export function firstName(fullName: string) {
-  const first = fullName.trim().split(/\s+/)[0] ?? ''
-  return first.charAt(0).toLocaleUpperCase('es-AR') + first.slice(1)
+  return capital(fullName.trim().split(/\s+/)[0] ?? '')
 }
 
 const partFormat = new Intl.DateTimeFormat('es-AR', { timeZone: TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short' })

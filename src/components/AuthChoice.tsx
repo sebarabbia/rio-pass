@@ -44,7 +44,6 @@ export function AuthChoice({
           </p>
         )}
         <GoogleButton next={params.get('next') ?? '/cuenta'} />
-        <p className="hint">Un toque y listo: sin contraseña ni mail de confirmación.</p>
       </div>
       {/* Abierto si volvió por un link de mail vencido: el aviso está en el formulario. */}
       <details className="auth-more" open={error === 'link' || undefined}>

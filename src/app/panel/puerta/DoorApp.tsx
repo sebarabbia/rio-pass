@@ -38,6 +38,8 @@ type Shown = {
   title: string
   name: string | null
   detail: string | null
+  /** A qué sector va: lo que hay que mirar después de "permitido". */
+  sector?: string | null
   points?: number | null
   /** Cuánto queda en pantalla (ms). */
   ms: number
@@ -80,7 +82,8 @@ function describe(r: DoorResult, key: number): Shown {
       rrpp,
       title: rrpp ? 'Acceso RRPP' : 'Acceso permitido',
       name: r.holder,
-      detail: [kind, r.sector].filter(Boolean).join(' · ') || null,
+      sector: r.sector,
+      detail: kind,
       points: r.points,
     }
   }
@@ -133,7 +136,7 @@ function describeCanje(r: DoorResult, key: number, lost: Attempt[]): Shown {
       }
       // Un canje puede ser de otra noche: la hora sola confundiría.
       const otherNight = Date.now() - delivered > 12 * HOUR
-      return bad('Ya entregado', `${prize}: se entregó ${otherNight ? `el ${formatShortDay(r.previous_at)} ` : ''}a las ${time} h`)
+      return bad('Ya entregado', `${prize}: se entregó ${otherNight ? `el ${formatShortDay(r.previous_at).toLowerCase()} ` : ''}a las ${time} h`)
     }
     case 'canje_no_se_retira':
       return bad('No se retira acá', `${prize}: se usa en la web, desde su cuenta`)
@@ -155,7 +158,7 @@ function tone(s: Shown) {
 /** Segunda línea del registro de lecturas. */
 function logDetail(s: Shown) {
   if (s.prize) return `Premio entregado · ${s.prize}`
-  if (s.ok) return s.detail ?? 'Permitido'
+  if (s.ok) return [s.sector, s.detail].filter(Boolean).join(' · ') || 'Permitido'
   return s.name ? s.title : (s.detail ?? s.title)
 }
 
@@ -438,6 +441,7 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
       }
 
       setCameraOn(true)
+      requestAnimationFrame(() => video.parentElement?.scrollIntoView({ block: 'start' }))
       void keepAwake(true)
       const tick = async () => {
         if (!streamRef.current) return
@@ -521,18 +525,18 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
 
   if (events.length === 0) {
     return (
-      <div className="door-app">
+      <main className="door-app">
         <DoorTop staffName={staffName} isOrganizer={isOrganizer} />
         <div className="empty">
           <p className="empty-title">No hay fechas publicadas</p>
           <p>Cuando se publique la próxima, la vas a poder elegir acá.</p>
         </div>
-      </div>
+      </main>
     )
   }
 
   return (
-    <div className="door-app">
+    <main className="door-app">
       <DoorTop staffName={staffName} isOrganizer={isOrganizer} />
 
       <label className="door-event">
@@ -548,13 +552,13 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
 
       {wrongNight && event && (
         <p className="door-warning" role="alert">
-          Ojo: elegiste {formatShortDay(event.starts_at)} · {event.name}, que no es la fecha de hoy. Si los QR dan “Otra fecha”, cambiala arriba.
+          Ojo: esta fecha no es la de hoy.
         </p>
       )}
 
       <div className="door-count" aria-live="polite">
         <span className="door-count-value">{count ?? '–'}</span>
-        <span className="door-count-label">ingresos{event ? ` · ${event.name}` : ''}</span>
+        <span className="door-count-label">ingresos</span>
       </div>
 
       <div className={`door-camera${cameraOn ? ' is-on' : ''}`}>
@@ -582,14 +586,6 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
 
       <GuestSearch key={eventId} eventId={eventId} onAdmit={(code) => validate('manual', code)} />
 
-      <details className="card door-manual">
-        <summary>Ingresar código a mano</summary>
-        <form onSubmit={onManual} className="door-manual-form">
-          <input name="code" className="input mono" placeholder="Código del QR o número de tarjeta" autoComplete="off" autoCapitalize="none" spellCheck={false} />
-          <button type="submit" className="btn btn-primary">Validar</button>
-        </form>
-      </details>
-
       <section aria-labelledby="door-log-title">
         <h2 id="door-log-title" className="block-title">Últimas lecturas</h2>
         {log.length === 0 ? (
@@ -610,8 +606,16 @@ export function DoorApp({ events, staffName, isOrganizer }: { events: DoorEvent[
         )}
       </section>
 
+      <details className="card door-manual">
+        <summary>Ingresar código a mano</summary>
+        <form onSubmit={onManual} className="door-manual-form">
+          <input name="code" className="input mono" placeholder="Código del QR o número de tarjeta" autoComplete="off" autoCapitalize="none" spellCheck={false} />
+          <button type="submit" className="btn btn-primary">Validar</button>
+        </form>
+      </details>
+
       {shown && <ResultScreen shown={shown} onClose={hide} />}
-    </div>
+    </main>
   )
 }
 
@@ -638,6 +642,7 @@ function ResultScreen({ shown, onClose }: { shown: Shown; onClose: () => void })
             {shown.name}
           </p>
         )}
+        {shown.sector && <p className="door-result-sector">{shown.sector}</p>}
         {shown.detail && <p className="door-result-detail">{shown.detail}</p>}
         {shown.points ? <p className="door-result-points">+{formatPoints(shown.points)}</p> : null}
       </div>
@@ -655,17 +660,24 @@ function DoorTop({ staffName, isOrganizer }: { staffName: string; isOrganizer: b
       <div className="brand">
         <Logo className="brand-logo" />
         <span className="brand-sep" aria-hidden="true" />
-        <span className="brand-pass">PUERTA</span>
+        <h1 className="brand-pass">PUERTA</h1>
+        {staffName && <span className="door-staff">{staffName}</span>}
       </div>
       {isOrganizer ? (
         <Link href="/panel/eventos" className="nav-link">
-          {staffName ? `${staffName} · Panel` : 'Panel'}
+          Panel
         </Link>
       ) : (
         <form action={logout}>
           <input type="hidden" name="from" value="panel" />
-          <button type="submit" className="nav-link door-logout">
-            {staffName ? `${staffName} · Salir` : 'Salir'}
+          <button
+            type="submit"
+            className="nav-link door-logout"
+            onClick={(e) => {
+              if (!confirm('¿Salir de la puerta en este celular? Para volver hay que ingresar de nuevo.')) e.preventDefault()
+            }}
+          >
+            Salir
           </button>
         </form>
       )}

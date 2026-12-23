@@ -3,8 +3,14 @@
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 
-/** Link entre "Ingresar" y "Crear cuenta" que conserva a dónde volver (?next=). */
-export function AuthSwitchLink({ href, children }: { href: '/ingresar' | '/registro'; children: React.ReactNode }) {
+type Props = { href: '/ingresar' | '/registro' | '/recuperar'; className?: string; children: React.ReactNode }
+
+/** Link entre las pantallas de ingreso que conserva a dónde volver (?next=). */
+export function AuthSwitchLink({ href, className, children }: Props) {
   const next = useSearchParams().get('next')
-  return <Link href={next ? `${href}?next=${encodeURIComponent(next)}` : href}>{children}</Link>
+  return (
+    <Link href={next ? `${href}?next=${encodeURIComponent(next)}` : href} className={className}>
+      {children}
+    </Link>
+  )
 }

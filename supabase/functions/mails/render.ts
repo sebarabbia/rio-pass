@@ -14,8 +14,14 @@ const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS
 /** Los nombres los escribe la gente: se escapan siempre. */
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 150)
-const when = (e: EventView) => `${day.format(new Date(e.starts_at))}, ${time.format(new Date(e.starts_at))} h`
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+/** "Viernes 22 de enero de 2027 · 23:30 h": igual que en la web (src/lib/format.ts). */
+const when = (e: EventView) => cap(`${day.format(new Date(e.starts_at)).replace(',', '')} · ${time.format(new Date(e.starts_at))} h`)
+/** Mismo punto exacto que src/lib/venue.ts. */
+const mapsUrl = (venue: string) =>
+  /\barenas\b/i.test(venue)
+    ? 'https://maps.app.goo.gl/iZquWeJRRhdPxBvf7'
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${venue}, Paraná, Entre Ríos`)}`
 
 const FONT = "font-family:Helvetica,Arial,sans-serif;"
 const SERIF = "font-family:Georgia,'Times New Roman',serif;"
@@ -35,11 +41,12 @@ function layout(preheader: string, title: string, body: string) {
 </table></td></tr></table></body></html>`
 }
 
-function facts(rows: [string, string][]) {
+/** Cada dato, con un link si lleva a algún lado. */
+function facts(rows: [label: string, value: string, href?: string][]) {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;border-top:1px solid #d9dddb;">${rows
     .map(
-      ([k, v]) =>
-        `<tr><td style="padding:9px 12px 9px 0;border-bottom:1px solid #d9dddb;${FONT}font-size:14px;color:#5a6466;white-space:nowrap;" valign="top">${esc(k)}</td><td style="padding:9px 0;border-bottom:1px solid #d9dddb;${FONT}font-size:15px;font-weight:bold;color:#1f2b2e;" valign="top">${esc(v)}</td></tr>`,
+      ([k, v, href]) =>
+        `<tr><td style="padding:9px 12px 9px 0;border-bottom:1px solid #d9dddb;${FONT}font-size:14px;color:#5a6466;white-space:nowrap;" valign="top">${esc(k)}</td><td style="padding:9px 0;border-bottom:1px solid #d9dddb;${FONT}font-size:15px;font-weight:bold;color:#1f2b2e;" valign="top">${href ? `<a href="${esc(href)}" style="color:#1f2b2e;">${esc(v)}</a>` : esc(v)}</td></tr>`,
     )
     .join('')}</table>`
 }
@@ -50,8 +57,8 @@ function ticketBlock(t: TicketView, total: number, site: string) {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border:1px solid #cfd5d3;"><tr><td align="center" style="padding:20px 16px;">
 <p style="margin:0 0 2px;${FONT}font-size:17px;font-weight:bold;color:#1f2b2e;">${esc(label(t, total))}</p>
 <p style="margin:0 0 12px;${FONT}font-size:15px;color:#5a6466;">${esc([t.sector, t.holder].filter(Boolean).join(' - '))}</p>
-<img src="cid:${qrCid(t.code)}" width="240" height="240" alt="Código QR de ingreso. Si no lo ves, tocá Abrir entrada." style="display:block;width:240px;height:240px;background:#ffffff;">
-<p style="margin:12px 0 0;${FONT}font-size:15px;"><a href="${esc(`${site}/qr/${t.code}`)}" style="color:#2B3A3F;font-weight:bold;">Abrir entrada</a></p>
+<img src="cid:${qrCid(t.code)}" width="240" height="240" alt="Código QR de ingreso. Si no lo ves, tocá Ver en grande." style="display:block;width:240px;height:240px;background:#ffffff;">
+<p style="margin:12px 0 0;${FONT}font-size:15px;"><a href="${esc(`${site}/qr/${t.code}`)}" style="color:#2B3A3F;font-weight:bold;">Ver en grande</a></p>
 </td></tr></table>`
 }
 
@@ -63,10 +70,10 @@ export function purchaseMail(site: string, event: EventView, order: OrderView, t
   const many = tickets.length > 1
   const title = many ? 'Tus entradas están listas' : 'Tu entrada está lista'
   const html = layout(
-    `${cap(when(event))}. Mostrá el QR en la puerta.`,
+    `${when(event)}. Mostrá el QR en la puerta.`,
     title,
     p(`Confirmamos tu compra para <strong>${esc(event.name)}</strong>. ${many ? 'Acá tenés un QR por cada entrada.' : 'Este es tu QR para entrar.'}`) +
-      facts([['Fecha', cap(when(event))], ['Lugar', event.venue], ['Compra', order.number], ['Total', money.format(order.total)]]) +
+      facts([['Fecha', when(event)], ['Lugar', event.venue, mapsUrl(event.venue)], ['Compra', order.number], ['Total', money.format(order.total)]]) +
       tickets.map((t) => ticketBlock(t, order.count, site)).join('') +
       small(RULES) +
       `<div style="padding:8px 0 22px;">${button(`${site}/compra/${order.id}`, many ? 'Ver mis entradas en Rio' : 'Ver mi entrada en Rio')}</div>` +
@@ -74,7 +81,7 @@ export function purchaseMail(site: string, event: EventView, order: OrderView, t
   )
   const text = [
     `Confirmamos tu compra para ${event.name}.`,
-    `${cap(when(event))}\n${event.venue}\nCompra ${order.number} - Total ${money.format(order.total)}`,
+    `${when(event)}\n${event.venue}\nCompra ${order.number} - Total ${money.format(order.total)}`,
     ...tickets.map((t) => `${label(t, order.count)}${t.sector ? ` (${t.sector})` : ''}: ${site}/qr/${t.code}`),
     RULES,
     `Ver en tu cuenta: ${site}/compra/${order.id}`,
@@ -85,15 +92,15 @@ export function purchaseMail(site: string, event: EventView, order: OrderView, t
 export function transferMail(site: string, event: EventView, ticket: TicketView, from: string | null): Mail {
   const who = from ? oneLine(from) : 'Alguien'
   const html = layout(
-    `${cap(when(event))}. Mostrá el QR en la puerta.`,
+    `${when(event)}. Mostrá el QR en la puerta.`,
     'Te pasaron una entrada',
     p(`<strong>${esc(who)}</strong> te pasó una entrada para <strong>${esc(event.name)}</strong>. Este QR es nuevo y es solo tuyo.`) +
-      facts([['Fecha', cap(when(event))], ['Lugar', event.venue]]) +
+      facts([['Fecha', when(event)], ['Lugar', event.venue, mapsUrl(event.venue)]]) +
       ticketBlock({ ...ticket, position: null }, 1, site) +
       small(RULES) +
       small(`También la ves en <a href="${esc(site)}/cuenta" style="color:#2B3A3F;">tu cuenta de Rio</a>, entrando con este mismo mail.`),
   )
-  const text = `${who} te pasó una entrada para ${event.name}.\n\n${cap(when(event))}\n${event.venue}\n\nTu entrada: ${site}/qr/${ticket.code}\n\n${RULES}`
+  const text = `${who} te pasó una entrada para ${event.name}.\n\n${when(event)}\n${event.venue}\n\nTu entrada: ${site}/qr/${ticket.code}\n\n${RULES}`
   return { subject: oneLine(`Te pasaron una entrada para ${event.name}`), html, text }
 }
 
@@ -121,7 +128,7 @@ export function voidedMail(event: EventView): Mail {
   const line = 'La compra de la entrada que te habían pasado se devolvió, así que tu QR ya no sirve para entrar. Si tenés dudas, hablá con quien te la pasó.'
   return {
     subject: oneLine(`Tu entrada para ${event.name} se anuló`),
-    html: layout('Tu QR ya no sirve para entrar.', 'Tu entrada se anuló', facts([['Evento', event.name], ['Fecha', cap(when(event))]]) + p(line)),
-    text: `${event.name}\n${cap(when(event))}\n\n${line}`,
+    html: layout('Tu QR ya no sirve para entrar.', 'Tu entrada se anuló', facts([['Evento', event.name], ['Fecha', when(event)]]) + p(line)),
+    text: `${event.name}\n${when(event)}\n\n${line}`,
   }
 }

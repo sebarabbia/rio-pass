@@ -15,7 +15,8 @@ type Props = {
 
 /**
  * Botones para mandar el QR: WhatsApp (al número del invitado si lo hay), el menú
- * de compartir del celular (Instagram, Telegram…) o copiar el link, y ver el QR.
+ * de compartir del celular (Instagram, Telegram…) o copiar el link, y ver el QR. En la lista
+ * (`compact`) son secundarios: el botón principal de la pantalla es generar la invitación.
  */
 export function ShareInvitation({ url, holderName, phone, eventName, when, compact }: Props) {
   const [copied, setCopied] = useState(false)
@@ -43,10 +44,10 @@ export function ShareInvitation({ url, holderName, phone, eventName, when, compa
 
   return (
     <div className="share-actions">
-      <a href={whatsappLink(phone, message)} target="_blank" rel="noopener noreferrer" className={`btn btn-primary ${size}`}>
+      <a href={whatsappLink(phone, message)} target="_blank" rel="noopener noreferrer" className={`btn ${compact ? 'btn-secondary' : 'btn-primary'} ${size}`}>
         WhatsApp
       </a>
-      {canShare ? (
+      {compact ? null : canShare ? (
         <button type="button" onClick={share} className={`btn btn-secondary ${size}`}>
           Otra app
         </button>

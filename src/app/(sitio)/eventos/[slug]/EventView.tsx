@@ -1,23 +1,15 @@
 import Link from 'next/link'
 import { Countdown } from '@/components/Countdown'
 import { EventName } from '@/components/EventName'
+import { IfUpcoming } from '@/components/IfUpcoming'
 import { Logo } from '@/components/Logo'
 import { SealedArt } from '@/components/SealedArt'
 import { ShareEvent } from '@/components/ShareEvent'
-import { formatShortDay, formatTime, TIME_ZONE } from '@/lib/format'
+import { formatLongWhen, formatShortWhen, formatTime } from '@/lib/format'
 import { mapsUrl } from '@/lib/venue'
 import type { PublicEvent } from '@/lib/events'
 
 // Presentación de la página de una fecha: solo recibe datos (los busca page.tsx).
-
-const whenFormat = new Intl.DateTimeFormat('es-AR', { timeZone: TIME_ZONE, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-
-/** "Viernes 22 de Enero 2027 - 23:30 hrs." (hora argentina) */
-function formatEventWhen(iso: string) {
-  const parts = Object.fromEntries(whenFormat.formatToParts(new Date(iso)).map((p) => [p.type, p.value]))
-  const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
-  return `${capital(parts.weekday)} ${parts.day} de ${capital(parts.month)} ${parts.year} - ${formatTime(iso)} hrs.`
-}
 
 type Props = {
   event: PublicEvent
@@ -43,7 +35,7 @@ export function EventView({ event, flyer, flyerSquare, shareUrl, goingMin, ticke
             <EventName name={event.name} />
           </h1>
           <p className="ev-when">
-            <time dateTime={event.starts_at}>{formatEventWhen(event.starts_at)}</time>
+            <time dateTime={event.starts_at}>{formatLongWhen(event.starts_at)}</time>
           </p>
           <p>
             <a href={mapsUrl(event.venue)} target="_blank" rel="noopener noreferrer" className="ev-venue">
@@ -64,31 +56,27 @@ export function EventView({ event, flyer, flyerSquare, shareUrl, goingMin, ticke
         </div>
 
         <div className="ev-more">
-          {event.is_locked && <p className="ev-text">De qué se trata lo revelamos más cerca de la fecha. El QR ya lo podés tener.</p>}
+          {event.is_locked && <p className="ev-text">De qué se trata lo revelamos más cerca de la fecha.</p>}
           {event.description && <p className="ev-text">{event.description}</p>}
-          <p className="ev-going">
-            <Countdown startsAt={event.starts_at} className="ev-countdown" />
-            {event.ends_at && (
-              <span>
-                De {formatTime(event.starts_at)} a {formatTime(event.ends_at)} h
-              </span>
-            )}
-            {event.going >= goingMin && <span>{event.going} personas ya tienen su QR</span>}
-          </p>
+          <IfUpcoming startsAt={event.starts_at}>
+            <p className="ev-going">
+              <Countdown startsAt={event.starts_at} className="ev-countdown" />
+              {event.ends_at && <span>Hasta las {formatTime(event.ends_at)} h</span>}
+              {event.going >= goingMin && <span>{event.going} personas ya tienen su QR</span>}
+            </p>
+          </IfUpcoming>
 
           {howTo}
 
-          <div className="ev-actions">
-            <ShareEvent
-              url={shareUrl}
-              title={`${event.name} · Rio`}
-              text={`${event.name} en Rio, ${formatShortDay(event.starts_at)} ${formatTime(event.starts_at)} h`}
-            />
-            <a href={mapsUrl(event.venue)} target="_blank" rel="noopener noreferrer" className="ev-link">
-              <PinIcon />
-              Cómo llegar
-            </a>
-          </div>
+          <IfUpcoming startsAt={event.starts_at}>
+            <div className="ev-actions">
+              <ShareEvent url={shareUrl} title={`${event.name} · Rio`} text={`${event.name} en Rio, ${formatShortWhen(event.starts_at)}`} />
+              <a href={mapsUrl(event.venue)} target="_blank" rel="noopener noreferrer" className="ev-link">
+                <PinIcon />
+                Cómo llegar
+              </a>
+            </div>
+          </IfUpcoming>
 
           <Link href="/#eventos" className="ev-back">
             Ver todas las fechas
@@ -161,9 +149,7 @@ export function NoTickets({ past }: { past: boolean }) {
         {past ? 'Esta fecha ya pasó' : 'Las entradas todavía no están a la venta'}
       </h2>
       {past ? (
-        <p>
-          <Link href="/#eventos">Mirá las próximas fechas</Link>
-        </p>
+        <p>Las próximas están en la agenda.</p>
       ) : (
         <p>Pedile tu QR sin cargo a uno de nuestros RRPP: son limitados y te llega por WhatsApp.</p>
       )}
@@ -171,19 +157,14 @@ export function NoTickets({ past }: { past: boolean }) {
   )
 }
 
-export function HowToEnter({ onSale }: { onSale: boolean }) {
+/** Solo con entradas a la venta: sin venta, cómo conseguir el QR ya lo dice la caja de arriba. */
+export function HowToEnter() {
   return (
     <section className="ev-steps" aria-labelledby="como-entro">
       <h2 id="como-entro">Cómo entro</h2>
       <ol>
         <li>
-          {onSale
-            ? 'Comprá tu entrada acá arriba, o pedile un QR sin cargo a uno de nuestros RRPP.'
-            : 'Pedile un QR sin cargo a uno de nuestros RRPP.'}
-        </li>
-        <li>
-          {onSale ? 'Te llega el QR por mail y queda en ' : 'Te llega el QR por WhatsApp y queda en '}
-          <Link href="/cuenta">Mi cuenta</Link>.
+          Te llega el QR por mail y queda en <Link href="/cuenta">Mi cuenta</Link>.
         </li>
         <li>Mostralo en la puerta. Sacale una captura antes: en la playa a veces no hay señal.</li>
       </ol>

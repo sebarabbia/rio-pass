@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useActionState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { login, type AuthFormState } from '@/app/auth/actions'
+import { AuthSwitchLink } from '@/components/AuthSwitchLink'
 import { PasswordInput } from '@/components/PasswordInput'
 import { SubmitButton } from '@/components/SubmitButton'
 
@@ -36,7 +36,7 @@ export function LoginForm() {
       <div className="field">
         <div className="label-row">
           <label htmlFor="password">Contraseña</label>
-          <Link href="/recuperar" className="label-link">¿Olvidaste tu contraseña?</Link>
+          <AuthSwitchLink href="/recuperar" className="label-link">¿Olvidaste tu contraseña?</AuthSwitchLink>
         </div>
         <PasswordInput id="password" autoComplete="current-password" />
       </div>

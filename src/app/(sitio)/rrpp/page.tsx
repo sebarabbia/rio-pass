@@ -2,10 +2,13 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { Suspense } from 'react'
+import { EventName } from '@/components/EventName'
+import { Logo } from '@/components/Logo'
 import { PageLoading } from '@/components/PageStates'
+import { SealedArt } from '@/components/SealedArt'
 import { hasRole, requireUser } from '@/lib/auth'
 import { anyFlyerUrl, upcomingSince } from '@/lib/events'
-import { firstName, formatShortDay, formatTime } from '@/lib/format'
+import { firstName, formatShortDay, formatShortWhen } from '@/lib/format'
 import { getMyRewards, getPointsRules } from '@/lib/rewards'
 import { formatPoints } from '@/lib/rewards-shared'
 import { createClient } from '@/lib/supabase/server'
@@ -28,7 +31,7 @@ async function RrppHome() {
   const [{ data: events }, { data: statuses }, me, rules] = await Promise.all([
     supabase
       .from('events')
-      .select('id, name, starts_at, flyer_path, flyer_square_path')
+      .select('id, name, starts_at, is_locked, flyer_path, flyer_square_path')
       .eq('status', 'publicado')
       .gte('starts_at', upcomingSince())
       .order('starts_at', { ascending: true }),
@@ -39,16 +42,14 @@ async function RrppHome() {
   ])
   const statusByEvent = new Map((statuses ?? []).map((s) => [s.event_id, s]))
   const manager = statuses?.find((s) => s.manager_name)?.manager_name
+  const enabled = (events ?? []).filter((e) => statusByEvent.get(e.id)?.enabled)
+  const waiting = (events ?? []).filter((e) => !statusByEvent.get(e.id)?.enabled)
 
   return (
     <div className="page">
       <p className="kicker">Panel RRPP</p>
       <h1 className="page-title">Hola, {firstName(user.fullName) || 'RRPP'}</h1>
-      <p className="muted">
-        En cada fecha tenés QR sin cargo (uno es el tuyo, intransferible). Se habilitan cuando hacés la primera difusión.
-        Hay un tope total por fecha: cuando se llega, nadie puede regalar más.
-        {manager ? ` Tu organizador es ${manager}.` : ''}
-      </p>
+      {enabled.length > 0 && <p className="muted">Elegí la fecha y mandá tus invitaciones.</p>}
 
       {me && (
         <Link href="/rewards#ranking" className="card link-card rrpp-rank">
@@ -79,43 +80,52 @@ async function RrppHome() {
           <p>Cuando se publique la próxima, la vas a ver acá.</p>
         </div>
       ) : (
-        <ul className="list">
-          {events.map((event) => {
-            const status = statusByEvent.get(event.id)
-            const flyer = anyFlyerUrl(event)
-            const enabled = !!status?.enabled
-            const left = status ? Math.max(0, status.quota - status.used) : 0
-            const capLeft = status?.cap != null ? Math.max(0, status.cap - status.cap_used) : null
-            const pct = status?.quota ? Math.min(100, Math.round((status.used / status.quota) * 100)) : 0
-            return (
-              <li key={event.id}>
-                <Link href={`/rrpp/${event.id}`} className="card admin-event link-card">
-                  <div className="admin-event-main">
-                    <div className="admin-event-thumb">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- miniatura del flyer */}
-                      {flyer ? <img src={flyer} alt="" /> : null}
-                    </div>
-                    <div className="admin-event-info">
-                      <p className="card-title">{event.name}</p>
-                      <p className="muted">{formatShortDay(event.starts_at)} · {formatTime(event.starts_at)} h</p>
-                      {enabled && status ? (
-                        <>
-                          <p className="quota-text">
-                            Te quedan <strong>{left}</strong> de {status.quota}
-                            {capLeft !== null ? ` · ${capLeft === 0 ? 'tope alcanzado' : `quedan ${capLeft} en total`}` : ''}
-                          </p>
+        <>
+          {enabled.length > 0 && (
+            <ul className="list">
+              {enabled.map((event) => {
+                const status = statusByEvent.get(event.id)!
+                const flyer = anyFlyerUrl(event)
+                const capLeft = status.cap != null ? Math.max(0, status.cap - status.cap_used) : Infinity
+                const left = Math.min(Math.max(0, status.quota - status.used), capLeft)
+                const pct = status.quota ? Math.min(100, Math.round((status.used / status.quota) * 100)) : 0
+                return (
+                  <li key={event.id}>
+                    <Link href={`/rrpp/${event.id}`} className="card admin-event link-card">
+                      <div className="admin-event-main">
+                        <div className="admin-event-thumb">
+                          {event.is_locked ? (
+                            <SealedArt compact />
+                          ) : flyer ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- miniatura del flyer
+                            <img src={flyer} alt="" />
+                          ) : (
+                            <Logo title="" />
+                          )}
+                        </div>
+                        <div className="admin-event-info">
+                          <p className="card-title"><EventName name={event.name} /></p>
+                          <p className="muted">{formatShortWhen(event.starts_at)}</p>
+                          <p className="quota-text">{left === 0 ? 'No te quedan invitaciones' : <>Te quedan <strong>{left}</strong> {left === 1 ? 'invitación' : 'invitaciones'}</>}</p>
                           <span className="quota-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
-                        </>
-                      ) : (
-                        <span className="pill pill-muted">Esperando habilitación</span>
-                      )}
-                    </div>
-                  </div>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+                        </div>
+                      </div>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {waiting.length > 0 && (
+            <div className="card notice">
+              <p className="card-title">{enabled.length > 0 ? 'Todavía sin habilitar' : 'Todavía no tenés fechas habilitadas'}</p>
+              <p className="muted">{waiting.map((e) => formatShortDay(e.starts_at)).join(', ')}</p>
+              <p className="muted">
+                Se habilitan cuando hacés la primera difusión. Avisale a {manager ?? 'tu organizador'} cuando la hagas.
+              </p>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

@@ -6,7 +6,8 @@
 /* Al navegar, Next deja la página anterior en el DOM con display: none. Sin el :not(), estas
    reglas le seguirían cambiando el ancho a la página siguiente. */
 .main:has(> .ev:not([style*='display: none'])) { max-width: none; }
-.ev { --ev-gutter: 16px; position: relative; isolation: isolate; overflow: clip; }
+/* z-index: la barra fija de pagar vive acá adentro y tiene que quedar por encima del pie de página. */
+.ev { --ev-gutter: 16px; position: relative; z-index: 1; isolation: isolate; overflow: clip; }
 
 /* El color del flyer, desenfocado, tiñe el comienzo de la página y se pierde hacia abajo. */
 .ev-glow { position: absolute; inset: 0 0 auto; z-index: -1; height: 540px; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); }
@@ -68,7 +69,7 @@
     grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
     gap: 0 clamp(40px, 5.5vw, 76px);
     align-items: start;
-    padding: 48px max(24px, calc((100% - 1080px) / 2)) 72px;
+    padding: 48px max(24px, calc((100% - 1120px) / 2)) 72px;
   }
   .ev-glow { height: 720px; }
   .ev-glow img { filter: blur(90px) brightness(0.5) saturate(1.5); }
@@ -81,7 +82,6 @@
   .ev-head { justify-items: start; padding: 0 0 24px; text-align: left; }
   .ev-more { padding-bottom: 0; }
   .tk { border-radius: var(--radius); }
-  body:has(.ev:not([style*='display: none'])) .topbar-inner { max-width: 1080px; } /* alineada con las dos columnas */
 }
 
 /* ---------------------------------------------------------------- Las entradas */
@@ -161,6 +161,7 @@
   body:has(.main:not([style*='display: none']) > .ev:not([style*='display: none']) .tk-pay.is-on .tk-error) { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
   html:has(.main:not([style*='display: none']) > .ev:not([style*='display: none']) .tk-pay.is-on) { scroll-padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 }
+@media (max-width: 370px) { .tk-pay.is-on .btn { padding-inline: 10px; letter-spacing: 0.06em; } }
 @keyframes tk-pay-in { from { transform: translateY(100%); } }
 
 @media (min-width: 560px) {

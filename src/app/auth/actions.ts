@@ -1,7 +1,7 @@
 'use server'
 
 import { headers } from 'next/headers'
-import { redirect } from 'next/navigation'
+import { redirect, RedirectType } from 'next/navigation'
 import { authErrorMessage, safeNext } from '@/lib/auth-errors'
 import { createClient } from '@/lib/supabase/server'
 
@@ -9,6 +9,10 @@ export type AuthFormState = {
   error?: string
   message?: string
   fields?: { email?: string; fullName?: string; phone?: string }
+  /** Qué campo hay que corregir: el error se muestra ahí. */
+  field?: 'email' | 'fullName' | 'phone' | 'password'
+  /** Ese email ya tiene cuenta (por ejemplo, se la creó una invitación). */
+  exists?: boolean
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -25,7 +29,8 @@ export async function login(_prev: AuthFormState, formData: FormData): Promise<A
   const { error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) return { error: authErrorMessage(error), fields: { email } }
 
-  redirect(next)
+  // Reemplaza la pantalla de ingreso en el historial: "atrás" vuelve a la fecha, no al formulario.
+  redirect(next, RedirectType.replace)
 }
 
 export async function signup(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
@@ -36,10 +41,10 @@ export async function signup(_prev: AuthFormState, formData: FormData): Promise<
   const password = String(formData.get('password') ?? '')
   const fields = { fullName, email, phone }
 
-  if (fullName.length < 2 || fullName.length > 80) return { error: 'Escribí tu nombre y apellido.', fields }
-  if (!EMAIL_RE.test(email)) return { error: 'Ese email no parece válido.', fields }
-  if (phone && !PHONE_RE.test(phone)) return { error: 'El teléfono solo puede tener números, espacios, + y guiones.', fields }
-  if (password.length < 8) return { error: 'La contraseña tiene que tener al menos 8 caracteres.', fields }
+  if (fullName.length < 2 || fullName.length > 80) return { error: 'Escribí tu nombre y apellido.', fields, field: 'fullName' }
+  if (!EMAIL_RE.test(email)) return { error: 'Ese email no parece válido.', fields, field: 'email' }
+  if (phone && !PHONE_RE.test(phone)) return { error: 'El teléfono solo puede tener números, espacios, + y guiones.', fields, field: 'phone' }
+  if (password.length < 8) return { error: 'La contraseña tiene que tener al menos 8 caracteres.', fields, field: 'password' }
 
   const origin = (await headers()).get('origin') ?? 'http://localhost:3000'
   const supabase = await createClient()
@@ -52,10 +57,15 @@ export async function signup(_prev: AuthFormState, formData: FormData): Promise<
       emailRedirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(next)}`,
     },
   })
-  if (error) return { error: authErrorMessage(error), fields }
+  // Con la confirmación por mail activada, Supabase no avisa que el email ya existe: devuelve un usuario
+  // sin identidades y no manda nada. Si no se mira, la persona espera un mail que no va a llegar.
+  if (error?.code === 'user_already_exists' || error?.code === 'email_exists' || data.user?.identities?.length === 0) {
+    return { error: 'Ya hay una cuenta con ese email.', fields, field: 'email', exists: true }
+  }
+  if (error) return { error: authErrorMessage(error), fields, field: error.code === 'weak_password' ? 'password' : undefined }
 
   // Si el proyecto no exige confirmar el email, la sesión ya está abierta.
-  if (data.session) redirect(next)
+  if (data.session) redirect(next, RedirectType.replace)
 
   return {
     message: `¡Listo! Te mandamos un mail a ${email} para confirmar tu cuenta. Abrí el link desde este mismo dispositivo.`,
@@ -104,7 +114,8 @@ export async function updatePassword(_prev: AuthFormState, formData: FormData): 
 
 export async function logout(formData?: FormData) {
   const supabase = await createClient()
-  await supabase.auth.signOut()
+  // Solo este dispositivo: en la puerta puede haber varios celulares con el mismo usuario.
+  await supabase.auth.signOut({ scope: 'local' })
   // Desde el panel se vuelve a su ingreso; desde el sitio, a la home.
   redirect(formData?.get('from') === 'panel' ? '/panel/ingresar' : '/')
 }

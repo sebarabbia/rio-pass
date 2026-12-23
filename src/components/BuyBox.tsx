@@ -138,7 +138,7 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
       </header>
 
       <div className="tk-cols" aria-hidden="true">
-        <span>Tipo de ticket</span>
+        <span>Entrada</span>
         <span>Valor</span>
         <span>Cantidad</span>
       </div>
@@ -229,10 +229,12 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
                 </p>
               </>
             )}
-            <p className="is-total">
-              <span>Total</span>
-              <strong>{formatMoney(total)}</strong>
-            </p>
+            {count > 0 && (
+              <p className="is-total">
+                <span>Total</span>
+                <strong>{formatMoney(total)}</strong>
+              </p>
+            )}
             {count >= MAX && <p className="tk-small">Llegaste al máximo de {MAX} entradas por compra.</p>}
           </div>
 
@@ -259,7 +261,7 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
               </button>
             ) : (
               <Link href={loginHref} className="btn btn-primary btn-block" onClick={() => keepPicked(eventId, qty)}>
-                Ingresá para comprar
+                {count > 0 ? 'Continuar' : 'Ingresá para comprar'}
               </Link>
             )}
           </div>

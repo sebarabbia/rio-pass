@@ -3,36 +3,38 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { AuthChoice } from '@/components/AuthChoice'
 import { AuthSwitchLink } from '@/components/AuthSwitchLink'
+import { PageLoading } from '@/components/PageStates'
+import { isBuying } from '@/lib/auth-errors'
 import { googleEnabled } from '@/lib/auth-providers'
 import { LoginForm } from './LoginForm'
 
 export const metadata: Metadata = { title: 'Ingresar' }
 
-export default function LoginPage() {
+export default function LoginPage(props: PageProps<'/ingresar'>) {
   return (
-    <div className="page narrow">
-      <h1 className="page-title">Ingresar</h1>
-      <Suspense fallback={<div className="card form-card" aria-hidden="true" style={{ minHeight: 320 }} />}>
-        <LoginOptions />
-      </Suspense>
-      <p className="form-footnote">
-        ¿Primera vez?{' '}
-        <Suspense fallback={<a href="/registro">Creá tu cuenta</a>}>
-          <AuthSwitchLink href="/registro">Creá tu cuenta</AuthSwitchLink>
-        </Suspense>
-      </p>
-      <p className="form-footnote small">
-        ¿Te regalaron un QR o te dio de alta un organizador? <Link href="/activar">Activá tu cuenta</Link>
-      </p>
-    </div>
+    <Suspense fallback={<PageLoading />}>
+      <Login {...props} />
+    </Suspense>
   )
 }
 
-async function LoginOptions() {
-  const google = await googleEnabled()
+async function Login({ searchParams }: PageProps<'/ingresar'>) {
+  const [{ next }, google] = await Promise.all([searchParams, googleEnabled()])
+  const buying = isBuying(next)
   return (
-    <AuthChoice google={google} emailLabel="Prefiero usar email y contraseña">
-      <LoginForm />
-    </AuthChoice>
+    <div className="page narrow">
+      <h1 className="page-title">{buying ? 'Ingresá para seguir con tu compra' : 'Ingresar'}</h1>
+      <AuthChoice google={google} emailLabel="Prefiero usar email y contraseña">
+        <LoginForm />
+      </AuthChoice>
+      <AuthSwitchLink href="/registro" className="btn btn-secondary btn-block">
+        {buying ? 'Es mi primera vez' : 'Crear cuenta'}
+      </AuthSwitchLink>
+      {!buying && (
+        <p className="form-footnote">
+          ¿Te regalaron un QR? <Link href="/activar">Activá tu cuenta</Link>
+        </p>
+      )}
+    </div>
   )
 }

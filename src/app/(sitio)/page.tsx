@@ -131,7 +131,7 @@ async function HeroActions({ next }: { next?: PublicEvent }) {
     <>
       <p className="hero2-sub">
         {name && `Hola, ${name}. `}
-        {onSale ? 'Comprá tu entrada y te llega el QR por mail.' : next && `La próxima es el ${formatLongDay(next.starts_at).replace(/ de \d{4}$/, '')}.`}
+        {onSale ? 'Comprá tu entrada y te llega el QR por mail.' : next && `La próxima es el ${formatLongDay(next.starts_at).replace(/ de \d{4}$/, '').toLowerCase()}.`}
       </p>
       <div className="hero-actions">
         {next && (
@@ -140,7 +140,7 @@ async function HeroActions({ next }: { next?: PublicEvent }) {
           </Link>
         )}
         {user ? (
-          <Link href="/cuenta" className="btn btn-secondary">Mis QR</Link>
+          <Link href="/cuenta" className="btn btn-secondary">Mis entradas</Link>
         ) : (
           <Link href="#eventos" className="btn btn-secondary">Fechas</Link>
         )}

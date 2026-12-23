@@ -17,6 +17,9 @@ export function safeNext(value: FormDataEntryValue | string | null | undefined, 
   }
 }
 
+/** Vino a ingresar desde la página de una fecha: está comprando. */
+export const isBuying = (next: unknown) => typeof next === 'string' && next.startsWith('/eventos/')
+
 /** Traduce los errores de Supabase Auth a mensajes claros en español. */
 export function authErrorMessage(error: AuthError) {
   switch (error.code) {
@@ -26,7 +29,7 @@ export function authErrorMessage(error: AuthError) {
       return 'Todavía no confirmaste tu email. Revisá tu casilla (y la carpeta de spam).'
     case 'user_already_exists':
     case 'email_exists':
-      return 'Ya hay una cuenta con ese email. Ingresá con tu contraseña.'
+      return 'Ya hay una cuenta con ese email.'
     case 'weak_password':
       return 'La contraseña es muy débil. Usá al menos 8 caracteres, mezclando letras y números.'
     case 'email_address_invalid':

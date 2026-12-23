@@ -5,16 +5,18 @@ import { Suspense } from 'react'
 import { resendTickets } from '@/actions/sales'
 import { ActionForm } from '@/components/ActionForm'
 import { AutoRefresh } from '@/components/AutoRefresh'
+import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
 import { SubmitButton } from '@/components/SubmitButton'
 import { TransferTicket } from '@/components/TransferTicket'
 import { requireUser } from '@/lib/auth'
 import { upcomingSince } from '@/lib/events'
-import { formatLongDay, formatMoney, formatShortDay, formatTime } from '@/lib/format'
+import { formatLongWhen, formatMoney, formatShortWhen } from '@/lib/format'
 import { formatPoints } from '@/lib/rewards-shared'
 import { hasExpired, syncOrder } from '@/lib/sales'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
+import { mapsUrl } from '@/lib/venue'
 
 export const metadata: Metadata = { title: 'Tu compra', robots: { index: false, follow: false } }
 
@@ -69,6 +71,7 @@ async function Order({ params, searchParams }: Props) {
   const cancelled = first?.[0]?.event_status === 'cancelado'
   const origin = await getOrigin()
   const cards = await Promise.all((tickets ?? []).map(async (t) => ({ ...t, svg: t.status === 'valido' && !cancelled ? await qrSvg(ticketUrl(origin, t.code)) : null })))
+  cards.sort((a, b) => Number(!!b.svg) - Number(!!a.svg)) // las que todavía sirven, primero
   const count = cards.length + (passed?.length ?? 0)
   const mail = mails?.[0]
   const isBuyer = order.user_id === user.id
@@ -87,7 +90,7 @@ async function Order({ params, searchParams }: Props) {
 
   let kicker = 'Tu compra'
   let title: React.ReactNode = 'Estamos confirmando tu pago'
-  let text = 'Mercado Pago nos avisa en unos segundos. No cierres esta pantalla.'
+  let text: React.ReactNode = 'Mercado Pago nos avisa en unos segundos. No cierres esta pantalla.'
   let waiting = false
   let canRetry = false
   if (order.status === 'pagado' && cancelled) {
@@ -96,7 +99,7 @@ async function Order({ params, searchParams }: Props) {
   } else if (order.status === 'pagado') {
     kicker = 'Compra confirmada'
     title = <>¡Listo, nos <em>vemos</em>!</>
-    text = event ? `${event.name} · ${formatLongDay(event.starts_at)} · ${formatTime(event.starts_at)} h` : 'Acá están tus entradas.'
+    text = event ? <>{event.name}<br />{formatLongWhen(event.starts_at)}</> : 'Acá están tus entradas.'
   } else if (order.status === 'reembolsado') {
     title = 'Compra devuelta'
     text = 'Te devolvimos el pago y las entradas quedaron anuladas.'
@@ -139,11 +142,13 @@ async function Order({ params, searchParams }: Props) {
             {cards.map((t) => (
               <li key={t.id} className="card next-ticket">
                 <p className="card-title">{count > 1 ? `Entrada ${t.order_position} de ${count}` : 'Tu entrada'}</p>
-                <p className="muted">
-                  {[event && `${event.name}, ${formatShortDay(event.starts_at)}`, t.ticket_types?.name, t.holder_name].filter(Boolean).join(' · ')}
-                </p>
                 {t.svg ? (
                   <>
+                    {/* La captura de cada QR tiene que decir para qué fecha es. */}
+                    <p className="muted">
+                      {event && <>{event.name}<br />{formatShortWhen(event.starts_at)}<br /></>}
+                      {[t.ticket_types?.name, t.holder_name].filter(Boolean).join(' · ')}
+                    </p>
                     <div className="next-ticket-qr" role="img" aria-label="Código QR de ingreso" dangerouslySetInnerHTML={{ __html: t.svg }} />
                     <Link href={`/qr/${t.code}`} className="btn btn-primary btn-block">Ver en grande</Link>
                     {isBuyer && <TransferTicket ticketId={t.id} />}
@@ -186,11 +191,9 @@ async function Order({ params, searchParams }: Props) {
       <section className="card order-summary" aria-label="Detalle de la compra">
         {event && (
           <p className="order-event">
-            <strong>{event.name}</strong>
-            <span className="muted">
-              {formatLongDay(event.starts_at)} · {formatTime(event.starts_at)} h
-            </span>
-            <span className="muted">{event.venue}</span>
+            <strong><EventName name={event.name} /></strong>
+            <span className="muted">{formatLongWhen(event.starts_at)}</span>
+            <a href={mapsUrl(event.venue)} target="_blank" rel="noopener noreferrer" className="order-venue">{event.venue}</a>
           </p>
         )}
         <ul className="order-lines">
@@ -215,7 +218,7 @@ async function Order({ params, searchParams }: Props) {
           {order.paid_at && (
             <div>
               <dt>Pagada</dt>
-              <dd>{formatShortDay(order.paid_at)} {formatTime(order.paid_at)}</dd>
+              <dd>{formatShortWhen(order.paid_at)}</dd>
             </div>
           )}
           {paidWith && (

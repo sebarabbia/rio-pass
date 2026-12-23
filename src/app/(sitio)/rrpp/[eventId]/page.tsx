@@ -2,12 +2,13 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
+import { EventName } from '@/components/EventName'
 import { InvitationForm } from '@/components/InvitationForm'
 import { InvitationList, type InvitationRow } from '@/components/InvitationList'
 import { PageLoading } from '@/components/PageStates'
 import { hasRole, requireUser } from '@/lib/auth'
-import { formatShortDay, formatTime } from '@/lib/format'
-import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
+import { formatShortWhen, formatTime } from '@/lib/format'
+import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Invitaciones' }
@@ -54,16 +55,16 @@ async function RrppEvent({ params }: { params: PageProps<'/rrpp/[eventId]'>['par
   if (!event) notFound()
 
   const status = statuses?.find((s) => s.event_id === eventId)
-  const when = `${formatShortDay(event.starts_at)} ${formatTime(event.starts_at)} h`
+  const when = formatShortWhen(event.starts_at)
 
   if (!status?.enabled) {
     return (
       <div className="page">
         <Link href="/rrpp" className="back-link">← Mis fechas</Link>
         <p className="kicker">{when}</p>
-        <h1 className="page-title">{event.name}</h1>
+        <h1 className="page-title"><EventName name={event.name} /></h1>
         <div className="card notice">
-          <p className="card-title">Todavía no están habilitados tus QR</p>
+          <p className="card-title">Todavía no podés mandar invitaciones</p>
           <p className="muted">
             Se habilitan cuando hacés la primera difusión de la fecha.
             {status?.manager_name ? ` Avisale a ${status.manager_name} cuando la hagas.` : ' Avisale a tu organizador cuando la hagas.'}
@@ -76,40 +77,23 @@ async function RrppEvent({ params }: { params: PageProps<'/rrpp/[eventId]'>['par
   const rows: InvitationRow[] = (tickets ?? []).map((t) => ({ ...t, sector: t.ticket_types?.name ?? null }))
   const left = Math.max(0, status.quota - status.used)
   const capLeft = status.cap != null ? Math.max(0, status.cap - status.cap_used) : null
-  const sectors = event.ticket_types.filter((s) => s.is_active).sort((a, b) => a.sort_order - b.sort_order)
-  const passSvg = pass ? await qrSvg(ticketUrl(origin, pass.code)) : null
+  const sectors = event.ticket_types.filter((s) => s.is_active).sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'es'))
   const blockedReason =
     capLeft === 0
-      ? 'Se llegó al tope de QR sin cargo de esta fecha. Ya no se pueden regalar más.'
-      : 'Ya usaste todos tus QR para esta fecha. Anulá uno sin usar para liberar un lugar.'
+      ? 'Se llegó al tope de invitaciones de esta fecha: ya no se pueden mandar más.'
+      : 'Ya usaste todas tus invitaciones. Si anulás una sin usar, se libera el lugar.'
 
   return (
     <div className="page">
       <Link href="/rrpp" className="back-link">← Mis fechas</Link>
       <p className="kicker">{when}</p>
-      <h1 className="page-title">{event.name}</h1>
-
-      {pass && passSvg && (
-        <section className="card next-ticket rrpp-pass" aria-labelledby="mi-qr">
-          <p className="kicker" id="mi-qr">Tu QR · intransferible</p>
-          <div className="next-ticket-qr" role="img" aria-label="Tu código QR de ingreso" dangerouslySetInnerHTML={{ __html: passSvg }} />
-          {pass.status === 'usado' ? (
-            <p className="muted">Ya entraste con este QR{pass.used_at ? ` a las ${formatTime(pass.used_at)} h` : ''}.</p>
-          ) : (
-            <p className="muted small">Es solo para vos: no lo compartas. También lo tenés en Mi cuenta.</p>
-          )}
-          <Link href={`/qr/${pass.code}`} className="btn btn-secondary btn-block">Ver en grande</Link>
-        </section>
-      )}
+      <h1 className="page-title"><EventName name={event.name} /></h1>
 
       <div className="card quota-card">
-        <p className="quota-big">{left}</p>
-        <p className="points-label">QR para regalar de {status.quota} (incluye el tuyo)</p>
-        {capLeft !== null && (
-          <p className={capLeft === 0 ? 'form-error' : 'muted small'}>
-            {capLeft === 0 ? 'Se llegó al tope de la fecha.' : `Quedan ${capLeft} de ${status.cap} en total para esta fecha: el que llega primero, regala.`}
-          </p>
-        )}
+        <p className="quota-big">{capLeft === null ? left : Math.min(left, capLeft)}</p>
+        <p className="points-label">invitaciones te quedan</p>
+        {/* El tope de la fecha solo importa cuando es lo que limita. */}
+        {capLeft !== null && capLeft > 0 && capLeft < left && <p className="muted small">Es lo que queda para toda la fecha.</p>}
       </div>
 
       <InvitationForm
@@ -120,12 +104,25 @@ async function RrppEvent({ params }: { params: PageProps<'/rrpp/[eventId]'>['par
         sectors={sectors}
         disabled={left === 0 || capLeft === 0}
         disabledReason={blockedReason}
+        voidedCodes={rows.filter((r) => r.status === 'anulado').map((r) => r.code)}
       />
 
       <section className="section-block" aria-labelledby="mis-invitaciones">
-        <h2 id="mis-invitaciones" className="block-title">QR que regalaste ({rows.length})</h2>
+        <h2 id="mis-invitaciones" className="block-title">Tus invitados ({rows.filter((r) => r.status !== 'anulado').length})</h2>
         <InvitationList rows={rows} eventId={event.id} eventName={event.name} when={when} origin={origin} />
       </section>
+
+      {pass && (
+        <Link href={`/qr/${pass.code}`} className="card row link-card">
+          <span>
+            <span className="card-title">Tu QR</span>
+            <span className="muted small">
+              {pass.status === 'usado' ? `Ya entraste${pass.used_at ? ` a las ${formatTime(pass.used_at)} h` : ''}.` : 'Es solo para vos: no se puede pasar.'}
+            </span>
+          </span>
+          <span className="link-hint">Ver QR</span>
+        </Link>
+      )}
     </div>
   )
 }

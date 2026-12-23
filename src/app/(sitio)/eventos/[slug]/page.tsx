@@ -53,7 +53,7 @@ async function EventDetail({ params }: { params: PageProps<'/eventos/[slug]'>['p
         </Suspense>
       }
       howTo={
-        <Suspense fallback={<HowToEnter onSale={false} />}>
+        <Suspense fallback={null}>
           <HowToEnterWithSales event={event} />
         </Suspense>
       }
@@ -118,6 +118,6 @@ async function withMyReservation(offer: OfferItem[], eventId: string, userId: st
 async function HowToEnterWithSales({ event }: { event: PublicEvent }) {
   await connection() // isPast mira la hora: tiene que correr en cada visita
   const offer = await getTicketOffer(event.id)
-  if (isPast(event)) return null
-  return <HowToEnter onSale={offer.some((o) => o.on_sale && o.available !== 0)} />
+  const onSale = !isPast(event) && offer.some((o) => o.on_sale && o.available !== 0)
+  return onSale ? <HowToEnter /> : null
 }

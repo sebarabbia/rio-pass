@@ -15,7 +15,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         <RiverLine className="footer2-river" />
         <div className="footer2-inner">
           <nav className="footer2-nav" aria-label="Pie de página">
-            <Link href="/">Eventos</Link>
+            <Link href="/#eventos">Fechas</Link>
             <Link href="/rewards">RIO REWARDS</Link>
             <Link href="/cuenta">Mi cuenta</Link>
           </nav>

@@ -63,7 +63,7 @@ export function GuestSearch({ eventId, onAdmit }: { eventId: string; onAdmit: (c
         <input
           type="search"
           className="input"
-          placeholder="Nombre, email o n.º de compra"
+          placeholder="Nombre o email"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"

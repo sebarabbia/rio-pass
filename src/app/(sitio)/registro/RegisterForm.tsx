@@ -1,14 +1,35 @@
 'use client'
 
-import { useActionState } from 'react'
+import Link from 'next/link'
+import { useActionState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { signup, type AuthFormState } from '@/app/auth/actions'
+import { AuthSwitchLink } from '@/components/AuthSwitchLink'
 import { PasswordInput } from '@/components/PasswordInput'
 import { SubmitButton } from '@/components/SubmitButton'
 
 export function RegisterForm() {
   const [state, formAction] = useActionState<AuthFormState, FormData>(signup, {})
   const next = useSearchParams().get('next') ?? '/cuenta'
+  const formRef = useRef<HTMLFormElement>(null)
+
+  // El error se ve al lado del campo que hay que corregir.
+  useEffect(() => {
+    if (state.field) formRef.current?.querySelector<HTMLInputElement>(`#${state.field}`)?.focus()
+  }, [state])
+  const invalid = (field: string) => (state.field === field ? { 'aria-invalid': true, 'aria-describedby': `${field}-error` } : {})
+  const errorFor = (field: string) =>
+    state.field === field && (
+      <p id={`${field}-error`} className="form-error" role="alert">
+        {state.error}
+        {state.exists && (
+          <>
+            {' '}
+            <AuthSwitchLink href="/ingresar">Ingresá</AuthSwitchLink> o, si te regalaron un QR, <Link href="/activar">activala</Link>.
+          </>
+        )}
+      </p>
+    )
 
   if (state.message) {
     return (
@@ -20,7 +41,7 @@ export function RegisterForm() {
   }
 
   return (
-    <form action={formAction} className="card form-card" noValidate>
+    <form ref={formRef} action={formAction} className="card form-card" noValidate>
       <input type="hidden" name="next" value={next} />
       <div className="field">
         <label htmlFor="fullName">Nombre y apellido</label>
@@ -33,7 +54,9 @@ export function RegisterForm() {
           maxLength={80}
           defaultValue={state.fields?.fullName}
           required
+          {...invalid('fullName')}
         />
+        {errorFor('fullName')}
       </div>
       <div className="field">
         <label htmlFor="email">Email</label>
@@ -46,7 +69,9 @@ export function RegisterForm() {
           inputMode="email"
           defaultValue={state.fields?.email}
           required
+          {...invalid('email')}
         />
+        {errorFor('email')}
       </div>
       <div className="field">
         <label htmlFor="phone">
@@ -62,14 +87,16 @@ export function RegisterForm() {
           placeholder="343 456 7890"
           maxLength={30}
           defaultValue={state.fields?.phone}
+          {...invalid('phone')}
         />
+        {errorFor('phone')}
       </div>
       <div className="field">
         <label htmlFor="password">Contraseña</label>
         <PasswordInput id="password" autoComplete="new-password" minLength={8} describedBy="password-hint" />
-        <p id="password-hint" className="hint">Mínimo 8 caracteres.</p>
+        {errorFor('password') || <p id="password-hint" className="hint">Mínimo 8 caracteres.</p>}
       </div>
-      {state.error && <p className="form-error" role="alert">{state.error}</p>}
+      {state.error && !state.field && <p className="form-error" role="alert">{state.error}</p>}
       <SubmitButton pendingText="Creando cuenta…">Crear cuenta</SubmitButton>
     </form>
   )

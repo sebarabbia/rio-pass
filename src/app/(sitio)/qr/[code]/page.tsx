@@ -1,11 +1,14 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { cache, Suspense } from 'react'
+import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
-import { formatLongDay, formatShortDay, formatTime } from '@/lib/format'
+import { getCurrentUser } from '@/lib/auth'
+import { formatLongWhen, formatShortDay, formatTime } from '@/lib/format'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createPublicClient } from '@/lib/supabase/public'
+import { mapsUrl } from '@/lib/venue'
 
 const CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
 // Lo que dice al lado del sector. Una entrada comprada no necesita aclaración.
@@ -30,7 +33,7 @@ export async function generateMetadata({ params }: PageProps<'/qr/[code]'>): Pro
   if (!ticket) return { title: 'QR no encontrado', robots }
   const kind = TICKET_KIND_LABEL[ticket.kind]
   const title = `${kind} · ${ticket.event_name}`
-  const description = `${ticket.holder_name ? `${ticket.holder_name}: ` : ''}${formatLongDay(ticket.event_starts_at)} · ${formatTime(ticket.event_starts_at)} h · ${ticket.event_venue}. Mostrá tu QR en la puerta.`
+  const description = `${ticket.holder_name ? `${ticket.holder_name}: ` : ''}${formatLongWhen(ticket.event_starts_at)} · ${ticket.event_venue}. Mostrá tu QR en la puerta.`
   return { title, description, robots, openGraph: { title, description }, twitter: { title, description } }
 }
 
@@ -78,7 +81,7 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
         </div>
         <div className="ticket-perf" aria-hidden="true" />
         <div className="ticket-top">
-          <h1 className="ticket-event">{ticket.event_name}</h1>
+          <h1 className="ticket-event"><EventName name={ticket.event_name} /></h1>
           <dl className="ticket-meta">
             <div>
               <dt>Fecha</dt>
@@ -90,7 +93,9 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
             </div>
             <div className="is-wide">
               <dt>Lugar</dt>
-              <dd>{ticket.event_venue}</dd>
+              <dd>
+                <a href={mapsUrl(ticket.event_venue)} target="_blank" rel="noopener noreferrer">{ticket.event_venue}</a>
+              </dd>
             </div>
           </dl>
         </div>
@@ -105,9 +110,24 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
       )}
 
       <Link href={`/eventos/${ticket.event_slug}`} className="btn btn-secondary btn-block">
-        Ver el evento
+        Ver la fecha
       </Link>
+      {ticket.kind === 'invitacion' && (
+        <Suspense fallback={null}>
+          <ActivateHint />
+        </Suspense>
+      )}
     </div>
+  )
+}
+
+/** A quien recibió una invitación ya se le creó la cuenta: la activa, no la crea de nuevo. */
+async function ActivateHint() {
+  if (await getCurrentUser()) return null
+  return (
+    <p className="form-footnote">
+      Este QR también está en tu cuenta de Rio. <Link href="/activar">Activala</Link>
+    </p>
   )
 }
 

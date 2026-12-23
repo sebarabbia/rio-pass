@@ -2,10 +2,12 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { logout } from '@/app/auth/actions'
+import { Dots } from '@/components/Dots'
+import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
 import { hasRole, requireUser } from '@/lib/auth'
 import { upcomingSince } from '@/lib/events'
-import { firstName, formatLongDay, formatMoney, formatShortDay, formatTime } from '@/lib/format'
+import { firstName, formatLongWhen, formatMoney, formatShortDay, formatTime } from '@/lib/format'
 import { getMyRewards } from '@/lib/rewards'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { hasExpired, recentOrdersSince, syncOrder } from '@/lib/sales'
@@ -120,10 +122,10 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
       {nextTicket && nextQr && nextTicket.events && (
         <section className="card next-ticket" aria-labelledby="proxima">
           <p className="kicker" id="proxima">{sameNight.length > 1 ? `Tenés ${sameNight.length} entradas` : 'Tu próxima entrada'}</p>
-          <p className="card-title">{nextTicket.events.name}</p>
+          <p className="card-title"><EventName name={nextTicket.events.name} /></p>
           <p className="muted">
-            {formatLongDay(nextTicket.events.starts_at)} · {formatTime(nextTicket.events.starts_at)} h
-            {nextTicket.ticket_types?.name ? ` · ${nextTicket.ticket_types.name}` : ''}
+            {formatLongWhen(nextTicket.events.starts_at)}
+            {nextTicket.ticket_types?.name && <><br />{nextTicket.ticket_types.name}</>}
           </p>
           <div className="next-ticket-qr" role="img" aria-label="Código QR de ingreso" dangerouslySetInnerHTML={{ __html: nextQr }} />
           {together ? (
@@ -196,15 +198,15 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
               <li key={o.id}>
                 <Link href={`/compra/${o.id}`} className="card row link-card">
                   <div>
-                    <p className="card-title">{o.events?.name ?? 'Entradas'}</p>
+                    <p className="card-title"><EventName name={o.events?.name ?? 'Entradas'} /></p>
                     <p className="muted">
-                      {[
-                        o.events ? formatShortDay(o.events.starts_at) : null,
-                        entries(o.order_items.reduce((sum, item) => sum + item.quantity, 0)),
-                        formatMoney(o.total),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      <Dots
+                        items={[
+                          o.events && formatShortDay(o.events.starts_at),
+                          entries(o.order_items.reduce((sum, item) => sum + item.quantity, 0)),
+                          formatMoney(o.total),
+                        ]}
+                      />
                     </p>
                     <p className="muted small">Compra {o.number}</p>
                   </div>
@@ -262,15 +264,9 @@ function TicketList({ tickets, past = false }: { tickets: TicketRow[]; past?: bo
         <li key={ticket.id}>
           <Link href={`/qr/${ticket.code}`} className="card row link-card">
             <div>
-              <p className="card-title">{ticket.events?.name ?? 'Evento'}</p>
+              <p className="card-title"><EventName name={ticket.events?.name ?? 'Evento'} /></p>
               <p className="muted">
-                {[
-                  TICKET_KIND_LABEL[ticket.kind],
-                  ticket.ticket_types?.name,
-                  ticket.events ? `${formatShortDay(ticket.events.starts_at)} ${formatTime(ticket.events.starts_at)} h` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                <Dots items={[ticket.events && formatShortDay(ticket.events.starts_at), ticket.events && `${formatTime(ticket.events.starts_at)} h`, TICKET_KIND_LABEL[ticket.kind], ticket.ticket_types?.name]} />
               </p>
               {ticket.order_position && <p className="muted small">Entrada {ticket.order_position} de la compra</p>}
             </div>
