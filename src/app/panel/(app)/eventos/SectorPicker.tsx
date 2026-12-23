@@ -112,7 +112,7 @@ export function SectorPicker({ suggestions }: { suggestions: string[] }) {
       </div>
 
       <p id="sectors-help" className="pn-hint">
-        Se ven en la web y se eligen al generar cada QR. Precios, cupos y descripción se cargan después, en Entradas.
+        Los precios y cupos se cargan después, en Sectores.
       </p>
     </fieldset>
   )

@@ -77,14 +77,9 @@ export function BulkRrppForm({ organizers, me }: { organizers: { id: string; nam
 
   return (
     <div className="pn-form gn-bulk">
-      <p className="pn-muted">
-        Pegá la lista copiada de Excel o Google Sheets: una persona por renglón con nombre, email y celular (en cualquier
-        orden). Se les crea la cuenta y quedan a cargo del organizador que elijas. Para entrar, cada uno activa su cuenta en
-        /activar con su email.
-      </p>
       <div className="pn-field">
         <label className="pn-label" htmlFor="bulk-text">
-          Lista
+          Una persona por renglón: nombre, email y celular
         </label>
         <textarea
           id="bulk-text"
@@ -96,7 +91,7 @@ export function BulkRrppForm({ organizers, me }: { organizers: { id: string; nam
           aria-describedby="bulk-count"
         />
         <p id="bulk-count" className="pn-hint" aria-live="polite">
-          {people.length > 0 ? `${plural(people.length, 'persona', 'personas')} para cargar.` : 'Todavía no hay renglones con email.'}
+          {people.length > 0 ? `${plural(people.length, 'persona', 'personas')} para cargar.` : text.trim() ? 'Todavía no hay renglones con email.' : ''}
           {skipped.length > 0 ? ` ${plural(skipped.length, 'renglón sin email se saltea', 'renglones sin email se saltean')}.` : ''}
         </p>
       </div>

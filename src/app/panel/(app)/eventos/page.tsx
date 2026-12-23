@@ -4,7 +4,6 @@ import { Suspense } from 'react'
 import { ActionForm } from '@/components/ActionForm'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { LockIcon } from '@/components/SealedArt'
-import { SubmitButton } from '@/components/SubmitButton'
 import { anyFlyerUrl, upcomingSince } from '@/lib/events'
 import { formatShortDay, formatTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
@@ -144,7 +143,7 @@ async function Events({ searchParams }: { searchParams: PageProps<'/panel/evento
                   ? 'No hay fechas sin temporada.'
                   : 'Todavía no hay fechas.'}
             </p>
-            <Link href={newHref} className="pn-btn">
+            <Link href={newHref} className="pn-btn is-secondary">
               Nueva fecha
             </Link>
           </div>
@@ -172,8 +171,8 @@ async function Events({ searchParams }: { searchParams: PageProps<'/panel/evento
                 </h2>
               </div>
               <div className="pn-empty">
-                <p>No hay fechas próximas{season ? ` en ${season.name}` : ''}. Creá la próxima: mientras esté en borrador no la ve nadie.</p>
-                <Link href={newHref} className="pn-btn">
+                <p>No hay fechas próximas{season ? ` en ${season.name}` : ''}.</p>
+                <Link href={newHref} className="pn-btn is-secondary">
                   Nueva fecha
                 </Link>
               </div>
@@ -206,7 +205,7 @@ function EventsTable({ title, events, numbers, past = false }: { title: string; 
         <p className="pn-panel-note">{events.length === 1 ? '1 fecha' : `${events.length} fechas`}</p>
       </div>
       <div className="pn-table-wrap">
-        <table className="pn-table is-stack pn-ev-table">
+        <table className="pn-table is-stack is-tap pn-ev-table">
           <thead>
             <tr>
               <th scope="col">Fecha</th>
@@ -237,7 +236,6 @@ function EventItem({ event, numbers }: { event: EventRow; numbers?: Numbers }) {
   const secret = event.is_locked ? event.secret : null
   const name = secret?.name ?? event.name
   const flyer = anyFlyerUrl(secret ?? event)
-  const published = event.status === 'publicado'
 
   return (
     <tr>
@@ -280,18 +278,19 @@ function EventItem({ event, numbers }: { event: EventRow; numbers?: Numbers }) {
       </td>
       <td className="pn-ev-actions-cell">
         <div className="pn-ev-actions">
-          <ActionForm
-            action={setEventStatus}
-            success={published ? `«${name}» pasó a borrador` : `«${name}» ya está en la web`}
-            error="No se pudo cambiar el estado. Probá de nuevo."
-          >
-            <input type="hidden" name="id" value={event.id} />
-            <input type="hidden" name="status" value={published ? 'borrador' : 'publicado'} />
-            <SubmitButton className="pn-btn is-secondary is-sm" pendingText={published ? 'Pasando…' : 'Publicando…'}>
-              {published ? 'Pasar a borrador' : 'Publicar'}
-              <span className="pn-ev-sr"> {name}</span>
-            </SubmitButton>
-          </ActionForm>
+          {/* Solo publicar: sacar una fecha de la web corta la venta, y eso se hace en Editar. */}
+          {event.status === 'borrador' && (
+            <ActionForm action={setEventStatus} success={`«${name}» ya está en la web`} error="No se pudo publicar. Probá de nuevo.">
+              <input type="hidden" name="id" value={event.id} />
+              <input type="hidden" name="status" value="publicado" />
+              <ConfirmSubmit
+                className="pn-btn is-secondary is-sm"
+                message={`¿Publicar «${name}»? ${event.is_locked ? `En la web se va a ver como «${event.name}».` : 'Ya se va a ver en la web.'}`}
+              >
+                Publicar<span className="pn-ev-sr"> {name}</span>
+              </ConfirmSubmit>
+            </ActionForm>
+          )}
           {event.is_locked && (
             <ActionForm action={revealEvent} success={`«${name}» ya se ve en la web`}>
               <input type="hidden" name="id" value={event.id} />

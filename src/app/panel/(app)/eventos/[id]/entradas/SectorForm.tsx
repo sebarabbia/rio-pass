@@ -1,9 +1,10 @@
 'use client'
 
-import { useActionState, useRef, useState } from 'react'
+import { useActionState, useEffect, useRef, useState, type FormEvent } from 'react'
 import { SubmitButton } from '@/components/SubmitButton'
 import { toast } from '@/components/Toast'
 import { sameSector, SECTOR_DESCRIPTION_MAX, SECTOR_NAME_MAX } from '@/lib/event-defaults'
+import { isNextControlFlow } from '../../../../_components/next-flow'
 import { createTicketType, updateTicketType } from './actions'
 
 export type SectorValues = { name: string; description: string; price: string; quantity: string; salesStart: string; salesEnd: string }
@@ -15,14 +16,13 @@ type Props = {
   initial?: SectorValues
   /** Al crear: sectores habituales que esta fecha todavía no tiene. */
   suggestions?: string[]
+  /** Al crear: se llama cuando el sector ya quedó guardado. */
+  onCreated?: () => void
 }
+
+type FormState = { kept: SectorValues; error: string; field?: string } | null
 
 const EMPTY: SectorValues = { name: '', description: '', price: '', quantity: '', salesStart: '', salesEnd: '' }
-
-// Los redirect()/notFound() de Next viajan como errores con este prefijo: hay que dejarlos pasar.
-function isNextControlFlow(err: unknown) {
-  return typeof err === 'object' && err !== null && 'digest' in err && String(err.digest).startsWith('NEXT_')
-}
 
 function valuesOf(formData: FormData): SectorValues {
   const get = (key: string) => String(formData.get(key) ?? '')
@@ -40,32 +40,46 @@ function valuesOf(formData: FormData): SectorValues {
  * Datos de un sector (eTicket). Si la acción devuelve un error, el formulario
  * conserva lo que se escribió; si sale bien, avisa y vuelve a lo guardado.
  */
-export function SectorForm({ eventId, id, initial = EMPTY, suggestions = [] }: Props) {
+export function SectorForm({ eventId, id, initial = EMPTY, suggestions = [], onCreated }: Props) {
   const isNew = !id
+  const form = useRef<HTMLFormElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   // Lo que dice el campo del nombre, para marcar la sugerencia elegida.
   const [typedName, setTypedName] = useState('')
-  const [kept, formAction] = useActionState(async (_prev: SectorValues | null, formData: FormData) => {
+  const [state, formAction] = useActionState<FormState, FormData>(async (_prev, formData) => {
     try {
       const result = await (isNew ? createTicketType(formData) : updateTicketType(formData))
-      if (result?.error) {
-        toast(result.error, 'error')
-        return valuesOf(formData)
-      }
+      if (result?.error) return { kept: valuesOf(formData), error: result.error, field: result.field }
       toast(isNew ? 'Sector creado' : 'Cambios guardados')
       setTypedName('')
+      onCreated?.()
       return null
     } catch (err) {
       if (isNextControlFlow(err)) throw err
-      toast('No se pudo guardar. Probá de nuevo.', 'error')
-      return valuesOf(formData)
+      return { kept: valuesOf(formData), error: 'No se pudo guardar. Revisá tu conexión y probá de nuevo.' }
     }
   }, null)
 
-  const values = kept ?? initial
+  const values = state?.kept ?? initial
   const key = id ?? 'nuevo'
-  const hint = `${key}-hint`
-  const descriptionHint = `${key}-desc-hint`
+  const errorId = `${key}-error`
+  /** Marca el campo que hay que corregir y lo une a su error. */
+  const check = (field: string) => (state?.field === field ? { 'aria-invalid': true, 'aria-describedby': errorId } : undefined)
+
+  // Con un error, el foco va al campo que hay que corregir.
+  useEffect(() => {
+    const input = state?.field ? form.current?.elements.namedItem(state.field) : null
+    if (input instanceof HTMLElement) input.focus()
+  }, [state])
+
+  // Un número o una fecha a medio escribir viaja vacío: sin esto, el cupo quedaría "sin tope".
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    const broken = Array.from(e.currentTarget.elements).find((el): el is HTMLInputElement => el instanceof HTMLInputElement && el.validity.badInput)
+    if (!broken) return
+    e.preventDefault()
+    broken.focus()
+    toast('Ese campo quedó a medio completar.', 'error')
+  }
 
   // Tocar la elegida la destilda.
   function pick(name: string) {
@@ -75,13 +89,13 @@ export function SectorForm({ eventId, id, initial = EMPTY, suggestions = [] }: P
   }
 
   return (
-    <form action={formAction} className="pn-form fe-sector-form" noValidate>
+    <form ref={form} action={formAction} onSubmit={onSubmit} className="pn-form" noValidate>
       <input type="hidden" name="eventId" value={eventId} />
       {id && <input type="hidden" name="id" value={id} />}
       {suggestions.length > 0 && (
         <div className="fe-suggest" role="group" aria-labelledby={`${key}-suggest`}>
           <p id={`${key}-suggest`} className="pn-label">
-            Elegí uno de los habituales o escribí otro
+            Habituales
           </p>
           <div className="fe-suggest-list">
             {suggestions.map((name) => (
@@ -104,20 +118,21 @@ export function SectorForm({ eventId, id, initial = EMPTY, suggestions = [] }: P
             autoComplete="off"
             placeholder={isNew ? 'Ej.: Preventa o Mesa VIP' : undefined}
             onChange={(e) => setTypedName(e.target.value)}
+            {...check('name')}
           />
         </label>
         <label className="pn-field">
           <span>Precio</span>
-          <input name="price" inputMode="decimal" defaultValue={values.price} placeholder="Gratis" autoComplete="off" aria-describedby={hint} />
+          <input name="price" inputMode="decimal" defaultValue={values.price} placeholder="Gratis" autoComplete="off" {...check('price')} />
         </label>
         <label className="pn-field">
           <span>Cupo online</span>
-          <input name="quantity" type="number" inputMode="numeric" min={0} max={100000} defaultValue={values.quantity} placeholder="Sin tope" aria-describedby={hint} />
+          <input name="quantity" type="number" inputMode="numeric" min={0} max={100000} defaultValue={values.quantity} placeholder="Sin tope" {...check('quantity')} />
         </label>
       </div>
       <div className="pn-field">
         <label htmlFor={`${key}-desc`} className="pn-label">
-          Descripción <span className="pn-ev-opt">(opcional)</span>
+          Descripción <span className="pn-ev-opt">(opcional, se ve en la web)</span>
         </label>
         <textarea
           id={`${key}-desc`}
@@ -127,27 +142,30 @@ export function SectorForm({ eventId, id, initial = EMPTY, suggestions = [] }: P
           maxLength={SECTOR_DESCRIPTION_MAX}
           defaultValue={values.description}
           placeholder="Ej.: Ingreso hasta las 2 h. Incluye una consumición."
-          aria-describedby={descriptionHint}
+          {...check('description')}
         />
-        <p id={descriptionHint} className="pn-hint">
-          Se ve en la web, debajo del nombre. Hasta {SECTOR_DESCRIPTION_MAX} caracteres.
-        </p>
       </div>
       <div className="pn-form-row">
         <label className="pn-field">
-          <span>Empieza la venta</span>
-          <input name="salesStart" type="datetime-local" defaultValue={values.salesStart} aria-describedby={hint} />
+          <span>
+            Empieza la venta <span className="pn-ev-opt">(opcional)</span>
+          </span>
+          <input name="salesStart" type="datetime-local" defaultValue={values.salesStart} {...check('salesStart')} />
         </label>
         <label className="pn-field">
-          <span>Termina la venta</span>
-          <input name="salesEnd" type="datetime-local" defaultValue={values.salesEnd} aria-describedby={hint} />
+          <span>
+            Termina la venta <span className="pn-ev-opt">(opcional)</span>
+          </span>
+          <input name="salesEnd" type="datetime-local" defaultValue={values.salesEnd} {...check('salesEnd')} />
         </label>
       </div>
-      <div className="fe-form-foot">
-        <p id={hint} className="pn-hint">
-          Precio en pesos (5000 o 5.000); vacío es gratis y no se vende por la web. Cupo vacío, sin tope. Sin fechas, se
-          vende desde ya hasta 4 h después de que empieza la fecha.
+      {state && (
+        <p id={errorId} className="pn-error" role="alert">
+          {state.error}
         </p>
+      )}
+      <div className="fe-form-foot">
+        <p className="pn-hint">Sin precio no se vende en la web.</p>
         <SubmitButton className={isNew ? 'pn-btn' : 'pn-btn is-secondary'} pendingText={isNew ? 'Creando…' : 'Guardando…'}>
           {isNew ? 'Crear sector' : 'Guardar cambios'}
         </SubmitButton>

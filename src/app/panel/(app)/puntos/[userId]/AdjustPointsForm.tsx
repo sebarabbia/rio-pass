@@ -16,9 +16,12 @@ export function AdjustPointsForm({ userId, seasonId, seasonName }: { userId: str
 
   return (
     <section className="pn-panel" aria-labelledby="h-adjust">
-      <h2 id="h-adjust" className="pn-panel-title">
-        Sumar o restar puntos
-      </h2>
+      <div className="pn-panel-head">
+        <h2 id="h-adjust" className="pn-panel-title">
+          Sumar o restar puntos
+        </h2>
+        <p className="pn-panel-note">{seasonName}</p>
+      </div>
       <form action={formAction} className="pn-form" noValidate>
         <input type="hidden" name="userId" value={userId} />
         <input type="hidden" name="seasonId" value={seasonId} />
@@ -59,12 +62,10 @@ export function AdjustPointsForm({ userId, seasonId, seasonName }: { userId: str
             aria-describedby="adj-note-hint"
           />
           <p id="adj-note-hint" className="pn-hint">
-            Obligatoria en los ajustes. La persona la ve en Mi cuenta.
+            Obligatoria en los ajustes. La persona la ve en su cuenta.
           </p>
         </div>
-        <p className="pn-hint">
-          Se cargan en {seasonName}. Los movimientos no se borran: para corregir uno, cargá otro en sentido contrario.
-        </p>
+        <p className="pn-hint">No se puede borrar: para corregirlo, cargá otro al revés.</p>
         {state.error && (
           <p className="pn-error" role="alert">
             {state.error}

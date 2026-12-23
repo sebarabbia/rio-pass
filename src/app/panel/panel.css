@@ -190,6 +190,9 @@ html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light
 .pn-btn.is-ghost:hover { background: var(--pn-line-soft); }
 .pn-btn.is-danger { background: var(--pn-paper); color: var(--pn-bad); border-color: #e9b9b4; }
 .pn-btn.is-danger:hover { background: var(--pn-bad-soft); border-color: var(--pn-bad); }
+/* En una lista, lo peligroso no puede ser lo que más resalta: va último y sin borde. */
+.pn :is(.pn-table, .gn-reward-actions) .pn-btn.is-danger { border-color: transparent; background: none; }
+.pn :is(.pn-table, .gn-reward-actions) .pn-btn.is-danger:hover { background: var(--pn-bad-soft); }
 .pn-btn.is-sm { min-height: 32px; padding: 5px 12px; font-size: 0.8125rem; }
 .pn-btn.is-block { width: 100%; }
 .pn-link { color: var(--pn-s1); font-weight: 600; text-decoration: none; }
@@ -221,7 +224,7 @@ html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light
 .pn-field { display: grid; gap: 6px; min-width: 0; }
 /* El sitio público pone los <label> en mayúsculas espaciadas: en el panel no. */
 :is(.pn, .pn-gate) label { color: inherit; font-size: inherit; font-weight: inherit; letter-spacing: normal; text-transform: none; }
-.pn-field > span, :is(.pn, .pn-gate) .pn-label { font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; color: var(--pn-ink); }
+.pn-field > span:not(.pn-hint), :is(.pn, .pn-gate) .pn-label { font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; color: var(--pn-ink); }
 .pn-hint { color: var(--pn-gray); font-size: 0.8125rem; }
 .pn-label-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 :is(.pn, .pn-gate) input:not([type='checkbox']):not([type='radio']):not([type='file']),
@@ -236,6 +239,8 @@ html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light
   color: var(--pn-ink);
   font: inherit;
 }
+/* El campo que hay que corregir (los :not suman peso para ganarle a la regla de arriba). */
+:is(.pn, .pn-gate) :is(input, select, textarea)[aria-invalid='true']:not([type='checkbox']):not([type='radio']):not([type='file']) { border-color: var(--pn-bad); }
 :is(.pn, .pn-gate) textarea { min-height: 96px; resize: vertical; }
 :is(.pn, .pn-gate) :is(input, select, textarea):focus-visible { outline: 2px solid var(--pn-slate); outline-offset: 0; border-color: var(--pn-slate); }
 :is(.pn, .pn-gate) input:is([type='checkbox'], [type='radio']) { width: 18px; height: 18px; accent-color: var(--pn-slate); }
@@ -266,6 +271,12 @@ html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light
 .pn-table .is-tight { width: 1%; white-space: nowrap; }
 .pn-row-link { color: var(--pn-ink); font-weight: 600; text-decoration: none; }
 .pn-row-link:hover { text-decoration: underline; }
+/* Toda la fila abre el link del nombre; los botones de la fila quedan por encima. */
+.pn-table.is-tap tbody tr { position: relative; }
+.pn-table.is-tap .pn-row-link::after { content: ''; position: absolute; inset: 0; }
+.pn-table.is-tap .pn-row-link:focus-visible { outline: none; }
+.pn-table.is-tap .pn-row-link:focus-visible::after { outline: 2px solid var(--pn-slate); outline-offset: -2px; }
+.pn-table.is-tap :is(button, details, form) { position: relative; z-index: 1; }
 .pn-cell-sub { display: block; color: var(--pn-gray); font-size: 0.8125rem; font-weight: 400; }
 
 /* En el celular cada fila se apila (las celdas llevan data-label). */
@@ -301,6 +312,24 @@ html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light
 }
 .pn-tabs a:hover { color: var(--pn-ink); }
 .pn-tabs a[aria-current='page'] { color: var(--pn-ink); border-bottom-color: var(--pn-slate); }
+
+/* Celular: las seis pestañas de una fecha entran enteras. */
+@media (max-width: 719px) {
+  .pn-tabs a { display: flex; align-items: center; min-height: 44px; padding-block: 0; }
+  .pn-tabs.is-fit { gap: 0; justify-content: space-between; }
+  .pn-tabs.is-fit a { padding-inline: 5px; font-size: 0.8125rem; }
+}
+@media (max-width: 374px) {
+  .pn-tabs a { padding-inline: 8px; }
+  .pn-tabs.is-fit a { padding-inline: 4px; font-size: 0.75rem; font-stretch: 88%; }
+}
+
+/* Notebook chica o tableta: columnas más juntas, para que entren sin correr la tabla de costado. */
+@media (min-width: 720px) and (max-width: 1180px) {
+  .pn-table :is(th, td) { padding-inline: 8px; }
+  .pn-table :is(th, td):first-child { padding-left: 16px; }
+  .pn-table :is(th, td):last-child { padding-right: 16px; }
+}
 
 /* ---------------------------------------------------------------- Vacíos */
 .pn-empty { display: grid; justify-items: start; gap: 12px; padding: 28px 20px; color: var(--pn-gray); }
@@ -354,7 +383,8 @@ html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light
 .pn-or::before, .pn-or::after { content: ''; flex: 1; height: 1px; background: var(--pn-line); }
 
 @media (max-width: 959px) {
-  .pn { grid-template-columns: minmax(0, 1fr); }
+  /* La barra mide lo suyo; el alto que sobra es del contenido. */
+  .pn { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .pn-side {
     position: sticky;
     z-index: 20;
@@ -362,17 +392,17 @@ html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 12px;
-    padding: calc(10px + env(safe-area-inset-top)) 12px 6px;
+    gap: 2px 12px;
+    padding: calc(6px + env(safe-area-inset-top)) 12px 4px;
     overflow: visible;
   }
-  .pn-brand { padding: 0 4px; }
+  .pn-brand { align-items: center; min-height: 40px; padding: 0 4px; }
   .pn-brand-logo { width: 48px; }
   .pn-brand-word { display: none; }
   /* Dos filas: marca + Puerta/Salir arriba, y el menú entero abajo (se desliza si no entra). */
-  .pn-nav { order: 3; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; flex: 1 0 100%; min-height: 34px; margin: 0 -4px; }
+  .pn-nav { order: 3; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; flex: 1 0 100%; min-height: 40px; margin: 0 -4px; }
   .pn-nav::-webkit-scrollbar { display: none; }
-  .pn-nav a { flex: none; padding: 7px 10px; }
+  .pn-nav a { flex: none; min-height: 40px; padding: 0 10px; }
   .pn-nav a[aria-current='page']::before { left: 10px; right: 10px; top: auto; bottom: 0; width: auto; height: 2px; border-radius: 2px; }
   .pn-nav svg { display: none; }
   .pn-side-foot { margin: 0; }
@@ -380,8 +410,19 @@ html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light
   .pn-side-foot { display: flex; align-items: center; gap: 0; margin-left: auto; }
   .pn-me { padding: 0; border: 0; }
   .pn-side-links { display: flex; }
+  .pn-side-links :is(a, button) { display: flex; align-items: center; min-height: 40px; padding-block: 0; }
   .pn-main { padding: 20px 16px 48px; gap: 20px; }
   .pn-title { font-size: 1.4rem; }
+  /* Se toca con el pulgar: nada de menos de 40 px. */
+  .pn .pn-btn, .pn .pn-btn.is-sm { min-height: 40px; }
+  .pn-crumb { padding: 10px 0; margin: -10px 0; }
+  .pn-panel-head > .pn-link { padding: 10px 0; margin: -10px 0; }
+  /* Con el encabezado fijo, un #ancla no puede quedar tapada. */
+  .pn-main [id] { scroll-margin-top: 110px; }
+  /* Con menos de 16 px, Safari de iPhone agranda la pantalla al tocar un campo. */
+  :is(.pn, .pn-gate) input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  :is(.pn, .pn-gate) select,
+  :is(.pn, .pn-gate) textarea { font-size: 16px; }
   .pn-gate { grid-template-columns: minmax(0, 1fr); }
   .pn-gate-art { min-height: 180px; padding: 24px; }
   .pn-gate-river { bottom: 20px; height: 48px; }
@@ -422,7 +463,13 @@ html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light
 .pn-event-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 .pn-event-actions { align-self: start; }
 @media (max-width: 719px) {
-  .pn-event-head { grid-template-columns: auto minmax(0, 1fr); gap: 14px; }
+  .pn-event-head { grid-template-columns: auto minmax(0, 1fr); gap: 12px 14px; }
   .pn-event-flyer { width: 56px; }
+  .pn-event-name { font-size: 1.625rem; }
+  .pn-event-info { gap: 2px; }
+  .pn-event-meta { margin-top: 4px; }
+  .pn-event-meta .pn-muted { display: none; }
   .pn-event-actions { grid-column: 1 / -1; }
+  /* «Ver en la web» y «Abrir la puerta», solo en Resumen (la primera pestaña): en las otras corren el contenido. */
+  .pn-event-head:has(+ .pn-tabs a:not(:first-child)[aria-current='page']) .pn-event-actions { display: none; }
 }

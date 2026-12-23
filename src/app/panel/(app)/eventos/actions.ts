@@ -9,7 +9,8 @@ import { requireOrganizer, syncSectors } from '@/lib/organizer'
 import type { Database } from '@/lib/database.types'
 
 type EventStatus = Database['public']['Enums']['event_status']
-export type EventFormState = { error?: string }
+/** `field` es el id del campo a corregir (ver EventForm); `saved`, que se guardó una fecha que ya existía. */
+export type EventFormState = { error?: string; field?: string; saved?: boolean }
 
 const STATUSES: EventStatus[] = ['borrador', 'publicado', 'cancelado']
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -36,7 +37,7 @@ export async function saveEvent(_prev: EventFormState, formData: FormData): Prom
   const endTime = String(formData.get('endTime') ?? '')
   const venue = String(formData.get('venue') ?? '').trim().replace(/\s+/g, ' ')
   const description = String(formData.get('description') ?? '').trim()
-  // Los sectores solo vienen al crear (después se manejan en la pestaña Entradas).
+  // Los sectores solo vienen al crear (después se manejan en la pestaña Sectores).
   const sectors = id ? null : readSectorNames(formData.getAll('sector'))
   const quota = Number(formData.get('quota'))
   const capRaw = String(formData.get('cap') ?? '').trim()
@@ -54,31 +55,33 @@ export async function saveEvent(_prev: EventFormState, formData: FormData): Prom
   const locked = formData.get('locked') === 'on'
   const hint = locked ? String(formData.get('hint') ?? '').trim().replace(/\s+/g, ' ') || null : null
 
-  const invalid = () => {
-    if (chars(name) < 2 || chars(name) > 120) return 'El nombre tiene que tener entre 2 y 120 caracteres.'
-    if (!DATE_RE.test(date) || !TIME_RE.test(startTime)) return 'Completá la fecha y la hora de inicio.'
-    if (endTime && !TIME_RE.test(endTime)) return 'La hora de cierre no es válida.'
-    if (chars(venue) < 2 || chars(venue) > 120) return 'Completá el lugar del evento.'
-    if (chars(description) > 4000) return 'La descripción es demasiado larga (máximo 4000 caracteres).'
-    if (sectors && 'error' in sectors) return sectors.error
-    if (!Number.isInteger(quota) || quota < 0 || quota > 1000) return 'Los QR por RRPP tienen que ser un número entre 0 y 1000.'
-    if (cap !== null && (!Number.isInteger(cap) || cap < 0 || cap > 100000)) return 'El tope de QR sin cargo tiene que ser un número (o dejalo vacío para no tener tope).'
-    if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1 || capacity > 100000)) return 'La capacidad tiene que ser un número entero (o dejala vacía).'
-    if (seasonId && !UUID_RE.test(seasonId)) return 'Temporada inválida.'
-    if (!STATUSES.includes(status)) return 'Estado inválido.'
-    if (hint && chars(hint) > HINT_MAX) return `La pista es demasiado larga (máximo ${HINT_MAX} caracteres).`
+  /** Qué está mal y en qué campo: el formulario lo marca y lleva el foco ahí. */
+  const invalid = (): [message: string, field: string] | null => {
+    if (chars(name) < 2 || chars(name) > 120) return ['El nombre tiene que tener entre 2 y 120 caracteres.', 'name']
+    if (hint && chars(hint) > HINT_MAX) return [`La pista es demasiado larga (máximo ${HINT_MAX} caracteres).`, 'hint']
+    if (!DATE_RE.test(date)) return ['Elegí la fecha.', 'date']
+    if (!TIME_RE.test(startTime)) return ['Completá la hora de inicio.', 'startTime']
+    if (endTime && !TIME_RE.test(endTime)) return ['La hora de cierre no es válida.', 'endTime']
+    if (chars(venue) < 2 || chars(venue) > 120) return ['Completá el lugar del evento.', 'venue']
+    if (chars(description) > 4000) return ['La descripción es demasiado larga (máximo 4000 caracteres).', 'description']
+    if (sectors && 'error' in sectors) return [sectors.error, 'sector-otro']
+    if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1 || capacity > 100000)) return ['La capacidad tiene que ser un número entero (o dejala vacía).', 'capacity']
+    if (!Number.isInteger(quota) || quota < 0 || quota > 1000) return ['Los QR por RRPP tienen que ser un número entre 0 y 1000.', 'quota']
+    if (cap !== null && (!Number.isInteger(cap) || cap < 0 || cap > 100000)) return ['El tope de QR sin cargo tiene que ser un número (o dejalo vacío para no tener tope).', 'cap']
+    if (seasonId && !UUID_RE.test(seasonId)) return ['Temporada inválida.', 'seasonId']
+    if (!STATUSES.includes(status)) return ['Estado inválido.', 'status']
     return null
   }
 
   if (!flyerPaths(newFlyers).every((path) => FLYER_PATH_RE.test(path))) return { error: 'El flyer no se subió correctamente. Probá de nuevo.' }
   // Los flyers nuevos ya están en Storage: si algo falla se borran (al reintentar se suben de nuevo).
-  const failed = async (error: string) => {
+  const failed = async (error: string, field?: string) => {
     const uploaded = flyerPaths(newFlyers)
     if (uploaded.length > 0) await supabase.storage.from(FLYERS_BUCKET).remove(uploaded)
-    return { error }
+    return { error, field }
   }
   const problem = invalid()
-  if (problem) return failed(problem)
+  if (problem) return failed(...problem)
 
   const startsAt = fromLocalInputs(date, startTime)
   let endsAt: string | null = null
@@ -179,6 +182,7 @@ export async function saveEvent(_prev: EventFormState, formData: FormData): Prom
   if (sectors && 'names' in sectors) await syncSectors(supabase, eventId, sectors.names)
   updateTag(EVENTS_TAG) // la web pública se actualiza al instante
   revalidatePath('/panel/eventos', 'layout') // la lista y el encabezado de la fecha
+  if (id) return { saved: true } // al editar se queda donde está, con el aviso de guardado
   redirect(`/panel/eventos/${eventId}`)
 }
 

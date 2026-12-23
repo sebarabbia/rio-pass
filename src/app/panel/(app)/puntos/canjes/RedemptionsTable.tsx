@@ -98,27 +98,27 @@ export function RedemptionsTable({ rows, personHref }: { rows: Redemption[]; per
             const [main, ...rest] = outcome(r)
             return (
               <tr key={r.id}>
-                <td className="gn-nowrap" data-label="Fecha">
+                <td className="gn-nowrap gn-soft gn-rd-when">
                   <time dateTime={r.created_at}>{when(r.created_at)}</time>
                 </td>
                 {personHref && (
-                  <td>
+                  <td className="gn-rd-person">
                     <Link href={personHref(r.user_id)} className="pn-row-link gn-break">
                       {personName(r)}
                     </Link>
                   </td>
                 )}
-                <td data-label="Premio">
+                <td className="gn-rd-prize">
                   <span className="gn-name gn-break">{r.name}</span>
                   {r.parent_id && <span className="pn-cell-sub">Salió de una caja sorpresa</span>}
                 </td>
-                <td className="is-num" data-label="Puntos">
+                <td className="is-num gn-rd-points" data-label="Puntos">
                   {r.points.toLocaleString('es-AR')}
                 </td>
-                <td data-label="Estado">
+                <td className="gn-rd-status">
                   <span className={`pn-chip ${STATUS_CHIP[r.status]}`}>{REDEMPTION_STATUS_LABEL[r.status]}</span>
                 </td>
-                <td data-label="Entrega">
+                <td className="gn-soft">
                   <span className="gn-break">{main}</span>
                   {rest.filter(Boolean).map((line) => (
                     <span key={line} className="pn-cell-sub gn-break">
@@ -126,7 +126,7 @@ export function RedemptionsTable({ rows, personHref }: { rows: Redemption[]; per
                     </span>
                   ))}
                 </td>
-                <td className="is-tight">
+                <td className="is-tight gn-rd-act">
                   {canCancel(r) && (
                     <ActionForm
                       action={cancelRedemption}

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
+import { EventName } from '@/components/EventName'
 import { LockIcon } from '@/components/SealedArt'
 import { anyFlyerUrl } from '@/lib/events'
 import { formatLongDay, formatTime } from '@/lib/format'
@@ -60,7 +61,9 @@ async function EventHead({ params }: { params: LayoutProps<'/panel/eventos/[id]'
             {longDay(event.starts_at)}, {formatTime(event.starts_at)}
             {event.ends_at ? ` a ${formatTime(event.ends_at)}` : ''}
           </p>
-          <h1 className="pn-event-name">{name}</h1>
+          <h1 className="pn-event-name">
+            <EventName name={name} />
+          </h1>
           <div className="pn-event-meta">
             <span className={`pn-chip ${STATUS_CHIP[event.status]}`}>{STATUS_LABEL[event.status]}</span>
             {event.is_locked && (

@@ -26,7 +26,7 @@ function chipClass({ reason, points }: Movement) {
 export function MovementsTable({ rows }: { rows: Movement[] }) {
   return (
     <div className="pn-table-wrap">
-      <table className="pn-table is-stack">
+      <table className="pn-table is-stack gn-moves">
         <thead>
           <tr>
             <th scope="col">Fecha</th>
@@ -41,12 +41,12 @@ export function MovementsTable({ rows }: { rows: Movement[] }) {
             const creator = m.creator?.full_name ? `Cargado por ${m.creator.full_name}` : null
             return (
               <tr key={m.id}>
-                <td className="gn-nowrap" data-label="Fecha">
+                <td className="gn-nowrap gn-soft gn-mv-when">
                   <time dateTime={m.created_at}>
                     {formatShortDay(m.created_at)}, {formatTime(m.created_at)}
                   </time>
                 </td>
-                <td>
+                <td className="gn-mv-reason">
                   <span className={`pn-chip ${chipClass(m)}`}>{LABEL[m.reason]}</span>
                 </td>
                 <td>
@@ -54,7 +54,7 @@ export function MovementsTable({ rows }: { rows: Movement[] }) {
                   {m.events?.name && <span className={`${note ? 'pn-cell-sub' : 'gn-line'} gn-break`}>{m.events.name}</span>}
                   {creator && <span className="pn-cell-sub gn-break">{creator}</span>}
                 </td>
-                <td className="is-num" data-label="Puntos">
+                <td className="is-num gn-mv-points">
                   <strong className={m.points < 0 ? 'gn-negative' : undefined}>
                     {m.points > 0 ? '+' : ''}
                     {m.points.toLocaleString('es-AR')}

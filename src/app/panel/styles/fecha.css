@@ -1,5 +1,5 @@
 /* Panel · fecha (ver panel.css para los tokens). Todo bajo .pn
-   Pestañas de una fecha: Entradas, Vendidas y cortesías, Enviar cortesías y RRPP. */
+   Pestañas de una fecha: Ventas, Cortesías, RRPP y Sectores. */
 
 /* ---------------------------------------------------------------- Comunes */
 .pn .fe-sr {
@@ -16,7 +16,7 @@
 .pn .fe-strong { font-weight: 600; overflow-wrap: anywhere; }
 .pn .fe-line { display: block; white-space: nowrap; }
 .pn .fe-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.pn .fe-self-start { justify-self: start; }
+.pn .fe-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 
 /* Avisos con título y detalle (Mercado Pago, compras para revisar). */
 .pn .fe-notice { display: grid; gap: 6px; }
@@ -53,15 +53,49 @@
 .pn .fe-actions-cell { text-align: right; }
 .pn .fe-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
 .pn .fe-row-actions > form { display: flex; }
+@media (min-width: 1280px) {
+  .pn .fe-row-actions { flex-wrap: nowrap; }
+}
 .pn .fe-row-attention td:first-child { box-shadow: inset 3px 0 0 var(--pn-warn); }
 .pn .fe-row-void .fe-strong { color: var(--pn-gray); font-weight: 500; }
 
 @media (max-width: 719px) {
-  .pn .pn-table.is-stack .fe-actions-cell { padding-top: 10px; text-align: left; }
-  .pn .pn-table.is-stack .fe-row-actions { justify-content: flex-start; }
+  .pn .pn-table.is-stack .fe-actions-cell { padding-top: 8px; text-align: left; }
+  .pn .pn-table.is-stack .fe-actions-cell:not(:has(form, a)) { display: none; }
+  .pn .pn-table.is-stack .fe-row-actions { justify-content: flex-start; width: 100%; }
+  /* Sin borde, el texto del botón se alinea con el resto de la fila. */
+  .pn .pn-table.is-stack .fe-row-actions > :first-child:is(.is-ghost, :has(> .is-ghost)) { margin-left: -12px; }
+  /* Lo que no se deshace, lejos del botón de todos los días. */
+  .pn .fe-row-actions > form:last-child:has(.is-danger) { margin-left: auto; }
   .pn .pn-table.is-stack tr.fe-row-attention { box-shadow: inset 3px 0 0 var(--pn-warn); }
   .pn .pn-table.is-stack .fe-row-attention td:first-child { box-shadow: none; }
   .pn .fe-filters { padding: 12px 16px 14px; }
+  /* Con un solo campo, «Buscar» va al lado. */
+  .pn .fe-filters.is-one .fe-filter-grow { flex: 1 1 0; }
+  .pn .fe-counts a { min-height: 40px; }
+  .pn .fe-links .pn-link { padding: 10px 0; margin: -6px 0; }
+
+  /* Compras: quién y cuánto arriba; qué compró y el estado abajo. */
+  .pn .fe-orders.is-stack tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(46%); gap: 6px 12px; }
+  .pn .fe-orders.is-stack td { width: auto; padding: 0; }
+  .pn .fe-orders.is-stack :is(.fe-total, .fe-state) { text-align: right; }
+  .pn .fe-orders.is-stack .fe-total { font-weight: 600; white-space: normal; }
+  .pn .fe-orders.is-stack .fe-state .fe-chips { justify-content: flex-end; }
+  .pn .fe-orders.is-stack .fe-line { white-space: normal; }
+  .pn .fe-orders.is-stack :is(.fe-when, .fe-op) { display: none; }
+  .pn .fe-orders.is-stack .fe-total { grid-area: 1 / 2; }
+  .pn .fe-orders.is-stack .fe-detail { grid-area: 2 / 1; }
+  .pn .fe-orders.is-stack .fe-actions-cell { grid-column: 1 / -1; }
+
+  /* QR y RRPP de la fecha: nombre y estado arriba, el resto en un renglón. */
+  .pn .fe-people.is-stack tr { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .pn .fe-people.is-stack td { width: auto; padding: 0; }
+  .pn .fe-people.is-stack .fe-who { flex: 1 0 60%; order: -2; }
+  .pn .fe-people.is-stack .fe-state { flex: 0 1 auto; order: -1; margin-left: auto; text-align: right; }
+  .pn .fe-people.is-stack .fe-meta { color: var(--pn-gray); font-size: 0.8125rem; white-space: normal; }
+  .pn .fe-people.is-stack .fe-meta .pn-cell-sub { display: inline; margin-left: 6px; }
+  .pn .fe-people.is-stack .fe-none { display: none; }
+  .pn .fe-people.is-stack .fe-actions-cell { flex: 1 0 100%; padding-top: 4px; }
   .pn .fe-filter-note, .pn .fe-panel-foot { padding-left: 16px; padding-right: 16px; }
 }
 
@@ -81,37 +115,25 @@
 .pn .fe-meter .is-warn { background: var(--pn-warn); }
 .pn .fe-meter-wrap { display: grid; gap: 6px; }
 
-/* ---------------------------------------------------------------- Entradas */
+/* ---------------------------------------------------------------- Sectores */
 .pn .fe-section { display: grid; gap: 14px; }
 .pn .fe-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; }
-.pn .fe-section-head > div { display: grid; gap: 2px; min-width: 0; }
 .pn .fe-section-title { font-size: 1.125rem; font-weight: 600; }
 
 .pn .fe-sectors { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .pn .fe-sector { gap: 14px; }
-.pn .fe-sector-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
-.pn .fe-sector-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.pn .fe-sector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
+.pn .fe-sector-title { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
 .pn .fe-sector-name { font-size: 1.125rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .pn .fe-sector-price { color: var(--pn-gray); font-weight: 600; font-variant-numeric: tabular-nums; }
-.pn .fe-sector-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pn .fe-sector-tools { flex: none; display: flex; align-items: center; gap: 4px; margin: -6px -6px -6px 0; }
 .pn .fe-sector-tools > form { display: flex; }
+.pn .fe-sector-sold { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.pn .fe-sector-sold strong { font-weight: 600; }
+.pn .gn-disclosure.fe-sector-edit > summary { align-items: center; min-height: 40px; margin: -8px 0; font-size: 0.875rem; }
+.pn .fe-sector-edit > .fe-sector-off { margin: 8px 0 0 -12px; }
 .pn .fe-icon-btn { min-width: 32px; padding-left: 6px; padding-right: 6px; }
 .pn .fe-icon-btn svg { display: block; }
-
-.pn .fe-figures {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
-  gap: 12px 16px;
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: #f8fafa;
-}
-.pn .fe-figures > div { display: grid; gap: 2px; min-width: 0; }
-.pn .fe-figures dt { color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
-.pn .fe-figures dd { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
-
-.pn .fe-sector-form { padding-top: 16px; border-top: 1px solid var(--pn-line-soft); }
 .pn .fe-form-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
 .pn .fe-form-foot .pn-hint { flex: 1 1 320px; max-width: 72ch; }
 .pn .fe-form-foot .pn-btn { flex: none; }
@@ -119,6 +141,7 @@
 .pn .fe-sector-desc { min-height: 64px; }
 
 /* Sectores habituales para elegir con un toque al crear uno. */
+.pn .fe-new-sector[hidden] { display: none; }
 .pn .fe-suggest { display: grid; gap: 8px; }
 .pn .fe-suggest-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .pn .fe-suggest-chip {
@@ -145,7 +168,7 @@
   .pn .fe-suggest-chip { transition: none; }
 }
 
-/* ---------------------------------------------------------------- Vendidas y cortesías */
+/* ---------------------------------------------------------------- Ventas */
 /* Una sola franja de números partida por filetes (no tarjetas sueltas). */
 .pn .fe-strip {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -154,6 +177,9 @@
   padding: 0;
   list-style: none;
   overflow: hidden;
+}
+@media (max-width: 719px) {
+  .pn .fe-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Cada celda dibuja su filete izquierdo y superior; el panel recorta los del borde. */
 .pn .fe-stat { min-width: 0; box-shadow: -1px 0 0 var(--pn-line), 0 -1px 0 var(--pn-line); }
@@ -201,7 +227,10 @@
 .pn .fe-seg a:hover { color: var(--pn-ink); background: var(--pn-hover); }
 .pn .fe-seg a[aria-current='page'] { background: var(--pn-slate); color: #fff; }
 .pn .fe-seg a:focus-visible { outline-offset: -2px; }
-.pn .fe-seg-count { font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.8; }
+@media (max-width: 959px) {
+  .pn .fe-seg a { min-height: 40px; }
+}
+.pn .fe-seg-count { font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* Válidos / Usados / Anulados: filtros rápidos en la cabecera de la lista. */
 .pn .fe-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -233,7 +262,7 @@
 .pn .fe-cap-facts dt { color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
 .pn .fe-cap-facts dd { margin: 0; font-size: 1.125rem; font-weight: 600; }
 
-/* ---------------------------------------------------------------- Enviar cortesías
+/* ---------------------------------------------------------------- Cortesías
    InvitationForm, InvitationList y ShareInvitation son del sitio público (fondo
    noche): acá se los lleva al panel claro solo con CSS, sin tocar su marcado. */
 .pn .fe-inv .stack { display: grid; gap: 16px; }
@@ -297,8 +326,11 @@
 .pn .fe-inv .btn-secondary:hover { background: var(--pn-hover); border-color: var(--pn-gray); }
 .pn .fe-inv .btn-ghost { background: none; color: var(--pn-ink); border-color: transparent; }
 .pn .fe-inv .btn-ghost:hover { background: var(--pn-line-soft); color: var(--pn-ink); border-color: transparent; }
-.pn .fe-inv .btn-danger { background: var(--pn-paper); color: var(--pn-bad); border-color: #e9b9b4; }
-.pn .fe-inv .btn-danger:hover { background: var(--pn-bad-soft); border-color: var(--pn-bad); }
+.pn .fe-inv .btn-danger { background: none; color: var(--pn-bad); border-color: transparent; }
+.pn .fe-inv .btn-danger:hover { background: var(--pn-bad-soft); }
+/* En la lista, el WhatsApp de cada fila no compite con «Generar QR». */
+.pn .fe-recent .btn-primary { background: var(--pn-paper); color: var(--pn-ink); border-color: var(--pn-input); }
+.pn .fe-recent .btn-primary:hover { background: var(--pn-hover); border-color: var(--pn-gray); }
 .pn .fe-inv .btn-sm { min-height: 32px; padding: 5px 12px; font-size: 0.8125rem; }
 .pn .fe-send .form-card .btn-block { justify-self: start; width: auto; }
 .pn .fe-inv .share-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -348,8 +380,16 @@
 }
 .pn .fe-inv .empty-title { font-family: var(--sans); font-size: 1rem; color: var(--pn-ink); }
 
+/* Con las dos columnas a la vista, el salto a las enviadas sobra. */
+@media (min-width: 1200px) {
+  .pn .fe-jump { display: none; }
+}
+@media (max-width: 959px) {
+  .pn .fe-inv .btn, .pn .fe-inv .btn-sm { min-height: 40px; }
+}
 @media (max-width: 719px) {
   .pn .fe-inv .invitation { padding: 14px 16px; }
+  .pn .fe-inv .invitation-actions > form:last-child { margin-left: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

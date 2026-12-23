@@ -11,14 +11,14 @@ export function EventTabs({ id }: { id: string }) {
   const base = `/panel/eventos/${id}`
   const tabs = [
     { href: base, label: 'Resumen' },
-    { href: `${base}/editar`, label: 'Editar' },
-    { href: `${base}/entradas`, label: 'Entradas' },
-    { href: `${base}/vendidas`, label: 'Vendidas y cortesías' },
-    { href: `${base}/cortesias`, label: 'Enviar cortesías' },
+    { href: `${base}/vendidas`, label: 'Ventas' },
+    { href: `${base}/cortesias`, label: 'Cortesías' },
     { href: `${base}/rrpp`, label: 'RRPP' },
+    { href: `${base}/entradas`, label: 'Sectores' },
+    { href: `${base}/editar`, label: 'Editar' },
   ]
 
-  // En el celular las pestañas se deslizan: la activa tiene que quedar a la vista.
+  // En el celular entran las seis; con la letra agrandada se deslizan, y la activa tiene que quedar a la vista.
   useEffect(() => {
     const el = nav.current
     const active = el?.querySelector<HTMLElement>('[aria-current="page"]')
@@ -30,7 +30,7 @@ export function EventTabs({ id }: { id: string }) {
   }, [pathname])
 
   return (
-    <nav ref={nav} className="pn-tabs" aria-label="Secciones de la fecha">
+    <nav ref={nav} className="pn-tabs is-fit" aria-label="Secciones de la fecha">
       {tabs.map((tab) => (
         <Link key={tab.href} href={tab.href} aria-current={pathname === tab.href ? 'page' : undefined}>
           {tab.label}

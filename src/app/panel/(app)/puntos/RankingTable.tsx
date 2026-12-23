@@ -10,7 +10,7 @@ export const RANKING_LIMIT = 500
 export function RankingTable({ rows, personHref }: { rows: AdminRankingRow[]; personHref: (userId: string) => string }) {
   return (
     <div className="pn-table-wrap">
-      <table className="pn-table is-stack">
+      <table className="pn-table is-stack is-tap gn-ranking">
         <thead>
           <tr>
             <th scope="col" className="is-tight">Puesto</th>
@@ -23,7 +23,7 @@ export function RankingTable({ rows, personHref }: { rows: AdminRankingRow[]; pe
         <tbody>
           {rows.map((r) => (
             <tr key={r.user_id}>
-              <td className="is-tight" data-label="Puesto">
+              <td className="is-tight gn-rank-pos">
                 <span className="gn-pos">{r.pos}</span>
               </td>
               <td>
@@ -34,15 +34,15 @@ export function RankingTable({ rows, personHref }: { rows: AdminRankingRow[]; pe
                   {r.is_rrpp && <span className="pn-chip">RRPP</span>}
                 </span>
                 {r.email && <span className="pn-cell-sub gn-break">{r.email}</span>}
-                {r.phone && <span className="pn-cell-sub">{r.phone}</span>}
+                {r.phone && <span className="pn-cell-sub gn-none">{r.phone}</span>}
               </td>
-              <td className="is-num" data-label="Puntos">
+              <td className="is-num gn-rank-points">
                 <strong>{r.points.toLocaleString('es-AR')}</strong>
               </td>
-              <td className="is-num" data-label="Asistencias">
+              <td className="is-num gn-none">
                 {r.attendances}
               </td>
-              <td className="is-num" data-label="Para canjear">
+              <td className="is-num gn-soft" data-label="Para canjear">
                 {r.balance.toLocaleString('es-AR')}
               </td>
             </tr>

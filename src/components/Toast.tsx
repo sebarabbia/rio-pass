@@ -27,10 +27,14 @@ export function toast(text: string, tone: ToastItem['tone'] = 'ok') {
   const id = nextId++
   items = [...items.slice(-2), { id, text, tone }]
   emit()
-  setTimeout(() => {
-    items = items.filter((t) => t.id !== id)
-    emit()
-  }, 2800)
+  // Un error hay que poder leerlo entero (el de una devolución, por ejemplo).
+  setTimeout(
+    () => {
+      items = items.filter((t) => t.id !== id)
+      emit()
+    },
+    tone === 'error' ? 8000 : 2800,
+  )
 }
 
 export function Toaster() {

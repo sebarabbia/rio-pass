@@ -39,7 +39,6 @@ async function EventRrpp({ params, searchParams }: Props) {
   if (!UUID_RE.test(id)) notFound()
   const me = await requireStaff(`/panel/eventos/${id}/rrpp`)
 
-  const view = typeof query.ver === 'string' && query.ver ? query.ver : 'mios'
   const state: State = typeof query.estado === 'string' && Object.hasOwn(STATES, query.estado) ? (query.estado as State) : 'todos'
   const rawQ = typeof query.q === 'string' ? query.q.slice(0, 60) : ''
   const q = rawQ.trim().toLowerCase()
@@ -59,6 +58,8 @@ async function EventRrpp({ params, searchParams }: Props) {
 
   const passOf = new Map((passes ?? []).map((p) => [p.rrpp_id, p.status]))
   const all = board ?? []
+  // Se abre en «Mis RRPP»; quien no tiene ninguno a cargo ve todos, y no una lista vacía.
+  const view = typeof query.ver === 'string' && query.ver ? query.ver : all.some((r) => r.manager_id === me.id) ? 'mios' : 'todos'
   const issued = all.reduce((sum, r) => sum + r.issued, 0)
   const redeemed = redeemedCount ?? 0
   const capUsed = issued + redeemed
@@ -79,7 +80,6 @@ async function EventRrpp({ params, searchParams }: Props) {
   const when = `${formatShortDay(event.starts_at)} ${formatTime(event.starts_at)} h`
   const base = `/panel/eventos/${event.id}/rrpp`
   const qrList = `/panel/eventos/${event.id}/vendidas?vista=qr`
-  const filtered = view !== 'mios' || state !== 'todos' || Boolean(q)
 
   return (
     <>
@@ -120,12 +120,11 @@ async function EventRrpp({ params, searchParams }: Props) {
             <span className={capPct >= 90 ? 'is-warn' : 'is-rrpp'} style={{ width: `${capPct}%` }} />
           </div>
         )}
-        <p className="pn-muted pn-small">
-          Cada RRPP habilitado tiene {event.rrpp_invite_quota} QR, incluido su pase, que se le crea al habilitarlo. Habilitalos
-          después de la primera difusión. El tope y el cupo se cambian en{' '}
-          <Link href={`/panel/eventos/${event.id}/editar`} className="pn-link">Editar</Link>.
+        <p className="pn-muted pn-small">Cada RRPP tiene {event.rrpp_invite_quota} QR, contando el suyo.</p>
+        <p className="fe-links">
+          <Link href={`/panel/eventos/${event.id}/editar#quota`} className="pn-link pn-small">Cambiar cupo y tope</Link>
+          <Link href={`${qrList}&origen=rrpp`} className="pn-link pn-small">Ver los QR de los invitados</Link>
         </p>
-        <Link href={`${qrList}&origen=rrpp`} className="pn-link pn-small fe-self-start">Ver los QR de los invitados</Link>
       </section>
 
       <section className="pn-panel is-flush" aria-labelledby="h-rrpp">
@@ -183,22 +182,18 @@ async function EventRrpp({ params, searchParams }: Props) {
         {rows.length === 0 ? (
           all.length === 0 && !error ? (
             <div className="pn-empty">
-              <p>Todavía no hay RRPP cargados: sumalos desde la sección RRPP del panel.</p>
+              <p>Todavía no hay RRPP cargados.</p>
               <Link href="/panel/rrpp" className="pn-btn is-sm">Ir a RRPP</Link>
             </div>
           ) : (
             <div className="pn-empty">
-              <p>
-                {view === 'mios' && !filtered
-                  ? 'No tenés RRPP a cargo: mirá todos o asignate algunos en la sección RRPP.'
-                  : 'No hay RRPP con ese filtro: probá con otro o mirá todos.'}
-              </p>
+              <p>{view === 'mios' && state === 'todos' && !q ? 'No tenés RRPP a cargo.' : 'No hay RRPP con ese filtro.'}</p>
               <Link href={`${base}?ver=todos`} className="pn-btn is-secondary is-sm">Ver todos</Link>
             </div>
           )
         ) : (
           <div className="pn-table-wrap">
-            <table className="pn-table is-stack">
+            <table className="pn-table is-stack fe-people">
               <thead>
                 <tr>
                   <th scope="col">Nombre</th>
@@ -223,16 +218,16 @@ async function EventRrpp({ params, searchParams }: Props) {
                     : null
                   return (
                     <tr key={r.rrpp_id}>
-                      <td>
+                      <td className="fe-who">
                         <span className="fe-strong">{name}</span>
                         {r.phone && <span className="pn-cell-sub">{r.phone}</span>}
                         {r.email && <span className="pn-cell-sub">{r.email}</span>}
                       </td>
-                      <td data-label="A cargo de">{r.manager_name || <span className="pn-muted">Sin organizador</span>}</td>
-                      <td data-label="Estado">
+                      <td className="fe-meta">{r.manager_name || <span className="pn-muted">Sin organizador</span>}</td>
+                      <td className="fe-state">
                         <span className={`pn-chip${r.enabled ? ' is-ok' : ''}`}>{r.enabled ? 'Habilitado' : 'Sin habilitar'}</span>
                       </td>
-                      <td data-label="QR entregados" className="is-num">
+                      <td data-label="QR entregados" className="is-num fe-meta">
                         {r.enabled || r.issued > 0 ? (
                           <Link href={`${qrList}&rrpp=${r.rrpp_id}`} className="pn-row-link" title={`Ver los QR de ${name}`}>
                             {r.enabled ? `${r.issued} de ${quota}` : r.issued}
@@ -247,7 +242,7 @@ async function EventRrpp({ params, searchParams }: Props) {
                         )}
                         {r.extra > 0 && <span className="pn-cell-sub">+{r.extra} QR extra</span>}
                       </td>
-                      <td data-label="Ya entraron" className="is-num">{r.used}</td>
+                      <td data-label="Ya entraron" className="is-num fe-meta">{r.used}</td>
                       <td className="fe-actions-cell">
                         <div className="fe-row-actions">
                           <ActionForm action={setRrppAccess} success={r.enabled ? `${name} deshabilitado` : `${name} habilitado`}>

@@ -126,7 +126,7 @@ async function UserPoints({ params, searchParams }: PageProps<'/panel/puntos/[us
           <MovementsTable rows={ledger.movements} />
         ) : (
           <div className="pn-empty">
-            <p>Sin movimientos en {label}. Si hace falta, cargale un bonus o un ajuste con el formulario.</p>
+            <p>Sin movimientos en {label}.</p>
           </div>
         )}
       </section>
@@ -166,12 +166,7 @@ function Totals({ totals, seasonName }: { totals: PersonTotals | null; seasonNam
           <dd>{figure(totals?.attendances)}</dd>
         </div>
       </dl>
-      {totals ? (
-        <p className="pn-hint">
-          Para canjear cuenta lo ganado en todas las temporadas menos lo canjeado. El ranking usa los ganados en la temporada: canjear no
-          los baja.
-        </p>
-      ) : (
+      {!totals && (
         <p className="pn-error" role="alert">
           No se pudieron sumar los puntos. Recargá la página.
         </p>

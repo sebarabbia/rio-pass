@@ -29,14 +29,22 @@ async function RrppDirectory({ searchParams }: Props) {
   const me = await requireStaff('/panel/rrpp')
 
   const params = await searchParams
-  // Por defecto, cada organizador ve su grupo; puede ver todos o los de otro.
-  const rawView = typeof params.ver === 'string' ? params.ver : 'mios'
-  const view = ['mios', 'todos', 'sin'].includes(rawView) || /^[0-9a-f-]{36}$/.test(rawView) ? rawView : 'mios'
+  const asked = typeof params.ver === 'string' && (['mios', 'todos', 'sin'].includes(params.ver) || /^[0-9a-f-]{36}$/.test(params.ver)) ? params.ver : null
   const rawQ = typeof params.q === 'string' ? params.q : ''
   // Se sacan caracteres que tienen significado en los filtros de la API.
   const q = rawQ.replace(/[,()%*\\]/g, ' ').trim().slice(0, 60)
 
   const supabase = await createClient()
+  // Por defecto, cada organizador ve su grupo; quien no tiene ninguno a cargo ve todos, y no una lista vacía.
+  let view = asked ?? 'mios'
+  if (!asked) {
+    const { count: mine } = await supabase
+      .from('profiles')
+      .select('id, user_roles!user_roles_user_id_fkey!inner(role)', { count: 'exact', head: true })
+      .eq('user_roles.role', 'rrpp')
+      .eq('manager_id', me.id)
+    if (mine === 0) view = 'todos'
+  }
   let query = supabase
     .from('profiles')
     .select('id, full_name, email, phone, manager_id, user_roles!user_roles_user_id_fkey!inner(role)')
@@ -70,10 +78,7 @@ async function RrppDirectory({ searchParams }: Props) {
           <h1 className="pn-title">
             RRPP <span className="gn-title-count">{count.format(total ?? 0)}</span>
           </h1>
-          <p className="pn-sub">
-            Cada RRPP está a cargo de un organizador. Los QR de cada fecha se habilitan desde Eventos, en la pestaña RRPP de
-            cada fecha.
-          </p>
+          <p className="pn-sub">Los QR se habilitan en cada fecha.</p>
         </div>
       </header>
 
@@ -127,12 +132,12 @@ async function RrppDirectory({ searchParams }: Props) {
             <div className="pn-empty">
               <p>
                 {q
-                  ? 'No hay RRPP que coincidan con esa búsqueda: probá con otra parte del nombre o mirá todos.'
+                  ? 'No encontramos a nadie con esa búsqueda.'
                   : view === 'mios'
-                    ? 'Todavía no tenés RRPP a cargo: cargalos con “Cargar RRPP” o mirá los de todos.'
+                    ? 'No tenés RRPP a cargo.'
                     : view === 'todos'
                       ? 'Todavía no hay RRPP: cargalos con “Cargar RRPP”.'
-                      : 'No hay RRPP con ese filtro: mirá todos.'}
+                      : 'No hay RRPP con ese filtro.'}
               </p>
               {view !== 'todos' || q ? (
                 <Link href="/panel/rrpp?ver=todos" className="pn-btn is-secondary">
@@ -165,13 +170,13 @@ async function RrppDirectory({ searchParams }: Props) {
                       <td>
                         <span className="gn-name">{name}</span>
                       </td>
-                      <td className="gn-break" data-label="Email">
+                      <td className="gn-break gn-soft">
                         {r.email || <span className="pn-muted">Sin email</span>}
                       </td>
-                      <td className="gn-nowrap" data-label="Teléfono">
+                      <td className={`gn-nowrap gn-soft${r.phone ? '' : ' gn-none'}`}>
                         {r.phone || <span className="pn-muted">Sin teléfono</span>}
                       </td>
-                      <td data-label="A cargo de">
+                      <td className="gn-rrpp-manager" data-label="A cargo de">
                         <ActionForm action={setRrppManager} success={`Organizador de ${name} guardado`} className="gn-inline-form">
                           <input type="hidden" name="id" value={r.id} />
                           <select name="managerId" defaultValue={r.manager_id ?? ''} aria-label={`Organizador a cargo de ${name}`}>
@@ -189,7 +194,7 @@ async function RrppDirectory({ searchParams }: Props) {
                           </button>
                         </ActionForm>
                       </td>
-                      <td className="is-tight">
+                      <td className="is-tight gn-rrpp-quit">
                         <ActionForm action={removeRrpp} success={`${name} ya no es RRPP`}>
                           <input type="hidden" name="id" value={r.id} />
                           <ConfirmSubmit
@@ -210,7 +215,7 @@ async function RrppDirectory({ searchParams }: Props) {
       </section>
 
       {rrpps && rrpps.length === LIMIT && (
-        <p className="pn-notice is-info">Se muestran los primeros {LIMIT}. Buscá por nombre, email o celular para encontrar a alguien en particular.</p>
+        <p className="pn-notice is-info">Se muestran los primeros {LIMIT}: para encontrar a alguien, buscalo.</p>
       )}
 
       <p className="pn-muted pn-small">

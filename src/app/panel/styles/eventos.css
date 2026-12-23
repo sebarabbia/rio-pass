@@ -159,6 +159,16 @@
 .pn .pn-ev-actions-cell { width: 1%; white-space: nowrap; }
 .pn .pn-ev-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
 
+@media (min-width: 720px) and (max-width: 1180px) {
+  .pn .pn-ev-table :is(th, td):not(:first-child, :last-child) { padding-inline: 6px; }
+  .pn .pn-ev-table :is(th, td):first-child { padding-left: 14px; }
+  .pn .pn-ev-table :is(th, td):last-child { padding-right: 14px; }
+  .pn .pn-ev-table th.is-num { white-space: normal; }
+  .pn .pn-ev-name { gap: 10px; min-width: 130px; }
+  .pn .pn-ev-thumb { width: 32px; height: 40px; }
+  .pn .pn-ev-name-text .pn-row-link { overflow-wrap: break-word; }
+}
+
 /* Fechas anteriores: más calladas. */
 .pn .pn-ev-past .pn-ev-thumb { opacity: 0.65; filter: grayscale(0.6); }
 .pn .pn-ev-past .pn-row-link { font-weight: 500; }
@@ -174,7 +184,10 @@
   .pn .pn-ev-table.is-stack .pn-ev-when .pn-cell-sub { display: inline; margin-left: 6px; }
   .pn .pn-ev-table.is-stack td.is-num { font-size: 0.8125rem; }
   .pn .pn-ev-table.is-stack .pn-ev-actions-cell { flex-basis: 100%; }
+  .pn .pn-ev-table.is-stack .pn-ev-actions-cell:not(:has(form)) { display: none; }
   .pn .pn-ev-table.is-stack .pn-ev-actions { justify-content: flex-start; flex-wrap: wrap; }
+  /* Sin borde, el texto del botón se alinea con el resto de la fila. */
+  .pn .pn-ev-table.is-stack .pn-ev-actions .is-ghost { margin-left: -12px; }
 }
 
 /* ---------------------------------------------------------------- Formulario de una fecha */
@@ -208,7 +221,11 @@
   .pn .pn-ev-when-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pn .pn-ev-when-row > :first-child { grid-column: 1 / -1; }
 }
-.pn .pn-ev-when-row + .pn-hint { margin-top: -8px; }
+/* La hora con «p.m.» no entra en media pantalla de 320. */
+@media (max-width: 374px) {
+  .pn .pn-ev-when-row { grid-template-columns: minmax(0, 1fr); }
+}
+.pn .pn-ev-when-note:empty { display: none; }
 
 .pn .pn-ev-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
 .pn .pn-ev-pair + .pn-hint { margin-top: -8px; }
@@ -228,9 +245,7 @@
 }
 .pn .pn-ev-flyer-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .pn .pn-ev-flyer-preview.is-removed img { opacity: 0.3; }
-/* Igual que en la web: si se usa el original, se ve desde arriba. */
 .pn .pn-ev-flyer-preview.is-square { aspect-ratio: 1; }
-.pn .pn-ev-flyer-preview.is-square img { object-position: top; }
 .pn .pn-ev-flyer + .pn-ev-flyer { padding-top: 18px; border-top: 1px solid var(--pn-line-soft); }
 .pn .pn-ev-flyer-state { display: grid; gap: 6px; }
 .pn .pn-ev-flyer-state:empty { display: none; }
