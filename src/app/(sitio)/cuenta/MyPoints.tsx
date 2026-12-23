@@ -29,18 +29,21 @@ export function MyPoints({ me, movements }: { me: MyRewards | null; movements: M
         </div>
       )}
       {movements.length > 0 && (
-        <ul className="list movements" aria-label="Últimos movimientos">
-          {movements.map((m) => (
-            <li key={m.id} className="movement">
-              <span className={`movement-points${m.points < 0 ? ' is-negative' : ''}`}>
-                {m.points > 0 ? '+' : ''}
-                {m.points.toLocaleString('es-AR')}
-              </span>
-              <span className="movement-text">{movementText(m)}</span>
-              <span className="movement-date">{formatShortDay(m.created_at)}</span>
-            </li>
-          ))}
-        </ul>
+        <details className="past-tickets">
+          <summary>Últimos movimientos</summary>
+          <ul className="list movements">
+            {movements.map((m) => (
+              <li key={m.id} className="movement">
+                <span className={`movement-points${m.points < 0 ? ' is-negative' : ''}`}>
+                  {m.points > 0 ? '+' : ''}
+                  {m.points.toLocaleString('es-AR')}
+                </span>
+                <span className="movement-text">{movementText(m)}</span>
+                <span className="movement-date">{formatShortDay(m.created_at)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   )

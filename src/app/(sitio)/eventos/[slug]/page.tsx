@@ -69,7 +69,7 @@ function isPast(event: PublicEvent) {
 async function TicketSales({ event }: { event: PublicEvent }) {
   const [offer, user] = await Promise.all([getTicketOffer(event.id), getCurrentUser()])
   const past = isPast(event)
-  if (past || offer.length === 0) return <NoTickets past={past} sectors={event.sectors} />
+  if (past || offer.length === 0) return <NoTickets past={past} />
 
   const [pointsPerTicket, discounts, adjusted] = await Promise.all([
     // Sin las reglas se puede comprar igual: solo no se muestra cuántos puntos suma.
@@ -86,7 +86,6 @@ async function TicketSales({ event }: { event: PublicEvent }) {
       eventSlug={event.slug}
       offer={adjusted}
       loggedIn={Boolean(user)}
-      email={user?.email ?? null}
       pointsPerTicket={pointsPerTicket}
       discounts={discounts}
     />

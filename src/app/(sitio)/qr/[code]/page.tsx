@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { cache, Suspense } from 'react'
-import { Logo } from '@/components/Logo'
 import { PageLoading } from '@/components/PageStates'
 import { formatLongDay, formatShortDay, formatTime } from '@/lib/format'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
@@ -9,10 +8,10 @@ import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createPublicClient } from '@/lib/supabase/public'
 
 const CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
-// Lo que dice arriba de la entrada.
-const TICKET_TAG: Record<TicketKind, string> = {
+// Lo que dice al lado del sector. Una entrada comprada no necesita aclaración.
+const TICKET_TAG: Record<TicketKind, string | null> = {
   invitacion: 'Invitación sin cargo',
-  entrada: 'Entrada',
+  entrada: null,
   rrpp: 'RRPP · intransferible',
   premio: 'Entrada canjeada con puntos',
 }
@@ -61,11 +60,24 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
   return (
     <div className="page ticket-page">
       <article className={`ticket${valid ? '' : ' is-invalid'}${ticket.kind === 'rrpp' ? ' is-rrpp' : ''}`}>
+        {/* El código va primero y lo más grande posible: esto se abre en la puerta, apurado. */}
+        <div className="ticket-bottom">
+          {!valid && (
+            <p className="ticket-banner" role="alert">
+              {ticket.status === 'valido' ? 'Esta fecha se canceló.' : STATUS_BANNER[ticket.status]}
+            </p>
+          )}
+          <div className="ticket-qr" role="img" aria-label="Código QR de ingreso" dangerouslySetInnerHTML={{ __html: svg }} />
+          <p className="ticket-holder">{ticket.holder_name}</p>
+          {(ticket.sector || TICKET_TAG[ticket.kind]) && (
+            <p className="ticket-sector">{[ticket.sector, TICKET_TAG[ticket.kind]].filter(Boolean).join(' · ')}</p>
+          )}
+          {ticket.order_position && ticket.order_tickets > 1 && (
+            <p className="ticket-number">Entrada {ticket.order_position} de {ticket.order_tickets}</p>
+          )}
+        </div>
+        <div className="ticket-perf" aria-hidden="true" />
         <div className="ticket-top">
-          <div className="ticket-brand">
-            <Logo className="ticket-logo" title="Rio" />
-            <span className="ticket-kind">{TICKET_TAG[ticket.kind]}</span>
-          </div>
           <h1 className="ticket-event">{ticket.event_name}</h1>
           <dl className="ticket-meta">
             <div>
@@ -82,43 +94,19 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
             </div>
           </dl>
         </div>
-        <div className="ticket-perf" aria-hidden="true" />
-        <div className="ticket-bottom">
-          {!valid && (
-            <p className="ticket-banner" role="alert">
-              {ticket.status === 'valido' ? 'Esta fecha se canceló.' : STATUS_BANNER[ticket.status]}
-            </p>
-          )}
-          <div className="ticket-qr" role="img" aria-label="Código QR de ingreso" dangerouslySetInnerHTML={{ __html: svg }} />
-          <p className="ticket-holder">{ticket.holder_name}</p>
-          {ticket.sector && <p className="ticket-sector">{ticket.sector}</p>}
-          {ticket.order_position && ticket.order_tickets > 1 && (
-            <p className="ticket-number">Entrada {ticket.order_position} de {ticket.order_tickets}</p>
-          )}
-        </div>
       </article>
 
       {valid && (
         <div className="ticket-tips">
-          <p><strong>Sacale una captura ahora.</strong> En la playa a veces no hay señal y la captura sirve igual.</p>
-          <p className="muted">Sirve para un solo ingreso y entra quien lo muestra primero: no publiques el QR ni este link.</p>
-          <p className="muted">En la puerta, subí el brillo de la pantalla para que se lea rápido.</p>
+          <p>
+            <strong>Sacale una captura:</strong> sirve igual sin señal. No la compartas: entra quien la muestra primero.
+          </p>
         </div>
       )}
 
       <Link href={`/eventos/${ticket.event_slug}`} className="btn btn-secondary btn-block">
         Ver el evento
       </Link>
-      {ticket.kind === 'premio' ? (
-        <p className="muted small center-text">
-          Esta entrada se canjeó con puntos. <Link href="/rewards">Mirá qué más se puede canjear en RIO REWARDS</Link>.
-        </p>
-      ) : (
-        <p className="muted small center-text">
-          Cada noche que venís suma puntos, y los puntos se cambian por premios.{' '}
-          <Link href="/rewards">Sumá puntos en RIO REWARDS</Link> o <Link href="/registro">creá tu cuenta</Link>.
-        </p>
-      )}
     </div>
   )
 }
@@ -129,8 +117,8 @@ function TicketMissing() {
     <div className="page center">
       <p className="kicker">QR no encontrado</p>
       <h1 className="page-title">Este QR no existe</h1>
-      <p className="muted">Puede que el link esté incompleto (pasa al copiarlo a mano). Pedile a quien te lo mandó que te lo reenvíe. Si pasaste la entrada a otra persona, este QR dejó de existir y vale el que le llegó a ella.</p>
-      <Link href="/" className="btn btn-primary">Ver próximas fechas</Link>
+      <p className="muted">El link está incompleto o la entrada se pasó a otra persona. Si es tuya, el QR está en Mi cuenta.</p>
+      <Link href="/cuenta" className="btn btn-primary">Ir a Mi cuenta</Link>
     </div>
   )
 }

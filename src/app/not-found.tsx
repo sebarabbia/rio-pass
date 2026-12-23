@@ -10,6 +10,7 @@ export default function NotFound() {
           <Logo className="hero-logo" />
         </Link>
         <h1 className="page-title">No encontramos esta página</h1>
+        <p className="muted">Revisá el link: puede que esté incompleto.</p>
         <Link href="/" className="btn btn-primary">Ver próximas fechas</Link>
       </div>
     </main>

@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useId, useRef, useState, useTransition } from 'react'
 import { claimRewardEntry } from '@/app/(sitio)/rewards/actions'
-import { defaultEntry, RewardEntryPicker, type EntryOption } from '@/components/RewardEntryPicker'
+import { defaultEntry, noEntryText, RewardEntryPicker, type EntryOption } from '@/components/RewardEntryPicker'
 import { RewardModal, RewardModalTitle } from '@/components/RewardModal'
 import { rewardErrorMessage } from '@/lib/rewards-shared'
 
@@ -73,7 +73,7 @@ export function RewardClaim({ redemptionId, entryEvents }: { redemptionId: strin
   }
 
   if (!entryEvents.some((e) => !e.taken)) {
-    return <p className="muted small">Ahora no hay fechas con cupo para vos. Cuando haya, la elegís acá.</p>
+    return <p className="muted small">{noEntryText(entryEvents)}</p>
   }
   return (
     <>

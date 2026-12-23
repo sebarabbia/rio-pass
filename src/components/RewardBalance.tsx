@@ -24,15 +24,15 @@ export function RewardBalance({ me, children }: { me: MyRewards; children?: Reac
           </div>
         </dl>
       )}
-      <p className="rw-balance-note">{standingText(me)}</p>
+      {/* Con puesto, el número ya lo dice todo. */}
+      {(me.staff || !me.position) && (
+        <p className="rw-balance-note">
+          {me.staff
+            ? 'Sos parte del equipo de Rio: sumás puntos, pero no competís en el ranking.'
+            : 'Comprá tu anticipada o vení a la próxima fecha y entrás al ranking.'}
+        </p>
+      )}
       {children && <div className="rw-balance-actions">{children}</div>}
     </div>
   )
-}
-
-function standingText(me: MyRewards) {
-  if (me.staff) return 'Sos parte del equipo de Rio: sumás puntos, pero no competís en el ranking.'
-  if (me.position === 1) return `Vas primero entre ${me.players}. ¡Que no te alcancen!`
-  if (me.position) return `Estás #${me.position} de ${me.players} en el ranking de la temporada.`
-  return 'Comprá tu anticipada o vení a la próxima fecha y entrás al ranking.'
 }

@@ -55,7 +55,8 @@ export function slugify(text: string) {
 }
 
 export function firstName(fullName: string) {
-  return fullName.trim().split(/\s+/)[0] ?? ''
+  const first = fullName.trim().split(/\s+/)[0] ?? ''
+  return first.charAt(0).toLocaleUpperCase('es-AR') + first.slice(1)
 }
 
 const partFormat = new Intl.DateTimeFormat('es-AR', { timeZone: TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short' })

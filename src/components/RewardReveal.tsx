@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { RewardClaimForm } from '@/components/RewardClaim'
-import type { EntryOption } from '@/components/RewardEntryPicker'
+import { noEntryText, type EntryOption } from '@/components/RewardEntryPicker'
 import { RewardModalTitle } from '@/components/RewardModal'
 import { formatWindow, type CatalogReward, type RedeemResult } from '@/lib/rewards-shared'
 
@@ -53,7 +53,10 @@ function NextStep({ prize, catalog, entryEvents, onBusy }: Omit<Parameters<typeo
   if (prize.kind === 'entrada') {
     if (!entryEvents.some((e) => !e.taken)) {
       return (
-        <p className="rw-dialog-text">Ahora no hay fechas con cupo para vos. La entrada queda en Mi cuenta: cuando haya, elegís la fecha ahí.</p>
+        <>
+          <p className="rw-dialog-text">{noEntryText(entryEvents)}</p>
+          <Link href="/cuenta#canjes" className="btn btn-primary btn-block">Ir a Mi cuenta</Link>
+        </>
       )
     }
     return (

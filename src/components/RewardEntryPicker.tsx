@@ -13,6 +13,13 @@ export function defaultEntry(events: EntryOption[]) {
   return free.length === 1 ? free[0].event_id : null
 }
 
+/** Por qué ahora no puede elegir fecha: ya tiene QR para todas, o no hay ninguna con lugar. */
+export function noEntryText(events: EntryOption[]) {
+  return events.length > 0
+    ? 'Ya tenés un QR para las fechas publicadas. Te guardamos esta entrada en Mi cuenta para la próxima.'
+    : 'Te guardamos la entrada en Mi cuenta hasta que haya una fecha con lugar.'
+}
+
 export function RewardEntryPicker({
   events,
   value,

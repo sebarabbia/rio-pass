@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { Countdown } from '@/components/Countdown'
+import { EventName } from '@/components/EventName'
 import { Logo } from '@/components/Logo'
 import { Marquee } from '@/components/Marquee'
 import { RankingList } from '@/components/RankingList'
@@ -9,9 +10,10 @@ import { RiverLine } from '@/components/RiverLine'
 import { SealedArt } from '@/components/SealedArt'
 import { getCurrentUser } from '@/lib/auth'
 import { anyFlyerUrl, getUpcomingEvents, GOING_MIN, type PublicEvent } from '@/lib/events'
-import { dateParts, firstName, formatShortDay, formatTime } from '@/lib/format'
+import { dateParts, firstName, formatLongDay, formatShortDay, formatTime } from '@/lib/format'
 import { getPointsRules, getPublicPodium } from '@/lib/rewards'
 import { earnRules } from '@/lib/rewards-shared'
+import { getTicketOffer } from '@/lib/sales'
 
 export default function HomePage() {
   return (
@@ -59,7 +61,7 @@ async function Hero() {
         </h1>
         <div className="hero2-in" style={{ '--i': 2 } as React.CSSProperties}>
           <Suspense fallback={<div className="hero-actions is-placeholder" aria-hidden="true" />}>
-            <HeroActions />
+            <HeroActions next={next} />
           </Suspense>
         </div>
       </div>
@@ -109,7 +111,7 @@ function NextPoster({ event }: { event: PublicEvent }) {
               {formatTime(event.starts_at)} h
             </span>
           </span>
-          <span className="poster-name">{event.name}</span>
+          <span className="poster-name"><EventName name={event.name} /></span>
           {event.is_locked && event.hint && <span className="poster-hint">Pista: {event.hint}</span>}
           <span className="poster-foot">
             <Countdown startsAt={event.starts_at} className="poster-countdown" />
@@ -121,30 +123,39 @@ function NextPoster({ event }: { event: PublicEvent }) {
   )
 }
 
-/** Los botones dependen de la sesión: a quien ya tiene cuenta no se le ofrece crearla. */
-async function HeroActions() {
-  const user = await getCurrentUser()
-  if (!user) {
-    return (
-      <>
-        <p className="hero2-sub">Creá tu cuenta para tener a mano tus invitaciones y sumar puntos cada noche que venís.</p>
-        <div className="hero-actions">
-          <Link href="/registro" className="btn btn-primary">Crear cuenta</Link>
-          <Link href="/ingresar" className="btn btn-secondary">Ingresar</Link>
-        </div>
-      </>
-    )
-  }
-  const name = firstName(user.fullName)
+/** Lo primero es la próxima fecha. Con sesión, además, sus QR a mano. */
+async function HeroActions({ next }: { next?: PublicEvent }) {
+  const [user, onSale] = await Promise.all([getCurrentUser(), next ? isOnSale(next.id) : false])
+  const name = user && firstName(user.fullName)
   return (
     <>
-      <p className="hero2-sub">{name ? `Hola, ${name}. ` : ''}Tus QR y tus puntos están en tu cuenta.</p>
+      <p className="hero2-sub">
+        {name && `Hola, ${name}. `}
+        {onSale ? 'Comprá tu entrada y te llega el QR por mail.' : next && `La próxima es el ${formatLongDay(next.starts_at).replace(/ de \d{4}$/, '')}.`}
+      </p>
       <div className="hero-actions">
-        <Link href="/cuenta" className="btn btn-primary">Mis QR</Link>
-        <Link href="/rewards" className="btn btn-secondary">RIO REWARDS</Link>
+        {next && (
+          <Link href={`/eventos/${next.slug}`} className="btn btn-primary">
+            {onSale ? 'Comprar entradas' : 'Ver la próxima fecha'}
+          </Link>
+        )}
+        {user ? (
+          <Link href="/cuenta" className="btn btn-secondary">Mis QR</Link>
+        ) : (
+          <Link href="#eventos" className="btn btn-secondary">Fechas</Link>
+        )}
       </div>
     </>
   )
+}
+
+/** Si no se puede saber, no se promete la venta: la página de la fecha lo muestra igual. */
+async function isOnSale(eventId: string) {
+  try {
+    return (await getTicketOffer(eventId)).some((o) => o.on_sale && o.available !== 0)
+  } catch {
+    return false
+  }
 }
 
 // ---------------------------------------------------------------- Agenda
@@ -164,47 +175,52 @@ async function Agenda() {
       </div>
     )
   }
+  // Si todas son en el mismo lugar, se dice una sola vez.
+  const sameVenue = events.every((e) => e.venue === events[0].venue)
   return (
-    <ol className="agenda-list">
-      {events.map((event, i) => {
-        const flyer = anyFlyerUrl(event)
-        const { day, month, weekday } = dateParts(event.starts_at)
-        return (
-          <li key={event.id} className="reveal">
-            <Link href={`/eventos/${event.slug}`} className={`agenda-row${event.is_locked ? ' is-locked' : ''}`}>
-              <span className="agenda-index">{String(i + 1).padStart(2, '0')}</span>
-              <span className="agenda-date" aria-label={`${weekday} ${day} de ${month}`}>
-                <span className="agenda-day">{day}</span>
-                <span className="agenda-month">
-                  {month}
-                  <br />
-                  {weekday}
+    <>
+      {sameVenue && <p className="agenda-venue">{events[0].venue}</p>}
+      <ol className="agenda-list">
+        {events.map((event, i) => {
+          const flyer = anyFlyerUrl(event)
+          const { day, month, weekday } = dateParts(event.starts_at)
+          return (
+            <li key={event.id} className="reveal">
+              <Link href={`/eventos/${event.slug}`} className={`agenda-row${event.is_locked ? ' is-locked' : ''}`}>
+                <span className="agenda-index">{String(i + 1).padStart(2, '0')}</span>
+                <span className="agenda-date" aria-label={`${weekday} ${day} de ${month}`}>
+                  <span className="agenda-day">{day}</span>
+                  <span className="agenda-month">
+                    {month}
+                    <br />
+                    {weekday}
+                  </span>
                 </span>
-              </span>
-              <span className="agenda-main">
-                <span className="agenda-name">{event.name}</span>
-                {event.is_locked && event.hint && <span className="agenda-hint">Pista: {event.hint}</span>}
-                <span className="agenda-meta">
-                  {formatTime(event.starts_at)} h · {event.venue}
+                <span className="agenda-main">
+                  <span className="agenda-name"><EventName name={event.name} /></span>
+                  {event.is_locked && event.hint && <span className="agenda-hint">Pista: {event.hint}</span>}
+                  <span className="agenda-meta">
+                    {formatTime(event.starts_at)} h{sameVenue ? '' : ` · ${event.venue}`}
+                  </span>
+                  {event.going >= GOING_MIN && <span className="event-going">🔥 {event.going} ya tienen su QR</span>}
                 </span>
-                {event.going >= GOING_MIN && <span className="event-going">🔥 {event.going} ya tienen su QR</span>}
-              </span>
-              <span className="agenda-thumb">
-                {event.is_locked ? (
-                  <SealedArt compact />
-                ) : flyer ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- miniatura del flyer
-                  <img src={flyer} alt="" loading="lazy" />
-                ) : (
-                  <Logo title="" />
-                )}
-              </span>
-              <span className="agenda-arrow" aria-hidden="true">→</span>
-            </Link>
-          </li>
-        )
-      })}
-    </ol>
+                <span className="agenda-thumb">
+                  {event.is_locked ? (
+                    <SealedArt compact />
+                  ) : flyer ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- miniatura del flyer
+                    <img src={flyer} alt="" loading="lazy" />
+                  ) : (
+                    <Logo title="" />
+                  )}
+                </span>
+                <span className="agenda-arrow" aria-hidden="true">→</span>
+              </Link>
+            </li>
+          )
+        })}
+      </ol>
+    </>
   )
 }
 

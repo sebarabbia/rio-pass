@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { cache, Suspense } from 'react'
-import { Logo } from '@/components/Logo'
 import { PageLoading } from '@/components/PageStates'
 import { formatShortDay, formatTime } from '@/lib/format'
 import { getRedemptionByCode } from '@/lib/rewards'
@@ -46,11 +45,17 @@ async function RedemptionDetail({ params }: { params: PageProps<'/canje/[code]'>
   return (
     <div className="page ticket-page">
       <article className={`ticket${valid ? '' : ' is-invalid'}`}>
+        <div className="ticket-bottom">
+          {!valid && (
+            <p className="ticket-banner" role="alert">
+              {closedText(redemption)}
+            </p>
+          )}
+          <div className="ticket-qr" role="img" aria-label="Código QR para retirar el premio" dangerouslySetInnerHTML={{ __html: svg }} />
+          {redemption.holder && <p className="ticket-holder">{redemption.holder}</p>}
+        </div>
+        <div className="ticket-perf" aria-hidden="true" />
         <div className="ticket-top">
-          <div className="ticket-brand">
-            <Logo className="ticket-logo" title="Rio" />
-            <span className="ticket-kind">RIO REWARDS</span>
-          </div>
           <h1 className="ticket-event">{redemption.name}</h1>
           <dl className="ticket-meta">
             <div>
@@ -63,26 +68,14 @@ async function RedemptionDetail({ params }: { params: PageProps<'/canje/[code]'>
             </div>
           </dl>
         </div>
-        <div className="ticket-perf" aria-hidden="true" />
-        <div className="ticket-bottom">
-          {!valid && (
-            <p className="ticket-banner" role="alert">
-              {closedText(redemption)}
-            </p>
-          )}
-          <div className="ticket-qr" role="img" aria-label="Código QR para retirar el premio" dangerouslySetInnerHTML={{ __html: svg }} />
-          {redemption.holder && <p className="ticket-holder">{redemption.holder}</p>}
-          {valid && <p className="ticket-sector">Mostralo en la puerta</p>}
-        </div>
       </article>
 
       {valid && (
         <div className="ticket-tips">
           <p>
-            <strong>Mostralo en la puerta la noche del evento{window ? `, de ${window}` : ''}.</strong> Ahí te damos el premio o el
-            ticket para pedirlo en la barra.
+            <strong>Sacale una captura:</strong> sirve igual sin señal. En la puerta te damos el premio o el ticket para pedirlo en
+            la barra.
           </p>
-          <p className="muted">Sacale una captura por si no hay señal. Sirve una sola vez: no se lo pases a nadie.</p>
         </div>
       )}
 

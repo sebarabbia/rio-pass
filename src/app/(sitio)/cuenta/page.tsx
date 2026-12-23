@@ -27,8 +27,8 @@ export default function AccountPage({ searchParams }: PageProps<'/cuenta'>) {
   )
 }
 
-const TICKET_STATUS = { valido: 'Válido', usado: 'Usado', anulado: 'Anulado' } as const
-const ORDER_STATUS = { pendiente: 'Pendiente', pagado: 'Pagada', entregado: 'Entregada', cancelado: 'Cancelada', reembolsado: 'Devuelta' } as const
+const TICKET_STATUS = { valido: 'No usada', usado: 'Usada', anulado: 'Anulada' } as const
+const ORDER_STATUS = { pendiente: 'Sin pagar', pagado: 'Pagada', entregado: 'Entregada', cancelado: 'Cancelada', reembolsado: 'Devuelta' } as const
 const ORDER_PILL = { pendiente: 'pill-muted', pagado: 'pill-ok', entregado: 'pill-ok', cancelado: 'pill-muted', reembolsado: 'pill-bad' } as const
 
 async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['searchParams'] }) {
@@ -98,7 +98,10 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   const isUpcoming = (t: NonNullable<typeof tickets>[number]) => t.status === 'valido' && !!t.events && t.events.starts_at >= since
   const upcomingTickets = (tickets ?? []).filter(isUpcoming).sort((a, b) => a.events!.starts_at.localeCompare(b.events!.starts_at))
   const pastTickets = (tickets ?? []).filter((t) => !isUpcoming(t))
-  const nextTicket = upcomingTickets[0]
+  const [nextTicket, ...otherTickets] = upcomingTickets
+  // Con varias para la misma fecha, los QR se ven todos juntos en la compra.
+  const sameNight = nextTicket ? upcomingTickets.filter((t) => t.events!.slug === nextTicket.events!.slug) : []
+  const together = sameNight.length > 1 && !!nextTicket.order_id && sameNight.every((t) => t.order_id === nextTicket.order_id)
   const nextQr = nextTicket ? await qrSvg(ticketUrl(origin, nextTicket.code)) : null
 
   const name = firstName(user.fullName)
@@ -116,15 +119,19 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
       {/* ---------------- Tu próxima entrada: el QR a mano, sin buscarlo ---------------- */}
       {nextTicket && nextQr && nextTicket.events && (
         <section className="card next-ticket" aria-labelledby="proxima">
-          <p className="kicker" id="proxima">Tu próxima entrada</p>
+          <p className="kicker" id="proxima">{sameNight.length > 1 ? `Tenés ${sameNight.length} entradas` : 'Tu próxima entrada'}</p>
           <p className="card-title">{nextTicket.events.name}</p>
           <p className="muted">
             {formatLongDay(nextTicket.events.starts_at)} · {formatTime(nextTicket.events.starts_at)} h
             {nextTicket.ticket_types?.name ? ` · ${nextTicket.ticket_types.name}` : ''}
           </p>
           <div className="next-ticket-qr" role="img" aria-label="Código QR de ingreso" dangerouslySetInnerHTML={{ __html: nextQr }} />
-          <Link href={`/qr/${nextTicket.code}`} className="btn btn-primary btn-block">Ver en grande</Link>
-          <p className="muted small">Sacale una captura: si en la puerta no hay señal, la mostrás igual.</p>
+          {together ? (
+            <Link href={`/compra/${nextTicket.order_id}`} className="btn btn-primary btn-block">Ver los {sameNight.length} QR</Link>
+          ) : (
+            <Link href={`/qr/${nextTicket.code}`} className="btn btn-primary btn-block">Ver en grande</Link>
+          )}
+          {canTransfer(nextTicket) && <TransferTicket ticketId={nextTicket.id} />}
         </section>
       )}
       {/* El trabajo de organizadores y de la puerta vive aparte, en /panel. Un cliente no ve esto. */}
@@ -158,11 +165,13 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
       )}
 
       {/* ---------------- Mis entradas ---------------- */}
+      {/* La próxima ya está arriba con su QR: acá van las demás. */}
       <section className="section-block" aria-labelledby="qr">
-        <h2 id="qr" className="block-title">Mis entradas</h2>
-        {upcomingTickets.length > 0 ? (
-          <TicketList tickets={upcomingTickets} />
-        ) : (
+        <h2 id="qr" className={nextTicket && otherTickets.length === 0 ? 'sr-only' : 'block-title'}>
+          {nextTicket ? 'Mis otras entradas' : 'Mis entradas'}
+        </h2>
+        {otherTickets.length > 0 && <TicketList tickets={otherTickets} />}
+        {!nextTicket && (
           <div className="empty">
             <p className="empty-title">No tenés entradas para las próximas fechas</p>
             <p>Cuando te regalen una invitación o compres una entrada, tu QR para la puerta va a aparecer acá.</p>
@@ -170,8 +179,8 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         )}
         {pastTickets.length > 0 && (
           <details className="past-tickets">
-            <summary>Ver anteriores ({pastTickets.length})</summary>
-            <TicketList tickets={pastTickets} />
+            <summary>Entradas anteriores ({pastTickets.length})</summary>
+            <TicketList tickets={pastTickets} past />
           </details>
         )}
       </section>
@@ -219,12 +228,13 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         <div className="card">
           <ProfileForm fullName={user.fullName} phone={user.phone} email={user.email} />
         </div>
-        <Link href="/cuenta/contrasena" className="btn btn-secondary btn-block section-gap">Cambiar contraseña</Link>
+        <div className="account-links">
+          <Link href="/cuenta/contrasena">Cambiar contraseña</Link>
+          <form action={logout}>
+            <button type="submit">Cerrar sesión</button>
+          </form>
+        </div>
       </section>
-
-      <form action={logout} className="section-block">
-        <button type="submit" className="btn btn-ghost btn-block">Cerrar sesión</button>
-      </form>
     </div>
   )
 }
@@ -242,7 +252,10 @@ type TicketRow = {
   events: { name: string; slug: string; starts_at: string } | null
 }
 
-function TicketList({ tickets }: { tickets: TicketRow[] }) {
+/** Se puede pasar lo comprado y sin usar; las invitaciones son personales. */
+const canTransfer = (t: Pick<TicketRow, 'kind' | 'order_id' | 'status'>) => t.kind === 'entrada' && !!t.order_id && t.status === 'valido'
+
+function TicketList({ tickets, past = false }: { tickets: TicketRow[]; past?: boolean }) {
   return (
     <ul className="list">
       {tickets.map((ticket) => (
@@ -260,11 +273,11 @@ function TicketList({ tickets }: { tickets: TicketRow[] }) {
                   .join(' · ')}
               </p>
               {ticket.order_position && <p className="muted small">Entrada {ticket.order_position} de la compra</p>}
-              {ticket.status === 'valido' && <p className="link-hint">Ver entrada →</p>}
             </div>
-            <span className={`pill ${ticket.status === 'valido' ? 'pill-ok' : 'pill-muted'}`}>{TICKET_STATUS[ticket.status]}</span>
+            {/* Entre las próximas son todas válidas: el estado solo dice algo en las anteriores. */}
+            {past ? <span className="pill pill-muted">{TICKET_STATUS[ticket.status]}</span> : <span className="link-hint">Ver QR</span>}
           </Link>
-          {ticket.kind === 'entrada' && ticket.order_id && ticket.status === 'valido' && <TransferTicket ticketId={ticket.id} />}
+          {!past && canTransfer(ticket) && <TransferTicket ticketId={ticket.id} />}
         </li>
       ))}
     </ul>

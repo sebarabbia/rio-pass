@@ -1,13 +1,25 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { updatePassword, type AuthFormState } from '@/app/auth/actions'
 import { PasswordInput } from '@/components/PasswordInput'
 import { SubmitButton } from '@/components/SubmitButton'
 
 export function PasswordForm() {
   const [state, formAction] = useActionState<AuthFormState, FormData>(updatePassword, {})
+
+  const [mistake, setMistake] = useState<string | null>(null)
+  const error = mistake ?? state.error
+
+  // Se revisa antes de enviar: al enviar, los dos campos se vacían.
+  function check(e: React.FormEvent<HTMLFormElement>) {
+    const data = new FormData(e.currentTarget)
+    const password = String(data.get('password') ?? '')
+    const problem = password.length < 8 ? 'La contraseña tiene que tener al menos 8 caracteres.' : password !== data.get('confirm') ? 'Las dos contraseñas no coinciden.' : null
+    setMistake(problem)
+    if (problem) e.preventDefault()
+  }
 
   if (state.message) {
     return (
@@ -19,7 +31,7 @@ export function PasswordForm() {
   }
 
   return (
-    <form action={formAction} className="card form-card" noValidate>
+    <form action={formAction} onSubmit={check} className="card form-card" noValidate>
       <div className="field">
         <label htmlFor="password">Contraseña nueva</label>
         <PasswordInput id="password" autoComplete="new-password" minLength={8} describedBy="password-hint" />
@@ -29,7 +41,7 @@ export function PasswordForm() {
         <label htmlFor="confirm">Repetila</label>
         <PasswordInput id="confirm" name="confirm" autoComplete="new-password" minLength={8} />
       </div>
-      {state.error && <p className="form-error" role="alert">{state.error}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
       <SubmitButton pendingText="Guardando…">Guardar contraseña</SubmitButton>
     </form>
   )

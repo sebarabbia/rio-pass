@@ -10,7 +10,7 @@ export function HeaderLoginButton() {
   const pathname = usePathname()
   if (AUTH_PAGES.includes(pathname)) return null
   return (
-    <Link href="/ingresar" className="btn btn-primary btn-sm">
+    <Link href="/ingresar" className="btn btn-secondary btn-sm">
       Ingresar
     </Link>
   )

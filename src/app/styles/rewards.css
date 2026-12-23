@@ -28,7 +28,7 @@
 @media (max-width: 359px) { .rw-subnav .subnav-link { padding-inline: 9px; letter-spacing: 0.1em; } }
 
 /* ---------------------------------------------------------------- Saldo (/rewards y Mi cuenta) */
-.rw-balance { display: grid; gap: 16px; padding: 22px 20px; background: var(--night); }
+.rw-balance { display: grid; gap: 16px; padding: 22px 20px; border-radius: var(--radius); background: var(--night); }
 .rw-balance.is-loading { align-content: center; min-height: 232px; color: var(--muted); }
 .rw-balance-main { display: grid; gap: 4px; }
 .rw-balance-label { color: var(--text-2); font-size: 1.05rem; }
@@ -43,13 +43,13 @@
 @media (min-width: 560px) { .rw-balance { padding: 28px; } .rw-balance-actions .btn { flex: none; padding-inline: 24px; } }
 
 /* ---------------------------------------------------------------- Catálogo */
-.rw-photo { display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; background: var(--night); color: rgba(226, 197, 140, 0.5); }
+.rw-photo { display: grid; border-radius: 6px; place-items: center; aspect-ratio: 1; overflow: hidden; background: var(--night); color: rgba(226, 197, 140, 0.5); }
 .rw-photo img { width: 100%; height: 100%; object-fit: cover; }
 .rw-photo svg { width: 52%; height: auto; }
 
 /* En el celular, foto al costado: así se comparan varios premios sin scrollear de más. */
 .rw-catalog { list-style: none; display: grid; gap: 12px; margin: 0; padding: 0; }
-.rw-card { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-content: start; gap: 14px; padding: 14px; border: 1px solid var(--line); background: var(--surface); }
+.rw-card { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-content: start; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .rw-card-body { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .rw-card-name { font-family: var(--serif); font-size: 1.65rem; font-weight: 600; line-height: 1.02; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
 .rw-card-points { color: var(--sand); font-weight: 700; font-variant-numeric: lining-nums; }
@@ -103,7 +103,7 @@
 
 /* ---------------------------------------------------------------- Ventana del canje */
 html:has(.rw-dialog[open]) { overflow: hidden; }
-.rw-dialog { width: min(100% - 24px, 460px); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--line-strong); background: var(--night); color: var(--text); }
+.rw-dialog { width: min(100% - 24px, 460px); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--night); color: var(--text); }
 .rw-dialog::backdrop { background: rgba(12, 18, 20, 0.78); }
 .rw-dialog-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 22px 20px 20px; }
 .rw-dialog-title { padding-right: 44px; font-family: var(--serif); font-size: 2rem; font-weight: 600; line-height: 1.02; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
@@ -120,7 +120,7 @@ html:has(.rw-dialog[open]) { overflow: hidden; }
 
 .rw-dates { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .rw-dates legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
-.rw-date { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; border: 1px solid var(--line-strong); color: var(--text); font-size: 1rem; font-weight: 500; letter-spacing: 0; text-transform: none; cursor: pointer; }
+.rw-date { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--text); font-size: 1rem; font-weight: 500; letter-spacing: 0; text-transform: none; cursor: pointer; }
 .rw-date input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--sand); }
 .rw-date:has(input:checked) { border-color: var(--sand); background: rgba(226, 197, 140, 0.1); }
 .rw-date.is-off { border-color: var(--line); color: var(--muted); cursor: default; }

@@ -11,13 +11,13 @@ export function ProfileForm({ fullName, phone, email }: { fullName: string; phon
     <form action={formAction} className="stack" noValidate>
       <div className="field">
         <label htmlFor="fullName">Nombre y apellido</label>
-        <input id="fullName" name="fullName" className="input" autoComplete="name" maxLength={80} defaultValue={fullName} required />
+        <input id="fullName" name="fullName" className="input" autoComplete="name" maxLength={80} defaultValue={state.values?.fullName ?? fullName} required />
       </div>
       <div className="field">
         <label htmlFor="phone">
           Celular <span className="optional">(opcional)</span>
         </label>
-        <input id="phone" name="phone" type="tel" className="input" autoComplete="tel" inputMode="tel" maxLength={30} defaultValue={phone ?? ''} />
+        <input id="phone" name="phone" type="tel" className="input" autoComplete="tel" inputMode="tel" maxLength={30} defaultValue={state.values?.phone ?? phone ?? ''} />
       </div>
       <div className="field">
         <span className="label">Email</span>

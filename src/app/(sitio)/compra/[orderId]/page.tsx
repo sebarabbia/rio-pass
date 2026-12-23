@@ -45,13 +45,12 @@ async function Order({ params, searchParams }: Props) {
   let { data: order } = await load()
   if (!order) notFound()
 
-  // Volviendo de Mercado Pago: se consulta el pago al toque, sin esperar la notificación.
-  // Solo mientras el pedido todavía no tiene pagos registrados (los refrescos siguientes leen la base).
+  // Mientras no haya un pago registrado se le pregunta a Mercado Pago, venga de pagar o la abra desde
+  // Mi cuenta: antes de decir "no pagaste" hay que estar seguros. Solo mientras el pedido todavía no tiene pagos registrados (los refrescos siguientes leen la base).
   const rawPaymentId = typeof query.payment_id === 'string' ? query.payment_id : typeof query.collection_id === 'string' ? query.collection_id : null
   const paymentId = rawPaymentId && /^\d+$/.test(rawPaymentId) ? rawPaymentId : null
   const mpStatus = typeof query.status === 'string' ? query.status : typeof query.collection_status === 'string' ? query.collection_status : null
-  const returned = query.pago === '1' || !!paymentId
-  if ((order.status === 'pendiente' || order.status === 'cancelado') && returned && (order.payments ?? []).length === 0) {
+  if ((order.status === 'pendiente' || order.status === 'cancelado') && (order.payments ?? []).length === 0) {
     await syncOrder(supabase, orderId, paymentId)
     order = (await load()).data ?? order
   }
@@ -81,8 +80,8 @@ async function Order({ params, searchParams }: Props) {
   const canResend = cards.some((t) => t.svg) && !!event && event.starts_at >= upcomingSince()
   const paidButReview = lastPayment?.status === 'aprobado' && order.status !== 'pagado' && order.status !== 'reembolsado'
   const rejected = lastPayment?.status === 'rechazado' || (!lastPayment && mpStatus === 'rejected')
-  // Volvió sin pagar (cerró el checkout o tocó "Volver al sitio").
-  const abandoned = !lastPayment && returned && !paymentId && (mpStatus === null || mpStatus === 'null')
+  // Reservó y no pagó (cerró Mercado Pago o tocó "Volver al sitio").
+  const abandoned = order.status === 'pendiente' && !lastPayment && !paymentId && (mpStatus === null || mpStatus === 'null')
   const expired = hasExpired(order.expires_at)
   const retry = event ? `/eventos/${event.slug}#entradas` : '/'
 
@@ -97,7 +96,7 @@ async function Order({ params, searchParams }: Props) {
   } else if (order.status === 'pagado') {
     kicker = 'Compra confirmada'
     title = <>¡Listo, nos <em>vemos</em>!</>
-    text = 'Este es tu lugar para entrar: un QR por entrada. Sacales una captura, en la playa a veces no hay señal.'
+    text = event ? `${event.name} · ${formatLongDay(event.starts_at)} · ${formatTime(event.starts_at)} h` : 'Acá están tus entradas.'
   } else if (order.status === 'reembolsado') {
     title = 'Compra devuelta'
     text = 'Te devolvimos el pago y las entradas quedaron anuladas.'
@@ -112,7 +111,7 @@ async function Order({ params, searchParams }: Props) {
     title = 'No completaste el pago'
     text = expired
       ? 'La reserva ya se venció. Podés volver a comprar.'
-      : 'Tus entradas siguen reservadas unos minutos. Podés volver a intentarlo.'
+      : 'Tus entradas siguen reservadas unos minutos más.'
     canRetry = true
   } else if (order.status === 'cancelado' && mpStatus !== 'approved') {
     title = 'Esta reserva ya no está activa'
@@ -131,25 +130,6 @@ async function Order({ params, searchParams }: Props) {
       <p className="kicker">{kicker}</p>
       <h1 className="page-title">{title}</h1>
       <p className="muted page-lead">{text}</p>
-      {canResend && (
-        <div className="card order-mail">
-          <p role="status">
-            {mail?.status === 'enviado' ? (
-              <>Te las mandamos a <strong>{mail.to_email}</strong>. Si no aparece, revisá spam o promociones.</>
-            ) : mail && mail.status !== 'error' && mail.status !== 'descartado' ? (
-              <>Te las mandamos a <strong>{mail.to_email}</strong> en un ratito. Mientras tanto, acá abajo ya las tenés.</>
-            ) : !mail ? (
-              <>Tus entradas están acá abajo. Si querés, te las mandamos también por mail.</>
-            ) : (
-              <>No pudimos mandarte el mail. Tus entradas están acá abajo y sirven igual.</>
-            )}
-          </p>
-          <ActionForm action={resendTickets} success="Listo, en un rato te llega el mail">
-            <input type="hidden" name="orderId" value={order.id} />
-            <SubmitButton className="btn btn-secondary btn-sm" pendingText="Mandando…">{mail ? 'Mandar de nuevo' : 'Mandar por mail'}</SubmitButton>
-          </ActionForm>
-        </div>
-      )}
       {waiting && <AutoRefresh doneText="Todavía no nos llegó la confirmación. Apenas llegue, tus entradas aparecen en Mi cuenta." />}
 
       {count > 0 && (
@@ -159,11 +139,13 @@ async function Order({ params, searchParams }: Props) {
             {cards.map((t) => (
               <li key={t.id} className="card next-ticket">
                 <p className="card-title">{count > 1 ? `Entrada ${t.order_position} de ${count}` : 'Tu entrada'}</p>
-                <p className="muted">{[t.ticket_types?.name, t.holder_name].filter(Boolean).join(' · ')}</p>
+                <p className="muted">
+                  {[event && `${event.name}, ${formatShortDay(event.starts_at)}`, t.ticket_types?.name, t.holder_name].filter(Boolean).join(' · ')}
+                </p>
                 {t.svg ? (
                   <>
                     <div className="next-ticket-qr" role="img" aria-label="Código QR de ingreso" dangerouslySetInnerHTML={{ __html: t.svg }} />
-                    <Link href={`/qr/${t.code}`} className="btn btn-primary btn-block">Ver entrada</Link>
+                    <Link href={`/qr/${t.code}`} className="btn btn-primary btn-block">Ver en grande</Link>
                     {isBuyer && <TransferTicket ticketId={t.id} />}
                   </>
                 ) : (
@@ -179,6 +161,26 @@ async function Order({ params, searchParams }: Props) {
             ))}
           </ul>
         </section>
+      )}
+
+      {canResend && (
+        <div className="order-mail">
+          <p role="status">
+            {mail?.status === 'enviado' ? (
+              <>También te las mandamos a <strong>{mail.to_email}</strong>.</>
+            ) : mail && mail.status !== 'error' && mail.status !== 'descartado' ? (
+              <>En un ratito te llegan también a <strong>{mail.to_email}</strong>.</>
+            ) : !mail ? (
+              <>Si querés, te las mandamos también por mail.</>
+            ) : (
+              <>No pudimos mandarte el mail, pero tus QR sirven igual.</>
+            )}
+          </p>
+          <ActionForm action={resendTickets} success="Listo, en un rato te llega el mail">
+            <input type="hidden" name="orderId" value={order.id} />
+            <SubmitButton className="btn btn-secondary btn-sm" pendingText="Mandando…">{mail ? 'Mandar de nuevo' : 'Mandar por mail'}</SubmitButton>
+          </ActionForm>
+        </div>
       )}
 
       <section className="card order-summary" aria-label="Detalle de la compra">
@@ -234,7 +236,11 @@ async function Order({ params, searchParams }: Props) {
         </p>
       )}
 
-      {canRetry && <Link href={retry} className="btn btn-primary btn-block">Volver a comprar</Link>}
+      {canRetry && (
+        <Link href={retry} className="btn btn-primary btn-block">
+          {abandoned && !expired ? 'Completar la compra' : 'Volver a comprar'}
+        </Link>
+      )}
       <Link href="/cuenta" className="btn btn-secondary btn-block">Ir a mi cuenta</Link>
     </div>
   )

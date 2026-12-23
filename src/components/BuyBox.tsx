@@ -20,13 +20,34 @@ function discountFor(price: number, percent: number) {
   return amount > 0 && amount < price ? amount : 0
 }
 
+// Lo elegido viaja en la pestaña mientras la persona ingresa (Google vuelve a la misma pestaña).
+const pickedKey = (eventId: string) => `rio-elegidas:${eventId}`
+
+function keepPicked(eventId: string, qty: Record<string, number>) {
+  try {
+    sessionStorage.setItem(pickedKey(eventId), JSON.stringify(qty))
+  } catch {
+    /* sin almacenamiento: elige de nuevo al volver */
+  }
+}
+
+function takePicked(eventId: string): Record<string, number> | null {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(pickedKey(eventId)) ?? 'null')
+    sessionStorage.removeItem(pickedKey(eventId))
+    if (!saved || typeof saved !== 'object') return null
+    const entries = Object.entries(saved).filter(([, n]) => Number.isInteger(n) && n > 0 && n <= MAX)
+    return entries.length > 0 ? Object.fromEntries(entries) : null
+  } catch {
+    return null
+  }
+}
+
 type Props = {
   eventSlug: string
   eventId: string
   offer: OfferItem[]
   loggedIn: boolean
-  /** Adónde le llegan las entradas (el mail de su cuenta). */
-  email: string | null
   /** Lo que suma cada entrada comprada (points_rules.compra). En 0 no se muestra. */
   pointsPerTicket: number
   /** Descuentos canjeados que puede usar acá, de mayor a menor. */
@@ -34,7 +55,7 @@ type Props = {
 }
 
 /** Elegir sectores y cantidades y pagar con Mercado Pago (Checkout Pro). */
-export function BuyBox({ eventSlug, eventId, offer, loggedIn, email, pointsPerTicket, discounts }: Props) {
+export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, discounts }: Props) {
   const router = useRouter()
   const [qty, setQty] = useState<Record<string, number>>({})
   const [useDiscount, setUseDiscount] = useState(false)
@@ -51,6 +72,12 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, email, pointsPerTi
     window.addEventListener('pageshow', onPageShow)
     return () => window.removeEventListener('pageshow', onPageShow)
   }, [])
+
+  // Si eligió antes de ingresar, al volver encuentra lo que había elegido.
+  useEffect(() => {
+    const saved = takePicked(eventId)
+    if (saved) startTransition(() => setQty(saved))
+  }, [eventId])
 
   // Si al actualizarse la disponibilidad queda menos que lo elegido, se cuenta lo que hay.
   const rows = offer.map((o) => {
@@ -90,6 +117,7 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, email, pointsPerTi
         return
       }
       if (result.needsLogin) {
+        keepPicked(eventId, qty)
         router.push(loginHref)
         return
       }
@@ -104,7 +132,9 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, email, pointsPerTi
         <h2 id="tk-title" className="tk-title">
           Entradas
         </h2>
-        {anyOnSale && pointsPerTicket > 0 && <p className="tk-badge">+{formatPoints(pointsPerTicket)} por entrada</p>}
+        {anyOnSale && pointsPerTicket > 0 && (
+          <p className="tk-badge">{count > 0 ? `Sumás ${formatPoints(count * pointsPerTicket)}` : `+${formatPoints(pointsPerTicket)} por entrada`}</p>
+        )}
       </header>
 
       <div className="tk-cols" aria-hidden="true">
@@ -163,7 +193,7 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, email, pointsPerTi
 
       {anyOnSale && (
         <div className="tk-foot">
-          {voucher ? (
+          {voucher && (
             <div className="tk-discount">
               <label className="tk-check">
                 <input
@@ -184,10 +214,6 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, email, pointsPerTi
                 {useDiscount && count > 0 && saving === 0 && ' En esta compra no se puede aplicar.'}
               </p>
             </div>
-          ) : (
-            <p className="tk-small">
-              Con tus puntos podés canjear descuentos. <Link href="/rewards">Ver RIO REWARDS</Link>
-            </p>
           )}
 
           <div className="tk-sum" aria-live="polite">
@@ -207,9 +233,6 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, email, pointsPerTi
               <span>Total</span>
               <strong>{formatMoney(total)}</strong>
             </p>
-            {count > 0 && pointsPerTicket > 0 && (
-              <p className="tk-earn">Sumás {formatPoints(count * pointsPerTicket)} RIO REWARDS con esta compra</p>
-            )}
             {count >= MAX && <p className="tk-small">Llegaste al máximo de {MAX} entradas por compra.</p>}
           </div>
 
@@ -235,21 +258,12 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, email, pointsPerTi
                       : `Pagar ${count} ${count === 1 ? 'entrada' : 'entradas'}`}
               </button>
             ) : (
-              <Link href={loginHref} className="btn btn-primary btn-block">
+              <Link href={loginHref} className="btn btn-primary btn-block" onClick={() => keepPicked(eventId, qty)}>
                 Ingresá para comprar
               </Link>
             )}
           </div>
 
-          {email && (
-            <p className="tk-small tk-email">
-              Tus entradas te llegan a <strong>{email}</strong>. Si no usás ese mail, entrá con otra cuenta antes de pagar.
-            </p>
-          )}
-          <p className="tk-small">
-            Pagás en Mercado Pago con tarjeta o dinero en cuenta. Te reservamos las entradas 15 minutos y los QR también quedan
-            en tu cuenta. Hasta {MAX} por compra.
-          </p>
         </div>
       )}
     </section>
