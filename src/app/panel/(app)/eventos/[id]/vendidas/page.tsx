@@ -387,7 +387,7 @@ function ticketOrigin(t: { order_id: string | null; kind: TicketKind; rrpp_id: s
 function voidMessage(from: Origin, name: string) {
   switch (from) {
     case 'pase':
-      return `¿Anular el pase de ${name}? Para sacarle la fecha entera, deshabilitalo en RRPP.`
+      return `¿Anular el pase de ${name}? Para sacarle la fecha entera, quitale los QRs en RRPP.`
     case 'compra':
       return `¿Anular la entrada comprada de ${name}? No se devuelve la plata: para eso está “Devolver”, en Compras. Se descuentan los puntos que sumó esa entrada.`
     case 'premio':

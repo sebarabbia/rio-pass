@@ -11,7 +11,7 @@ import { Buffer } from 'node:buffer'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6.9.16'
 import QRCode from 'npm:qrcode@1.5.4'
-import { purchaseMail, qrCid, refundMail, transferMail, voidedMail, type EventView, type Mail, type TicketView } from './render.ts'
+import { purchaseMail, refundMail, transferMail, voidedMail, type EventView, type Mail, type TicketView } from './render.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_KEY =
@@ -29,7 +29,7 @@ const BACKOFF = [1, 5, 15, 60, 180, 360, 720, 720]
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
 
 type Row = { id: string; kind: 'compra' | 'devolucion' | 'pasada' | 'anulada'; order_id: string | null; ticket_id: string | null; to_email: string; requested_by: string | null; attempts: number }
-type Built = { mail: Mail; codes: string[] }
+type Built = { mail: Mail; tickets: TicketView[] }
 
 // ---------------------------------------------------------------- Envío
 
@@ -46,14 +46,16 @@ function connection() {
   }))
 }
 
-async function deliver(to: string, id: string, { mail, codes }: Built) {
+async function deliver(to: string, id: string, { mail, tickets }: Built) {
   const attachments = await Promise.all(
-    codes.map(async (code, i) => ({
+    tickets.map(async ({ code, cid }, i) => ({
       filename: `entrada-${i + 1}.png`,
-      content: Buffer.from(await QRCode.toBuffer(`${SITE_URL}/qr/${code}`, { type: 'png', errorCorrectionLevel: 'M', margin: 4, width: 480 })),
+      content: Buffer.from(await QRCode.toBuffer(`${SITE_URL}/qr/${code}`, { type: 'png', errorCorrectionLevel: 'M', margin: 4, scale: 12 })),
       contentType: 'image/png',
-      cid: qrCid(code),
+      cid,
       contentDisposition: 'inline' as const,
+      // El que usa Gmail para encontrar la imagen adentro del mensaje.
+      headers: { 'X-Attachment-Id': cid },
     })),
   )
   await connection().sendMail({
@@ -70,10 +72,10 @@ async function deliver(to: string, id: string, { mail, codes }: Built) {
 
 // ---------------------------------------------------------------- Contenido (siempre con el estado actual)
 
-const TICKET = 'code, order_position, holder_name, holder_email, status, ticket_types(name)'
+const TICKET = 'id, code, order_position, holder_name, holder_email, status, ticket_types(name)'
 
-function view(t: { code: string; order_position: number | null; holder_name: string | null; ticket_types: unknown }): TicketView {
-  return { code: t.code, position: t.order_position, holder: t.holder_name, sector: (t.ticket_types as { name?: string } | null)?.name ?? null }
+function view(t: { id: string; code: string; order_position: number | null; holder_name: string | null; ticket_types: unknown }): TicketView {
+  return { code: t.code, cid: `qr.${t.id}@${new URL(SITE_URL).host}`, position: t.order_position, holder: t.holder_name, sector: (t.ticket_types as { name?: string } | null)?.name ?? null }
 }
 
 function must<T>(result: { data: T; error: { message: string } | null }): T {
@@ -101,22 +103,23 @@ async function build(row: Row): Promise<Built | null> {
     if (!tickets.length) return null
     return {
       mail: purchaseMail(SITE_URL, event, { id: order.id, number: order.number, total: Number(order.total), count: all.length }, tickets),
-      codes: tickets.map((t) => t.code),
+      tickets,
     }
   }
 
   if (row.kind === 'devolucion') {
     if (order.status !== 'reembolsado') return null
     const payment = must(await admin.from('payments').select('method:raw->>payment_type_id').eq('order_id', order.id).eq('status', 'reembolsado').limit(1).maybeSingle())
-    return { mail: refundMail(event, { id: order.id, number: order.number, total: Number(order.total), count: 0 }, (payment as { method?: string } | null)?.method ?? null), codes: [] }
+    return { mail: refundMail(event, { id: order.id, number: order.number, total: Number(order.total), count: 0 }, (payment as { method?: string } | null)?.method ?? null), tickets: [] }
   }
 
   const ticket = must(await admin.from('tickets').select(TICKET).eq('id', row.ticket_id!).maybeSingle())
   if (!ticket || ticket.holder_email?.toLowerCase() !== row.to_email.toLowerCase() || isPast(event)) return null
-  if (row.kind === 'anulada') return ticket.status === 'anulado' ? { mail: voidedMail(event), codes: [] } : null
+  if (row.kind === 'anulada') return ticket.status === 'anulado' ? { mail: voidedMail(event), tickets: [] } : null
   if (ticket.status !== 'valido') return null
   const sender = row.requested_by ? must(await admin.from('profiles').select('full_name').eq('id', row.requested_by).maybeSingle()) : null
-  return { mail: transferMail(SITE_URL, event, view(ticket), sender?.full_name || null), codes: [ticket.code] }
+  const passed = view(ticket)
+  return { mail: transferMail(SITE_URL, event, passed, sender?.full_name || null), tickets: [passed] }
 }
 
 // ---------------------------------------------------------------- Cola

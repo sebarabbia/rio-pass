@@ -473,3 +473,13 @@ html:has(:is(.pn, .pn-gate):not([style*='display: none'])) { color-scheme: light
   /* «Ver en la web» y «Abrir la puerta», solo en Resumen (la primera pestaña): en las otras corren el contenido. */
   .pn-event-head:has(+ .pn-tabs a:not(:first-child)[aria-current='page']) .pn-event-actions { display: none; }
 }
+
+/* ---------------------------------------------------------------- Ventana de confirmación */
+html:has(.pn-dialog[open]) { overflow: hidden; }
+.pn-dialog { width: min(100% - 24px, 400px); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow-y: auto; border: 0; border-radius: 14px; background: var(--pn-paper); color: var(--pn-ink); text-align: left; white-space: normal; box-shadow: 0 24px 60px rgba(27, 38, 41, 0.35); }
+.pn-dialog::backdrop { background: rgba(27, 38, 41, 0.55); }
+.pn-dialog-body { position: relative; padding: 24px 22px 22px; }
+.pn-dialog-title { padding-right: 36px; font-size: 1.25rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.pn .pn-dialog-title:focus { outline: none; }
+.pn-dialog-close { position: absolute; top: 12px; right: 10px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--pn-gray); cursor: pointer; }
+.pn-dialog-close svg { width: 18px; height: 18px; }

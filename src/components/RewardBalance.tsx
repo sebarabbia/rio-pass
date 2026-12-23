@@ -1,9 +1,11 @@
+import { Logo } from '@/components/Logo'
 import type { MyRewards } from '@/lib/rewards-shared'
 
-/** Saldo para canjear en grande y cómo viene la temporada. Lo usan /rewards y Mi cuenta. */
+/** La tarjeta de RIO REWARDS: saldo para canjear en grande y cómo viene la temporada. En /rewards y Mi cuenta. */
 export function RewardBalance({ me, children }: { me: MyRewards; children?: React.ReactNode }) {
   return (
     <div className="rw-balance">
+      <Logo className="rw-balance-logo" title="" />
       <p className="rw-balance-main">
         <span className="rw-balance-label">Tenés</span>{' '}
         <strong className="rw-balance-value">{me.balance.toLocaleString('es-AR')}</strong>{' '}

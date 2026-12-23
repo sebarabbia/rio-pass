@@ -78,7 +78,7 @@ async function RrppDirectory({ searchParams }: Props) {
           <h1 className="pn-title">
             RRPP <span className="gn-title-count">{count.format(total ?? 0)}</span>
           </h1>
-          <p className="pn-sub">Los QR se habilitan en cada fecha.</p>
+          <p className="pn-sub">Los QRs se entregan en cada fecha.</p>
         </div>
       </header>
 

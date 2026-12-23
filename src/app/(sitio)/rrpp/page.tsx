@@ -118,10 +118,10 @@ async function RrppHome() {
           )}
           {waiting.length > 0 && (
             <div className="card notice">
-              <p className="card-title">{enabled.length > 0 ? 'Todavía sin habilitar' : 'Todavía no tenés fechas habilitadas'}</p>
+              <p className="card-title">{enabled.length > 0 ? 'Todavía sin QRs' : 'Todavía no te entregaron QRs'}</p>
               <p className="muted">{waiting.map((e) => formatShortNight(e.starts_at)).join(', ')}</p>
               <p className="muted">
-                Se habilitan cuando hacés la primera difusión. Avisale a {manager ?? 'tu organizador'} cuando la hagas.
+                Te los entregan cuando hacés la primera difusión. Avisale a {manager ?? 'tu organizador'} cuando la hagas.
               </p>
             </div>
           )}

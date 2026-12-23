@@ -5,11 +5,11 @@ import { requireOrganizer } from '@/lib/organizer'
 
 const UUID_RE = /^[0-9a-f-]{36}$/
 
-// Códigos que devuelve set_rrpp_access.
+// Códigos que devuelven deliver_rrpp_qrs y set_rrpp_access.
 const ERRORS: Record<string, string> = {
   evento_inexistente: 'La fecha ya no existe.',
-  extra_invalido: 'Los QR extra van de 0 a 50.',
-  sin_permiso: 'No tenés permiso para habilitar RRPP.',
+  cantidad_invalida: 'Poné una cantidad entre 1 y 1000.',
+  sin_permiso: 'No tenés permiso para entregar QRs.',
 }
 
 function revalidate(eventId: string) {
@@ -21,27 +21,25 @@ function revalidate(eventId: string) {
   revalidatePath('/rrpp')
 }
 
-/** Habilita o deshabilita uno o varios RRPP para la fecha (ids separados por coma). */
-export async function setRrppAccess(formData: FormData): Promise<{ error?: string } | void> {
+/** Le entrega a cada RRPP `quantity` QR para la fecha (contando su pase), o les cambia la cantidad. */
+export async function deliverRrppQrs(eventId: string, ids: string[], quantity: number): Promise<{ error?: string } | void> {
   const supabase = await requireOrganizer()
-  const eventId = String(formData.get('eventId') ?? '')
-  const ids = String(formData.get('ids') ?? '').split(',').filter((id) => UUID_RE.test(id))
-  const enabled = formData.get('enabled') === '1'
-  if (!UUID_RE.test(eventId) || ids.length === 0) return { error: 'Datos inválidos. Recargá la página.' }
-  const { error } = await supabase.rpc('set_rrpp_access', { _event_id: eventId, _rrpp_ids: ids, _enabled: enabled })
+  if (!UUID_RE.test(eventId) || !Array.isArray(ids) || ids.length === 0 || !ids.every((id) => UUID_RE.test(id))) {
+    return { error: 'Datos inválidos. Recargá la página.' }
+  }
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) return { error: ERRORS.cantidad_invalida }
+  const { error } = await supabase.rpc('deliver_rrpp_qrs', { _event_id: eventId, _rrpp_ids: ids, _quantity: quantity })
   if (error) return { error: ERRORS[error.message] ?? 'No se pudo guardar. Probá de nuevo.' }
   revalidate(eventId)
 }
 
-/** QR extra para un RRPP que se lo ganó (además de los de la fecha). */
-export async function setRrppExtra(formData: FormData): Promise<{ error?: string } | void> {
+/** Le quita la fecha a un RRPP: no puede regalar más y se anula su pase si no lo usó. */
+export async function removeRrppAccess(formData: FormData): Promise<{ error?: string } | void> {
   const supabase = await requireOrganizer()
   const eventId = String(formData.get('eventId') ?? '')
   const id = String(formData.get('id') ?? '')
-  const extra = Number(formData.get('extra'))
   if (!UUID_RE.test(eventId) || !UUID_RE.test(id)) return { error: 'Datos inválidos. Recargá la página.' }
-  if (!Number.isInteger(extra) || extra < 0 || extra > 50) return { error: ERRORS.extra_invalido }
-  const { error } = await supabase.rpc('set_rrpp_access', { _event_id: eventId, _rrpp_ids: [id], _enabled: true, _extra: extra })
+  const { error } = await supabase.rpc('set_rrpp_access', { _event_id: eventId, _rrpp_ids: [id], _enabled: false })
   if (error) return { error: ERRORS[error.message] ?? 'No se pudo guardar. Probá de nuevo.' }
   revalidate(eventId)
 }

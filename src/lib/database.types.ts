@@ -1082,6 +1082,7 @@ export type Database = {
           enabled: boolean
           event_id: string
           extra: number
+          quota: number | null
           rrpp_id: string
           updated_at: string
           updated_by: string | null
@@ -1091,6 +1092,7 @@ export type Database = {
           enabled?: boolean
           event_id: string
           extra?: number
+          quota?: number | null
           rrpp_id: string
           updated_at?: string
           updated_by?: string | null
@@ -1099,6 +1101,7 @@ export type Database = {
           enabled?: boolean
           event_id?: string
           extra?: number
+          quota?: number | null
           rrpp_id?: string
           updated_at?: string
           updated_by?: string | null
@@ -1647,6 +1650,10 @@ export type Database = {
         }[]
       }
       set_current_season: { Args: { _season_id: string }; Returns: undefined }
+      deliver_rrpp_qrs: {
+        Args: { _event_id: string; _quantity: number; _rrpp_ids: string[] }
+        Returns: number
+      }
       set_rrpp_access: {
         Args: {
           _enabled: boolean

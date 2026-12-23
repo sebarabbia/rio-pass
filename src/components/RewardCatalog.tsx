@@ -26,6 +26,10 @@ export function RewardCatalog({
   // Del catálogo en pantalla y no una copia: si se actualiza, el motivo también.
   const blocked = rewards.find((r) => r.id === blockedId)
 
+  // La caja sorpresa va primera y a lo ancho: es la que da ganas de abrir.
+  const box = rewards.find((r) => r.caja_options && r.caja_options.length > 0)
+  const ordered = box ? [box, ...rewards.filter((r) => r !== box)] : rewards
+
   function open(reward: CatalogReward) {
     setBlockedId(null)
     setTarget({ reward, balance: balance ?? 0, entryEvents })
@@ -41,8 +45,8 @@ export function RewardCatalog({
   }
   return (
     <>
-      <ul className="rw-catalog">
-        {rewards.map((reward) => (
+      <ul className={`rw-catalog${box ? ' has-feature' : ''}`}>
+        {ordered.map((reward) => (
           <RewardCard
             key={reward.id}
             reward={reward}
@@ -70,7 +74,7 @@ export function RewardCatalogSkeleton() {
   return (
     <>
       <p className="rw-sr" role="status">Cargando los premios…</p>
-      <ul className="rw-catalog" aria-hidden="true">
+      <ul className="rw-catalog has-feature" aria-hidden="true">
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <li key={i} className="rw-card is-skeleton">
             <span className="rw-photo is-empty" />

@@ -23,7 +23,7 @@ export function RewardCard({ reward, balance, onRedeem }: { reward: CatalogRewar
       </div>
       <div className="rw-card-foot">
         {!soldOut && balance !== null && balance < reward.points && <Missing points={reward.points} balance={balance} />}
-        <button type="button" className={`btn ${soldOut ? 'btn-secondary' : 'btn-primary'} btn-block`} onClick={onRedeem} disabled={soldOut}>
+        <button type="button" className={`btn ${soldOut ? 'btn-secondary' : 'btn-ink'} btn-block`} onClick={onRedeem} disabled={soldOut}>
           {soldOut ? 'Agotado' : 'Canjear'}
           <span className="rw-sr"> {reward.name}</span>
         </button>

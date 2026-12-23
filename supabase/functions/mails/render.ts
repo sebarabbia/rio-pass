@@ -1,7 +1,8 @@
 // Mails de Rio Pass: arma asunto, HTML y texto. Sin red ni base, para poder verlos en local.
 // Tablas y estilos en línea: es lo único que respetan todos los programas de mail.
 
-export type TicketView = { code: string; position: number | null; sector: string | null; holder: string | null }
+/** `cid`: cómo se llama su imagen adentro del mail. */
+export type TicketView = { code: string; cid: string; position: number | null; sector: string | null; holder: string | null }
 export type EventView = { name: string; starts_at: string; venue: string }
 export type OrderView = { id: string; number: string; total: number; count: number }
 export type Mail = { subject: string; html: string; text: string }
@@ -37,9 +38,11 @@ const small = (html: string) => p(html, 'font-size:14px;color:#5a6466;')
 const button = (href: string, label: string) =>
   `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;"><tr><td bgcolor="#2B3A3F" style="border-radius:6px;"><a href="${esc(href)}" style="display:inline-block;padding:14px 24px;${FONT}font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;">${esc(label)}</a></td></tr></table>`
 
-function layout(preheader: string, title: string, body: string) {
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
-<body style="margin:0;padding:0;background:#e9ebe9;"><div style="display:none;max-height:0;overflow:hidden;">${esc(preheader)}</div>
+// «light only»: sin eso, la app de Gmail en modo oscuro da vuelta los colores. Nada de texto escondido
+// (el típico resumen invisible): a Gmail le parece sospechoso, y a un mail sospechoso le saca las imágenes.
+function layout(title: string, body: string) {
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><style>:root{color-scheme:light only;}</style><title>${esc(title)}</title></head>
+<body style="margin:0;padding:0;background:#e9ebe9;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#e9ebe9"><tr><td align="center" style="padding:20px 10px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;">
 <tr><td bgcolor="#2B3A3F" style="padding:20px 28px;${SERIF}font-size:30px;color:#E2C58C;">RIO</td></tr>
@@ -60,16 +63,17 @@ function facts(rows: [label: string, value: string, href?: string][]) {
 
 const label = (t: TicketView, total: number) => (t.position && total > 1 ? `Entrada ${t.position} de ${total}` : 'Tu entrada')
 
+/** El QR va adentro del mail, así se ve sin conexión. Si la app de mail no muestra la imagen (Gmail lo hace
+ *  cuando no conoce a quien escribe), se abre igual: el botón y la imagen misma llevan a la entrada. */
 function ticketBlock(t: TicketView, total: number, site: string) {
+  const href = `${site}/qr/${t.code}`
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border:1px solid #cfd5d3;"><tr><td align="center" style="padding:20px 16px;">
 <p style="margin:0 0 2px;${FONT}font-size:17px;font-weight:bold;color:#1f2b2e;">${esc(label(t, total))}</p>
 <p style="margin:0 0 12px;${FONT}font-size:15px;color:#5a6466;">${esc([t.sector, t.holder].filter(Boolean).join(' - '))}</p>
-<img src="cid:${qrCid(t.code)}" width="240" height="240" alt="Código QR de ingreso. Si no lo ves, tocá Ver en grande." style="display:block;width:240px;height:240px;background:#ffffff;">
-<p style="margin:12px 0 0;${FONT}font-size:15px;"><a href="${esc(`${site}/qr/${t.code}`)}" style="color:#2B3A3F;font-weight:bold;">Ver en grande</a></p>
+<a href="${esc(href)}" style="display:block;width:246px;margin:0 auto 16px;color:#1f2b2e;text-decoration:none;"><img src="cid:${t.cid}" width="246" height="246" alt="Tocá acá para ver tu QR" style="display:block;width:246px;height:246px;border:0;background:#ffffff;${FONT}font-size:16px;font-weight:bold;color:#1f2b2e;"></a>
+${button(href, 'Abrir mi QR')}
 </td></tr></table>`
 }
-
-export const qrCid = (code: string) => `qr-${code}@rio-pass`
 
 const RULES = 'Cada QR sirve para un solo ingreso y entra quien lo muestra primero: no lo publiques. Podés mostrarlo desde el celular, desde este mail o en una captura.'
 
@@ -77,14 +81,14 @@ export function purchaseMail(site: string, event: EventView, order: OrderView, t
   const many = tickets.length > 1
   const title = many ? 'Tus entradas están listas' : 'Tu entrada está lista'
   const html = layout(
-    `${when(event)}. Mostrá el QR en la puerta.`,
     title,
     p(`Confirmamos tu compra para <strong>${esc(event.name)}</strong>. ${many ? 'Acá tenés un QR por cada entrada.' : 'Este es tu QR para entrar.'}`) +
       facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)], ['Compra', order.number], ['Total', money.format(order.total)]]) +
       tickets.map((t) => ticketBlock(t, order.count, site)).join('') +
       small(RULES) +
-      `<div style="padding:8px 0 22px;">${button(`${site}/compra/${order.id}`, many ? 'Ver mis entradas en Rio' : 'Ver mi entrada en Rio')}</div>` +
-      small('¿Compraste para alguien más? Desde tu cuenta podés pasarle su entrada: le llega a su mail con un QR nuevo.'),
+      small(
+        `¿Compraste para alguien más? Desde <a href="${esc(`${site}/compra/${order.id}`)}" style="color:#2B3A3F;font-weight:bold;">tu compra</a> podés pasarle su entrada: le llega a su mail con un QR nuevo.`,
+      ),
   )
   const text = [
     `Confirmamos tu compra para ${event.name}.`,
@@ -99,7 +103,6 @@ export function purchaseMail(site: string, event: EventView, order: OrderView, t
 export function transferMail(site: string, event: EventView, ticket: TicketView, from: string | null): Mail {
   const who = from ? oneLine(from) : 'Alguien'
   const html = layout(
-    `${when(event)}. Mostrá el QR en la puerta.`,
     'Te pasaron una entrada',
     p(`<strong>${esc(who)}</strong> te pasó una entrada para <strong>${esc(event.name)}</strong>. Este QR es nuevo y es solo tuyo.`) +
       facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)]]) +
@@ -121,7 +124,6 @@ export function refundMail(event: EventView, order: OrderView, method: string | 
           ? 'Vuelve a tu cuenta de Mercado Pago.'
           : 'Vuelve al medio con el que pagaste. Según cuál sea, puede tardar unos días.'
   const html = layout(
-    `Te devolvimos ${money.format(order.total)}.`,
     'Te devolvimos la compra',
     p(`Devolvimos el pago de tu compra para <strong>${esc(event.name)}</strong>. Los QR de esa compra ya no sirven para entrar.`) +
       facts([['Compra', order.number], ['Monto', money.format(order.total)]]) +
@@ -135,7 +137,7 @@ export function voidedMail(event: EventView): Mail {
   const line = 'La compra de la entrada que te habían pasado se devolvió, así que tu QR ya no sirve para entrar. Si tenés dudas, hablá con quien te la pasó.'
   return {
     subject: oneLine(`Tu entrada para ${event.name} se anuló`),
-    html: layout('Tu QR ya no sirve para entrar.', 'Tu entrada se anuló', facts([['Evento', event.name], ['Fecha', date(event)], ['Hora', hour(event)]]) + p(line)),
+    html: layout('Tu entrada se anuló', facts([['Evento', event.name], ['Fecha', date(event)], ['Hora', hour(event)]]) + p(line)),
     text: `${event.name}\n${when(event)}\n\n${line}`,
   }
 }

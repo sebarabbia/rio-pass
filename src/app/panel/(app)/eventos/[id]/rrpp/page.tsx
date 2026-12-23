@@ -12,14 +12,15 @@ import { whatsappLink } from '@/lib/share'
 import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
-import { setRrppAccess, setRrppExtra } from './actions'
+import { removeRrppAccess } from './actions'
+import { DeliverQrs } from './DeliverQrs'
 
 export const metadata: Metadata = { title: 'RRPP de la fecha' }
 
 type Props = PageProps<'/panel/eventos/[id]/rrpp'>
 
 const UUID_RE = /^[0-9a-f-]{36}$/
-const STATES = { todos: 'Todos', sin: 'Sin habilitar', habilitados: 'Habilitados' } as const
+const STATES = { todos: 'Todos', sin: 'Sin QRs', habilitados: 'Con QRs' } as const
 type State = keyof typeof STATES
 
 function plural(n: number, one: string, many: string) {
@@ -76,6 +77,7 @@ async function EventRrpp({ params, searchParams }: Props) {
   })
   const pending = rows.filter((r) => !r.enabled)
   const cap = event.rrpp_total_cap
+  const defaultQuantity = Math.max(1, event.rrpp_invite_quota)
   const capPct = cap ? Math.min(100, Math.round((capUsed / cap) * 100)) : 0
   const when = `${formatShortNight(event.starts_at)} ${formatTime(event.starts_at)} h`
   const base = `/panel/eventos/${event.id}/rrpp`
@@ -108,7 +110,7 @@ async function EventRrpp({ params, searchParams }: Props) {
               </div>
             )}
             <div>
-              <dt>Habilitados</dt>
+              <dt>RRPP con QRs</dt>
               <dd className="pn-num">
                 {enabledCount} de {all.length}
               </dd>
@@ -120,7 +122,7 @@ async function EventRrpp({ params, searchParams }: Props) {
             <span className={capPct >= 90 ? 'is-warn' : 'is-rrpp'} style={{ width: `${capPct}%` }} />
           </div>
         )}
-        <p className="pn-muted pn-small">Cada RRPP tiene {event.rrpp_invite_quota} QR, contando el suyo.</p>
+        <p className="pn-muted pn-small">Se entregan de a {defaultQuantity} por RRPP, contando el suyo. Podés cambiarlo en cada uno.</p>
         <p className="fe-links">
           <Link href={`/panel/eventos/${event.id}/editar#quota`} className="pn-link pn-small">Cambiar cupo y tope</Link>
           <Link href={`${qrList}&origen=rrpp`} className="pn-link pn-small">Ver los QR de los invitados</Link>
@@ -134,17 +136,14 @@ async function EventRrpp({ params, searchParams }: Props) {
             <p className="pn-panel-note">{rows.length} en la lista</p>
           </div>
           {pending.length > 0 && (
-            <ActionForm action={setRrppAccess} success={pending.length === 1 ? 'RRPP habilitado' : `${pending.length} RRPP habilitados`}>
-              <input type="hidden" name="eventId" value={event.id} />
-              <input type="hidden" name="ids" value={pending.map((r) => r.rrpp_id).join(',')} />
-              <input type="hidden" name="enabled" value="1" />
-              <ConfirmSubmit
-                message={`¿Habilitar a ${pending.length === 1 ? 'este RRPP' : `los ${pending.length} RRPP de la lista`}? A cada uno se le crea su pase.`}
-                className="pn-btn is-sm"
-              >
-                {pending.length === 1 ? 'Habilitar al que se ve' : `Habilitar a los ${pending.length} que se ven`}
-              </ConfirmSubmit>
-            </ActionForm>
+            <DeliverQrs
+              eventId={event.id}
+              ids={pending.map((r) => r.rrpp_id)}
+              name={pending[0].full_name || 'este RRPP'}
+              initial={defaultQuantity}
+            >
+              {pending.length === 1 ? 'Entregar QRs al que se ve' : `Entregar QRs a los ${pending.length} que se ven`}
+            </DeliverQrs>
           )}
         </div>
 
@@ -213,7 +212,7 @@ async function EventRrpp({ params, searchParams }: Props) {
                   const notify = r.phone
                     ? whatsappLink(
                         r.phone,
-                        `¡Hola ${firstName(r.full_name) || ''}! Ya tenés habilitados tus ${quota} QR para ${event.name} (${when}). Entrá a ${origin}/rrpp/${event.id} para regalarlos. Tu QR propio ya está en tu cuenta.`,
+                        `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tus ${quota} QR para ${event.name} (${when}). Entrá a ${origin}/rrpp/${event.id} para regalarlos. Tu QR propio ya está en tu cuenta.`,
                       )
                     : null
                   return (
@@ -225,7 +224,7 @@ async function EventRrpp({ params, searchParams }: Props) {
                       </td>
                       <td className="fe-meta">{r.manager_name || <span className="pn-muted">Sin organizador</span>}</td>
                       <td className="fe-state">
-                        <span className={`pn-chip${r.enabled ? ' is-ok' : ''}`}>{r.enabled ? 'Habilitado' : 'Sin habilitar'}</span>
+                        <span className={`pn-chip${r.enabled ? ' is-ok' : ''}`}>{r.enabled ? 'Con QRs' : 'Sin QRs'}</span>
                       </td>
                       <td data-label="QR entregados" className="is-num fe-meta">
                         {r.enabled || r.issued > 0 ? (
@@ -240,45 +239,35 @@ async function EventRrpp({ params, searchParams }: Props) {
                             {hasPass ? `Su pase y ${plural(guests, 'invitado', 'invitados')}` : plural(guests, 'invitado', 'invitados')}
                           </span>
                         )}
-                        {r.extra > 0 && <span className="pn-cell-sub">+{r.extra} QR extra</span>}
                       </td>
                       <td data-label="Ya entraron" className="is-num fe-meta">{r.used}</td>
                       <td className="fe-actions-cell">
                         <div className="fe-row-actions">
-                          <ActionForm action={setRrppAccess} success={r.enabled ? `${name} deshabilitado` : `${name} habilitado`}>
-                            <input type="hidden" name="eventId" value={event.id} />
-                            <input type="hidden" name="ids" value={r.rrpp_id} />
-                            <input type="hidden" name="enabled" value={r.enabled ? '0' : '1'} />
-                            {r.enabled ? (
-                              <ConfirmSubmit
-                                message={`¿Deshabilitar a ${name}? Se anula su pase si no lo usó. Los QR que ya regaló siguen valiendo (podés anularlos desde sus QR).`}
-                                className="pn-btn is-ghost is-sm"
-                              >
-                                Deshabilitar
-                              </ConfirmSubmit>
-                            ) : (
-                              <button type="submit" className="pn-btn is-sm">Habilitar</button>
-                            )}
-                          </ActionForm>
+                          <DeliverQrs
+                            eventId={event.id}
+                            ids={[r.rrpp_id]}
+                            name={name}
+                            initial={r.enabled ? Math.max(1, quota) : defaultQuantity}
+                            delivered={r.enabled}
+                            className={r.enabled ? 'pn-btn is-secondary is-sm' : 'pn-btn is-sm'}
+                          >
+                            {r.enabled ? 'Cambiar cantidad' : 'Entregar QRs'}
+                          </DeliverQrs>
                           {r.enabled && (
                             <>
-                              <ActionForm action={setRrppExtra} success={`QR extra sumado a ${name}`}>
-                                <input type="hidden" name="eventId" value={event.id} />
-                                <input type="hidden" name="id" value={r.rrpp_id} />
-                                <input type="hidden" name="extra" value={r.extra + 1} />
-                                <button type="submit" className="pn-btn is-secondary is-sm" disabled={r.extra >= 50}>+1 QR</button>
-                              </ActionForm>
-                              {r.extra > 0 && (
-                                <ActionForm action={setRrppExtra} success={`QR extra quitado a ${name}`}>
-                                  <input type="hidden" name="eventId" value={event.id} />
-                                  <input type="hidden" name="id" value={r.rrpp_id} />
-                                  <input type="hidden" name="extra" value={r.extra - 1} />
-                                  <button type="submit" className="pn-btn is-ghost is-sm">−1 QR</button>
-                                </ActionForm>
-                              )}
                               {notify && (
                                 <a href={notify} target="_blank" rel="noopener noreferrer" className="pn-btn is-ghost is-sm">Avisar</a>
                               )}
+                              <ActionForm action={removeRrppAccess} success={`${name} se quedó sin QRs`}>
+                                <input type="hidden" name="eventId" value={event.id} />
+                                <input type="hidden" name="id" value={r.rrpp_id} />
+                                <ConfirmSubmit
+                                  message={`¿Quitarle los QRs a ${name}? Se anula su pase si no lo usó y no puede regalar más. Los que ya regaló siguen valiendo (podés anularlos desde sus QR).`}
+                                  className="pn-btn is-ghost is-sm"
+                                >
+                                  Quitar
+                                </ConfirmSubmit>
+                              </ActionForm>
                             </>
                           )}
                         </div>

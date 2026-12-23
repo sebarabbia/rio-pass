@@ -10,11 +10,14 @@ import { useLayoutEffect, useRef } from 'react'
 export function RewardModal({
   titleId,
   busy = false,
+  className = 'rw-dialog',
   onClose,
   children,
 }: {
   titleId: string
   busy?: boolean
+  /** Prefijo de los estilos: el panel usa los suyos. */
+  className?: string
   onClose: () => void
   children: React.ReactNode
 }) {
@@ -36,7 +39,7 @@ export function RewardModal({
   return (
     <dialog
       ref={ref}
-      className="rw-dialog"
+      className={className}
       aria-labelledby={titleId}
       onCancel={(e) => {
         if (busy) e.preventDefault()
@@ -52,9 +55,9 @@ export function RewardModal({
         if (e.target === e.currentTarget && !busy) e.currentTarget.close()
       }}
     >
-      <div className="rw-dialog-body">
+      <div className={`${className}-body`}>
         {children}
-        <button type="button" className="rw-dialog-close" aria-label="Cerrar" disabled={busy} onClick={() => ref.current?.close()}>
+        <button type="button" className={`${className}-close`} aria-label="Cerrar" disabled={busy} onClick={() => ref.current?.close()}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>

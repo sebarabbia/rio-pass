@@ -61,7 +61,7 @@
 
 @media (max-width: 719px) {
   .pn .pn-table.is-stack .fe-actions-cell { padding-top: 8px; text-align: left; }
-  .pn .pn-table.is-stack .fe-actions-cell:not(:has(form, a)) { display: none; }
+  .pn .pn-table.is-stack .fe-actions-cell:not(:has(form, a, button)) { display: none; }
   .pn .pn-table.is-stack .fe-row-actions { justify-content: flex-start; width: 100%; }
   /* Sin borde, el texto del botón se alinea con el resto de la fila. */
   .pn .pn-table.is-stack .fe-row-actions > :first-child:is(.is-ghost, :has(> .is-ghost)) { margin-left: -12px; }
@@ -395,3 +395,13 @@
 @media (prefers-reduced-motion: reduce) {
   .pn .fe-inv .btn { transition: none; }
 }
+
+/* ---------------------------------------------------------------- Entregar QRs: cuántos */
+.fe-deliver { display: grid; gap: 18px; }
+.fe-stepper { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 10px; }
+.pn .fe-stepper button { height: 64px; padding: 0; border: 1px solid var(--pn-input); border-radius: 10px; background: var(--pn-paper); color: var(--pn-ink); font: 500 1.7rem/1 var(--sans); cursor: pointer; }
+.fe-stepper button:hover:not(:disabled) { border-color: var(--pn-gray); background: var(--pn-hover); }
+.fe-stepper button:disabled { opacity: 0.4; cursor: default; }
+.pn .fe-stepper input { width: 100%; height: 64px; padding: 0; border: 1px solid var(--pn-input); border-radius: 10px; background: var(--pn-paper); color: var(--pn-ink); font: 700 2.1rem/1 var(--sans); font-variant-numeric: tabular-nums; text-align: center; }
+.fe-deliver > p { min-height: 1.5em; text-align: center; }
+.fe-deliver > .pn-btn { min-height: 48px; font-size: 1rem; }

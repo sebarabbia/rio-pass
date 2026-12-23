@@ -19,7 +19,7 @@ const ERRORS: Record<string, string> = {
   email_invalido: 'Ese email no parece válido.',
   email_requerido: 'El email es obligatorio: cada QR queda asociado a una cuenta.',
   ya_tiene_qr: 'Esa persona ya tiene un QR para esta fecha.',
-  rrpp_no_habilitado: 'Todavía no te habilitaron los QR de esta fecha (se habilitan después de la primera difusión).',
+  rrpp_no_habilitado: 'Todavía no te entregaron los QRs de esta fecha (te los dan después de la primera difusión).',
   tope_alcanzado: 'Se llegó al tope de QR sin cargo de esta fecha. Ya no se pueden regalar más.',
   telefono_invalido: 'El celular solo puede tener números, espacios, + y guiones.',
   evento_inexistente: 'Esa fecha ya no existe.',

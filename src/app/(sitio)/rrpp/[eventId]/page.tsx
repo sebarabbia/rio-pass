@@ -66,7 +66,7 @@ async function RrppEvent({ params }: { params: PageProps<'/rrpp/[eventId]'>['par
         <div className="card notice">
           <p className="card-title">Todavía no podés mandar invitaciones</p>
           <p className="muted">
-            Se habilitan cuando hacés la primera difusión de la fecha.
+            Te entregan los QRs cuando hacés la primera difusión de la fecha.
             {status?.manager_name ? ` Avisale a ${status.manager_name} cuando la hagas.` : ' Avisale a tu organizador cuando la hagas.'}
           </p>
         </div>
