@@ -1,8 +1,9 @@
 // Optimización de imágenes en el navegador (antes de subirlas a Storage).
 
-const MAX_SIDE = 2000 // px del lado más largo: sobra para un flyer en pantalla de celular
-const TARGET_BYTES = 1.5 * 1024 * 1024
-const QUALITIES = [0.86, 0.78, 0.7, 0.6, 0.5]
+const MAX_SIDE = 1600 // px del lado más largo: un flyer a todo el ancho de un celular nítido usa unos 1290
+// El plan gratis de Supabase da 5 GB de imágenes por mes: a 250 KB, un flyer se baja unas 20.000 veces.
+const TARGET_BYTES = 250 * 1024
+const QUALITIES = [0.86, 0.8, 0.74, 0.68]
 
 export type CompressedImage = { file: File; ext: 'webp' | 'jpg'; originalBytes: number }
 
@@ -27,7 +28,7 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promi
 }
 
 /**
- * Achica y recomprime una imagen hasta que pese menos de ~1,5 MB.
+ * Achica y recomprime una imagen hasta que pese menos de ~250 KB.
  * Con `square` la recorta al cuadrado central (flyer cuadrado, fotos de premios).
  * Prefiere WebP (más liviano); si el navegador no lo sabe generar, usa JPEG.
  * Lanza un error si el navegador no puede abrir el formato (p. ej. HEIC en Chrome).
@@ -40,7 +41,7 @@ export async function compressImage(input: File, { square = false }: { square?: 
     : { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight }
   let scale = Math.min(1, MAX_SIDE / Math.max(crop.width, crop.height))
 
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(crop.width * scale))
     canvas.height = Math.max(1, Math.round(crop.height * scale))
@@ -61,7 +62,7 @@ export async function compressImage(input: File, { square = false }: { square?: 
         return { file: new File([blob], `flyer.${ext}`, { type: blob.type }), ext, originalBytes: input.size }
       }
     }
-    scale *= 0.75 // todavía pesada: se achica un poco más y se reintenta
+    scale *= 0.88 // todavía pesada: se achica un poco más y se reintenta
   }
   throw new Error('No se pudo achicar la imagen lo suficiente')
 }

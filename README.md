@@ -251,4 +251,19 @@ supabase functions deploy pagos --no-verify-jwt --project-ref xupmwmmfdlumlvukoa
 
 Si se publica con la verificación activada, Mercado Pago recibe 401 y los pagos solo se aplican cuando el cliente vuelve a la web.
 
-**Que la base no se pause:** en el plan gratis, Supabase pausa el proyecto después de 7 días sin uso (la web sigue mostrando la portada, pero no anda el login, los QR ni la puerta). Un cron de Vercel (`vercel.json`) llama todos los días a `/api/keepalive`, que hace una consulta pública y la mantiene activa. Si igual se pausa: Supabase → proyecto `rio-pass` → *Restore*. El plan gratis permite 2 proyectos activos por persona; con el plan Pro no se pausa nunca.
+**¿Alcanzan los planes gratis?** Cuenta hecha el 23/12/2026 con lo medido en la web y la puerta, para un mes con 2 fechas de 2000 personas (todas compran) y 12.000 visitantes más que solo miran:
+
+| Tope del mes | Se usa | De |
+|---|---|---|
+| Vercel: pedidos | 632.000 | 1.000.000 |
+| Vercel: transferencia | 9 GB | 100 GB |
+| Vercel: CPU | 1 a 2 h | 4 h |
+| Supabase: datos | 1,2 GB | 5 GB |
+| Supabase: imágenes | 3,2 GB | 5 GB |
+| Supabase: base (toda la temporada) | 50 MB | 500 MB |
+| Supabase: usuarios | 6.000 | 50.000 |
+| Gmail: mails por día | según la venta | 500 |
+
+Lo que cuida esos números: los links bajan la página de destino recién al tocarlos (`components/Link.tsx`), las páginas públicas salen de la caché y las fotos se achican antes de subirlas (`lib/image.ts`). Si se pasa el tope de Vercel o el de datos de Supabase no se cobra: se corta. Mirar el uso en los dos paneles antes de cada fecha. El plan gratis de Vercel (Hobby) no permite uso comercial, así que antes de vender al público hay que mudar la web o pasar a Pro.
+
+**Que la base no se pause:** en el plan gratis, Supabase pausa el proyecto después de 7 días sin uso (la web sigue mostrando la portada, pero no anda el login, los QR ni la puerta). Un cron de Vercel (`vercel.json`) llama cuatro veces por día a `/api/keepalive`, que hace una consulta pública y la mantiene activa. Si igual se pausa: Supabase → proyecto `rio-pass` → *Restore*. El plan gratis permite 2 proyectos activos por persona; con el plan Pro no se pausa nunca.
