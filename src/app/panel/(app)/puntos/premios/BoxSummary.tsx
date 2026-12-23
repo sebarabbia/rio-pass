@@ -31,7 +31,6 @@ export function BoxSummary({ boxes, odds, expected }: Props) {
         <h2 id="h-caja" className="pn-panel-title">
           Caja sorpresa
         </h2>
-        <p className="pn-panel-note">El cliente no ve estas probabilidades: solo qué premios le pueden tocar.</p>
       </div>
 
       {boxes.length === 0 && <p className="pn-muted">No hay ninguna caja en el catálogo. Para ofrecerla, creá un premio de tipo “Caja sorpresa”.</p>}
@@ -63,7 +62,6 @@ export function BoxSummary({ boxes, odds, expected }: Props) {
               </li>
             ))}
           </ul>
-          <p className="pn-hint">Se calcula con los premios activos y con stock. Si pausás uno o se agota, los demás salen más seguido.</p>
         </>
       )}
     </section>

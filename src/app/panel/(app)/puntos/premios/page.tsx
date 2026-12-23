@@ -29,7 +29,7 @@ async function Rewards() {
 
   return (
     <>
-      <PuntosHeader current="premios">Lo que la gente puede canjear con sus puntos. Los premios activos se ven en la web.</PuntosHeader>
+      <PuntosHeader current="premios" />
       {error ? (
         <p className="pn-error" role="alert">
           No se pudieron cargar los premios: {error.message}
@@ -66,7 +66,7 @@ function RewardsView({ rewards }: { rewards: Reward[] }) {
         </h2>
         {rewards.length === 0 ? (
           <div className="pn-panel">
-            <p className="pn-muted">Todavía no hay premios. Con “Crear premio” cargás el primero: nombre, foto y cuántos puntos vale.</p>
+            <p className="pn-muted">Todavía no hay premios.</p>
           </div>
         ) : (
           <ul className="gn-rewards">

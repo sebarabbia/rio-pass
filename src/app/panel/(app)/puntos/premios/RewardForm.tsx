@@ -5,6 +5,7 @@ import { toast } from '@/components/Toast'
 import { compressImage, formatBytes, type CompressedImage } from '@/lib/image'
 import { REWARD_PHOTOS_BUCKET, rewardPhotoUrl, type RewardKind } from '@/lib/rewards-shared'
 import { createClient } from '@/lib/supabase/client'
+import { isNextControlFlow } from '@/app/panel/_components/next-flow'
 import { saveReward } from './actions'
 import { KIND_HINT, KIND_LABEL, KINDS, parseReward, type Reward } from './fields'
 
@@ -15,11 +16,6 @@ type Props = {
   nextOrder?: number
   /** Se llama al guardar y al cancelar. */
   onDone: () => void
-}
-
-// Los redirect() de Next viajan como errores con este prefijo: hay que dejarlos pasar.
-function isNextControlFlow(err: unknown) {
-  return typeof err === 'object' && err !== null && 'digest' in err && String(err.digest).startsWith('NEXT_')
 }
 
 export function RewardForm({ reward, nextOrder = 0, onDone }: Props) {
@@ -152,7 +148,7 @@ export function RewardForm({ reward, nextOrder = 0, onDone }: Props) {
               ? 'Preparando la foto…'
               : photo
                 ? `Lista (${formatBytes(photo.image.file.size)}). Se sube al guardar.`
-                : 'Se recorta cuadrada, desde el centro.'}
+                : ''}
           </p>
         </div>
 
@@ -231,7 +227,7 @@ export function RewardForm({ reward, nextOrder = 0, onDone }: Props) {
                 </div>
               </div>
               <p id={`${uid}-window-hint`} className="pn-hint">
-                En este horario se canjea y se retira. Puede cruzar la medianoche. Dejá las dos vacías para que sea toda la noche.
+                Vacías = toda la noche.
               </p>
             </div>
           )}
@@ -251,12 +247,8 @@ export function RewardForm({ reward, nextOrder = 0, onDone }: Props) {
                 step={1}
                 defaultValue={reward?.discount_percent ?? ''}
                 placeholder="20"
-                aria-describedby={`${uid}-percent-hint`}
                 required
               />
-              <p id={`${uid}-percent-hint`} className="pn-hint">
-                De 5 a 90.
-              </p>
             </div>
           )}
         </div>
@@ -264,7 +256,7 @@ export function RewardForm({ reward, nextOrder = 0, onDone }: Props) {
 
       <div className="pn-field">
         <label htmlFor={`${uid}-description`} className="pn-label">
-          Descripción corta
+          Descripción corta <span className="pn-ev-opt">(opcional)</span>
         </label>
         <textarea
           id={`${uid}-description`}
@@ -274,11 +266,7 @@ export function RewardForm({ reward, nextOrder = 0, onDone }: Props) {
           maxLength={200}
           defaultValue={reward?.description}
           placeholder="Mostrá el QR en la puerta y te damos el ticket para la barra."
-          aria-describedby={`${uid}-description-hint`}
         />
-        <p id={`${uid}-description-hint`} className="pn-hint">
-          Opcional, hasta 200 caracteres. La ven los clientes.
-        </p>
       </div>
 
       <div className="pn-form-row">
@@ -296,11 +284,7 @@ export function RewardForm({ reward, nextOrder = 0, onDone }: Props) {
             step={1}
             defaultValue={reward?.stock ?? ''}
             placeholder="Sin límite"
-            aria-describedby={`${uid}-stock-hint`}
           />
-          <p id={`${uid}-stock-hint`} className="pn-hint">
-            Vacío es sin límite. Baja solo con cada canje.
-          </p>
         </div>
         {kind !== 'caja' && (
           <div className="pn-field">
@@ -320,13 +304,13 @@ export function RewardForm({ reward, nextOrder = 0, onDone }: Props) {
               required
             />
             <p id={`${uid}-weight-hint`} className="pn-hint">
-              De 0 a 1000. Con 0 no sale; con el doble que otro premio, sale el doble de veces.
+              Con 0 no sale. Con el doble, sale el doble de veces.
             </p>
           </div>
         )}
         <div className="pn-field">
           <label htmlFor={`${uid}-order`} className="pn-label">
-            Orden
+            Orden <span className="pn-ev-opt">(el más bajo va primero)</span>
           </label>
           <input
             id={`${uid}-order`}
@@ -337,12 +321,8 @@ export function RewardForm({ reward, nextOrder = 0, onDone }: Props) {
             max={9999}
             step={1}
             defaultValue={reward?.sort_order ?? nextOrder}
-            aria-describedby={`${uid}-order-hint`}
             required
           />
-          <p id={`${uid}-order-hint`} className="pn-hint">
-            El número más bajo aparece primero.
-          </p>
         </div>
       </div>
 

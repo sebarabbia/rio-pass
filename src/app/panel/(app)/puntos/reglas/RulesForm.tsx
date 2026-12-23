@@ -28,7 +28,6 @@ export function RulesForm({ rules }: { rules: PointsRules }) {
           <h2 id={`h-${group.id}`} className="pn-panel-title">
             {group.title}
           </h2>
-          {group.note && <p className="pn-hint">{group.note}</p>}
           <div className="gn-rules">
             {group.fields.map(({ key, label, hint }) => {
               const invalid = state.field === key
@@ -47,13 +46,15 @@ export function RulesForm({ rules }: { rules: PointsRules }) {
                     step={1}
                     // Al terminar, React vuelve el formulario a estos valores: lo último que se mandó.
                     defaultValue={state.values?.[key] ?? rules[key]}
-                    aria-describedby={invalid ? `rule-${key}-hint rules-error` : `rule-${key}-hint`}
+                    aria-describedby={[hint && `rule-${key}-hint`, invalid && 'rules-error'].filter(Boolean).join(' ') || undefined}
                     aria-invalid={invalid || undefined}
                     required
                   />
-                  <p id={`rule-${key}-hint`} className="pn-hint">
-                    {hint}
-                  </p>
+                  {hint && (
+                    <p id={`rule-${key}-hint`} className="pn-hint">
+                      {hint}
+                    </p>
+                  )}
                 </div>
               )
             })}

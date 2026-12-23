@@ -36,15 +36,13 @@ async function Cards() {
         <div className="pn-stack gn-head-text">
           <h1 className="pn-title">Tarjetas NFC</h1>
           <p className="pn-sub">
-            Cada tarjeta se reconoce por su número de serie. Asignala a la cuenta de quien la compró (cliente o RRPP) y en la
-            puerta entra con solo apoyarla, una vez por noche. Si se pierde, bloqueala.
+            Si una se pierde, bloqueala.
           </p>
         </div>
       </header>
 
       <p className="pn-notice is-info">
-        Esta sección no aparece en el menú porque por ahora no se usan tarjetas. Las que ya están cargadas siguen
-        funcionando en la puerta.
+        Por ahora no se usan tarjetas. Las que ya están cargadas siguen funcionando en la puerta.
       </p>
 
       <div className="gn-narrow">
@@ -67,7 +65,7 @@ async function Cards() {
         {!cards?.length ? (
           !error && (
             <div className="pn-empty">
-              <p>Todavía no hay tarjetas: cargá la primera con el formulario de arriba.</p>
+              <p>Todavía no hay tarjetas.</p>
             </div>
           )
         ) : (

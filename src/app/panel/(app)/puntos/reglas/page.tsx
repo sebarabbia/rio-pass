@@ -29,17 +29,14 @@ async function Rules() {
   return (
     <>
       <PuntosHeader current="reglas">
-        Cuántos puntos suma cada acción, igual para todos. Con 0, esa acción no suma y no se muestra en la web.
+        Los cambios valen de ahora en más. Con 0, esa acción no suma.
       </PuntosHeader>
       {error ? (
         <p className="pn-error" role="alert">
           No se pudieron cargar las reglas: {error.message}
         </p>
       ) : (
-        <>
-          <p className="pn-notice is-info gn-narrow">Los cambios valen de ahora en más: no recalculan los puntos que ya se sumaron.</p>
-          <RulesForm rules={rules} />
-        </>
+        <RulesForm rules={rules} />
       )}
     </>
   )

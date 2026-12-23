@@ -23,7 +23,7 @@ type DashBase = Dash & { base: string }
 
 const UUID_RE = /^[0-9a-f-]{36}$/
 
-// Resumen de una fecha: cuántos QR hay y de dónde salieron, ventas, puerta y RRPP.
+// Resumen de una fecha: primero la plata y las vendidas; después de dónde salieron los QR, la puerta y los RRPP.
 // El encabezado (nombre, estado) y las pestañas los pone el layout de la fecha.
 export default function EventSummaryPage(props: Props) {
   return (
@@ -48,15 +48,15 @@ async function Summary({ params }: Props) {
 
   return (
     <>
-      <Hero dash={dash} base={base} />
       {(!empty || moved) && <Figures dash={dash} />}
+      <Hero dash={dash} base={base} />
       {!empty && (
         <>
           <div className="pn-cols">
             <ByDay dash={dash} />
             <BySector dash={dash} />
             <Door dash={dash} />
-            {dash.revenue.total > 0 && <Revenue dash={dash} />}
+            <Revenue dash={dash} />
           </div>
           <TopRrpp dash={dash} base={base} />
         </>
@@ -65,7 +65,7 @@ async function Summary({ params }: Props) {
   )
 }
 
-// ---------------------------------------------------------------- Cifra principal
+// ---------------------------------------------------------------- QR emitidos y de dónde salieron
 
 function Hero({ dash, base }: DashBase) {
   const { issued, void: voided } = dash.tickets
@@ -73,7 +73,6 @@ function Hero({ dash, base }: DashBase) {
   const parts: Segment[] = ORIGINS.map((o) => ({ key: o, name: ORIGIN_LABEL[o], value: dash.by_origin[o] }))
   if (capacity !== null) parts.push({ key: 'libre', name: 'Lugares libres', value: Math.max(0, capacity - issued) })
   const shown = parts.filter((p) => p.value > 0)
-  const whole = sum(parts.map((p) => p.value))
   const shareOf = capacity !== null ? 'De la capacidad' : 'De los QR emitidos'
 
   return (
@@ -81,38 +80,35 @@ function Hero({ dash, base }: DashBase) {
       <div className="pn-rs-hero-fig">
         <h2 id="rs-emitidos" className="pn-rs-hero-label">QR emitidos</h2>
         <p className="pn-rs-hero-value">{formatCount(issued)}</p>
-        <div className="pn-rs-hero-sub">
-          <span>{capacity !== null ? `de ${formatCount(capacity)} lugares` : 'sin tope de capacidad'}</span>
-          {capacity !== null && issued > capacity && <span className="pn-chip is-warn">Pasaste la capacidad</span>}
-        </div>
+        {capacity !== null && (
+          <div className="pn-rs-hero-sub">
+            <span>de {formatCount(capacity)} lugares</span>
+            {issued > capacity && <span className="pn-chip is-warn">Pasaste la capacidad</span>}
+          </div>
+        )}
         {voided > 0 && <p className="pn-small pn-muted">Sin contar {plural(voided, 'QR anulado', 'QR anulados')}.</p>}
       </div>
 
       {issued === 0 ? (
         <div className="pn-empty">
-          <p>Todavía no hay QR para esta fecha: mandá cortesías, sumá RRPP o poné entradas a la venta.</p>
+          <p>Todavía no hay QR para esta fecha.</p>
           <div className="pn-actions">
-            <Link href={`${base}/cortesias`} className="pn-btn is-sm">Enviar cortesías</Link>
+            <Link href={`${base}/entradas`} className="pn-btn is-sm">Poner entradas a la venta</Link>
+            <Link href={`${base}/cortesias`} className="pn-btn is-secondary is-sm">Enviar cortesías</Link>
             <Link href={`${base}/rrpp`} className="pn-btn is-secondary is-sm">Sumar RRPP</Link>
-            <Link href={`${base}/entradas`} className="pn-btn is-secondary is-sm">Poner entradas a la venta</Link>
           </div>
         </div>
       ) : (
         <>
           <SegmentedBar label="QR emitidos por origen" segments={shown} shareOf={shareOf} />
           <Legend items={shown.map((p) => ({ key: p.key, label: p.name, value: formatCount(p.value) }))} />
-          <TableView
-            caption="QR emitidos por origen"
-            head={['Origen', 'QR', shareOf]}
-            rows={parts.map((p) => ({ key: p.key, cells: [p.name, formatCount(p.value), formatShare(p.value, whole)] }))}
-          />
         </>
       )}
     </section>
   )
 }
 
-// ---------------------------------------------------------------- Cifras secundarias
+// ---------------------------------------------------------------- Los números que importan
 
 function hasRewards({ rewards }: EventDashboard) {
   return rewards.redeemed > 0 || rewards.delivered > 0
@@ -122,23 +118,17 @@ function Figures({ dash }: Dash) {
   const { issued } = dash.tickets
   const { allowed, rejected } = dash.door
   const reads = allowed + rejected
-  const sold = dash.by_origin.compra
   const items = [
-    { key: 'vendidas', label: 'Vendidas', value: formatCount(sold), sub: issued > 0 ? `${formatShare(sold, issued)} de los QR` : null },
     { key: 'recaudado', label: 'Recaudado', value: formatMoney(dash.revenue.total), sub: plural(dash.revenue.orders, 'compra', 'compras') },
+    { key: 'vendidas', label: 'Vendidas', value: formatCount(dash.by_origin.compra), sub: null },
     {
       key: 'ingresaron',
       label: 'Ingresaron',
       value: formatCount(allowed),
       sub: issued > 0 ? `de ${formatCount(issued)} (${formatShare(allowed, issued)})` : null,
     },
-    {
-      key: 'rechazos',
-      label: 'Rechazos en la puerta',
-      value: formatCount(rejected),
-      sub: reads > 0 ? `de ${plural(reads, 'lectura', 'lecturas')}` : 'Sin lecturas todavía',
-    },
   ]
+  if (rejected > 0) items.push({ key: 'rechazos', label: 'Rechazos en la puerta', value: formatCount(rejected), sub: `de ${plural(reads, 'lectura', 'lecturas')}` })
   if (hasRewards(dash)) {
     const { redeemed, delivered } = dash.rewards
     items.push({
@@ -147,7 +137,7 @@ function Figures({ dash }: Dash) {
       value: formatCount(delivered),
       // No es un "X de Y": los canjes de la fecha incluyen entradas libres, que no se entregan, y no
       // incluyen cajas sorpresa, que no son de una fecha aunque su premio se retire esa noche.
-      sub: redeemed > 0 ? `${plural(redeemed, 'canje', 'canjes')} para esta fecha, con entradas libres y sin cajas sorpresa` : null,
+      sub: redeemed > 0 ? `${plural(redeemed, 'canje', 'canjes')} para esta fecha` : null,
     })
   }
 
@@ -170,6 +160,7 @@ function Figures({ dash }: Dash) {
 
 function ByDay({ dash }: Dash) {
   const { weekly, bins } = dayBins(dash.by_day)
+  if (bins.length < 2) return null // una sola columna no muestra nada que no esté arriba
   const columns: Column[] = bins.map((bin) => ({
     key: bin.key,
     label: bin.label,
@@ -189,19 +180,13 @@ function ByDay({ dash }: Dash) {
         <h2 id="rs-dia" className="pn-panel-title">QR emitidos por día</h2>
         {weekly && <p className="pn-panel-note">Por semana</p>}
       </div>
-      {present.length === 0 ? (
-        <p className="pn-muted">Todavía no hay compras, cortesías, invitados de RRPP ni entradas canjeadas.</p>
-      ) : (
-        <>
-          <Legend items={present.map((o) => ({ key: o, label: ORIGIN_LABEL[o] }))} />
-          <ColumnChart label={weekly ? 'QR emitidos por semana, por origen' : 'QR emitidos por día, por origen'} columns={columns} names={names} />
-          <TableView
-            caption={weekly ? 'QR emitidos por semana' : 'QR emitidos por día'}
-            head={[weekly ? 'Semana' : 'Día', ...DAY_ORIGINS.map((o) => ORIGIN_LABEL[o]), 'Total']}
-            rows={tableRows}
-          />
-        </>
-      )}
+      <Legend items={present.map((o) => ({ key: o, label: ORIGIN_LABEL[o] }))} />
+      <ColumnChart label={weekly ? 'QR emitidos por semana, por origen' : 'QR emitidos por día, por origen'} columns={columns} names={names} />
+      <TableView
+        caption={weekly ? 'QR emitidos por semana' : 'QR emitidos por día'}
+        head={[weekly ? 'Semana' : 'Día', ...DAY_ORIGINS.map((o) => ORIGIN_LABEL[o]), 'Total']}
+        rows={tableRows}
+      />
       {dash.by_origin.pase > 0 && <p className="pn-rs-foot">No incluye los pases de RRPP.</p>}
     </section>
   )
@@ -249,9 +234,6 @@ function BySector({ dash }: Dash) {
       tip: { t: s.name, r: tip },
     }
   })
-  const present = ORIGINS.filter((o) => sectors.some((s) => s[o] > 0))
-  const legend: { key: string; label: string; tick?: boolean }[] = present.map((o) => ({ key: o, label: ORIGIN_LABEL[o] }))
-  if (hasDrawnMarker(rows)) legend.push({ key: 'cupo', label: 'Cupo de venta', tick: true })
 
   return (
     <section className="pn-panel" aria-labelledby="rs-sector">
@@ -262,7 +244,8 @@ function BySector({ dash }: Dash) {
         <p className="pn-muted">Esta fecha todavía no tiene sectores.</p>
       ) : (
         <>
-          <Legend items={legend} />
+          {/* Los colores son los de «QR emitidos», arriba: acá solo hace falta explicar la marca del cupo. */}
+          {hasDrawnMarker(rows) && <Legend items={[{ key: 'cupo', label: 'Cupo de venta', tick: true }]} />}
           <BarList label="QR por sector, por origen" rows={rows} />
           <TableView
             caption="QR por sector"
@@ -286,8 +269,9 @@ function BySector({ dash }: Dash) {
 // ---------------------------------------------------------------- Puerta
 
 function Door({ dash }: Dash) {
-  const { allowed, qr, nfc } = dash.door
+  const { qr, nfc } = dash.door
   const { bins, points, outside } = slotBins(dash.entries_by_slot)
+  if (bins.length < 2) return null // hasta que la noche arranca, alcanza con «Ingresaron»
   const columns: Column[] = bins.map((bin) => ({
     key: bin.key,
     label: bin.label,
@@ -301,31 +285,25 @@ function Door({ dash }: Dash) {
     <section className="pn-panel" aria-labelledby="rs-puerta">
       <div className="pn-panel-head">
         <h2 id="rs-puerta" className="pn-panel-title">Ingresos en la puerta</h2>
-        {allowed > 0 && columns.length > 0 && <p className="pn-panel-note">Cada media hora</p>}
+        <p className="pn-panel-note">Cada media hora</p>
       </div>
-      {allowed === 0 || columns.length === 0 ? (
-        <p className="pn-muted">Cuando empiece a entrar gente vas a ver acá cómo se llena la noche.</p>
-      ) : (
-        <>
-          <ColumnChart label="Ingresos en la puerta cada media hora" columns={columns} names={{ entradas: 'Ingresos' }} anchor={anchor} hourly />
-          {outside > 0 && (
-            <p className="pn-rs-foot">
-              {plural(outside, 'ingreso quedó', 'ingresos quedaron')} fuera del gráfico porque fueron en otro horario (están en la tabla).
-            </p>
-          )}
-          {nfc > 0 && (
-            <p className="pn-rs-foot">
-              Entraron {formatCount(qr)} con QR y {formatCount(nfc)} con tarjeta.
-            </p>
-          )}
-          <TableView
-            caption="Ingresos en la puerta cada media hora"
-            head={['Día', 'Horario', 'Ingresos']}
-            numericFrom={2}
-            rows={points.map((p) => ({ key: String(p.t), cells: [p.day, p.range, formatCount(p.count)] }))}
-          />
-        </>
+      <ColumnChart label="Ingresos en la puerta cada media hora" columns={columns} names={{ entradas: 'Ingresos' }} anchor={anchor} hourly />
+      {outside > 0 && (
+        <p className="pn-rs-foot">
+          {plural(outside, 'ingreso', 'ingresos')} en otro horario (en la tabla).
+        </p>
       )}
+      {nfc > 0 && (
+        <p className="pn-rs-foot">
+          Entraron {formatCount(qr)} con QR y {formatCount(nfc)} con tarjeta.
+        </p>
+      )}
+      <TableView
+        caption="Ingresos en la puerta cada media hora"
+        head={['Día', 'Horario', 'Ingresos']}
+        numericFrom={2}
+        rows={points.map((p) => ({ key: String(p.t), cells: [p.day, p.range, formatCount(p.count)] }))}
+      />
     </section>
   )
 }
@@ -334,36 +312,26 @@ function Door({ dash }: Dash) {
 
 function Revenue({ dash }: Dash) {
   const { weekly, bins } = dayBins(dash.revenue_by_day)
+  if (dash.revenue.total <= 0 || bins.length < 2) return null
   const columns: Column[] = bins.map((bin) => ({
     key: bin.key,
     label: bin.label,
     title: bin.title,
     parts: [{ key: 'recaudado', value: sum(bin.rows.map((row) => row.amount)) }],
   }))
-  const tableRows = columns
-    .filter((c) => c.parts[0].value > 0)
-    .map((c) => ({ key: c.key, cells: [c.title, formatMoney(c.parts[0].value)] }))
 
   return (
     <section className="pn-panel" aria-labelledby="rs-recaudacion">
       <div className="pn-panel-head">
         <h2 id="rs-recaudacion" className="pn-panel-title">{weekly ? 'Recaudación por semana' : 'Recaudación por día'}</h2>
-        <p className="pn-panel-note">En pesos</p>
       </div>
-      {columns.length === 0 ? (
-        <p className="pn-muted">Todavía no hay compras pagadas.</p>
-      ) : (
-        <>
-          <ColumnChart
-            label={weekly ? 'Recaudación por semana' : 'Recaudación por día'}
-            columns={columns}
-            names={{ recaudado: 'Recaudado' }}
-            formatValue={formatMoney}
-            money
-          />
-          <TableView caption="Recaudación" head={[weekly ? 'Semana' : 'Día', 'Recaudado']} rows={tableRows} />
-        </>
-      )}
+      <ColumnChart
+        label={weekly ? 'Recaudación por semana' : 'Recaudación por día'}
+        columns={columns}
+        names={{ recaudado: 'Recaudado' }}
+        formatValue={formatMoney}
+        money
+      />
     </section>
   )
 }
@@ -381,8 +349,7 @@ function TopRrpp({ dash, base }: DashBase) {
           <h2 id="rs-rrpp" className="pn-panel-title">RRPP que más traen</h2>
           {cap !== null && (
             <p className="pn-panel-note">
-              {formatCount(freeQrUsed(dash.by_origin))} de {formatCount(cap)} QR sin cargo: invitados y pases de RRPP, y entradas
-              canjeadas
+              {formatCount(freeQrUsed(dash.by_origin))} de {formatCount(cap)} QR sin cargo
             </p>
           )}
         </div>
@@ -394,7 +361,7 @@ function TopRrpp({ dash, base }: DashBase) {
       </div>
       {rows.length === 0 ? (
         <div className="pn-empty">
-          <p>Cuando los RRPP manden invitaciones vas a ver acá quién trae más gente.</p>
+          <p>Los RRPP todavía no invitaron a nadie.</p>
           <Link href={`${base}/rrpp`} className="pn-btn is-secondary is-sm">
             Ver los RRPP de la fecha
           </Link>

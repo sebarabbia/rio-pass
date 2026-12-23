@@ -7,6 +7,12 @@
 .pn .gn-name { font-weight: 600; }
 .pn .gn-break { overflow-wrap: anywhere; }
 .pn .gn-nowrap { white-space: nowrap; }
+/* Notebook chica: nombres sin cortar por la mitad de una palabra; cede la fecha, que es lo que menos se mira. */
+@media (min-width: 720px) and (max-width: 1180px) {
+  .pn .pn-table :is(.pn-row-link, .gn-name).gn-break { overflow-wrap: break-word; }
+  .pn .pn-table .gn-rd-when { white-space: normal; }
+  .pn .gn-users :is(th, td):nth-child(5) { display: none; }
+}
 .pn .gn-negative { color: var(--pn-bad); }
 .pn .gn-pad { padding: 16px 20px; }
 .pn .gn-narrow { max-width: 720px; }
@@ -198,6 +204,9 @@
 .pn .gn-photo-pick { font-size: 0.875rem; font-weight: 600; }
 .pn input:focus-visible + .gn-photo-pick { outline: 2px solid var(--pn-slate); outline-offset: 2px; }
 .pn .gn-window { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 374px) {
+  .pn .gn-window { grid-template-columns: minmax(0, 1fr); }
+}
 .pn .gn-short { min-height: 64px; }
 /* Las ayudas tienen distinto largo: sin esto los campos de la fila se estiran. */
 .pn .gn-reward-form .pn-form-row { align-items: start; }
@@ -223,6 +232,7 @@
 }
 .pn .gn-rule:last-child { padding-bottom: 0; }
 .pn .gn-rule-label { align-self: end; font-weight: 600; }
+.pn .gn-rule:not(:has(.pn-hint)) .gn-rule-label { grid-row: 1 / span 2; align-self: center; }
 /* Con [type] y .gn-rules para ganarle a la regla general de campos del panel. */
 .pn .gn-rules .gn-rule input[type='number'] { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; text-align: right; font-variant-numeric: tabular-nums; }
 .pn .gn-rules .gn-rule input[type='number'][aria-invalid] { border-color: var(--pn-bad); }
@@ -241,6 +251,11 @@
 @media (max-width: 1199px) {
   .pn .gn-person { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 959px) {
+  .pn .gn-inline-form select,
+  .pn .gn-inline-form input:not([type='checkbox']):not([type='radio']):not([type='file']) { min-height: 40px; font-size: 16px; }
+  .pn .gn-inline-details > summary { padding: 10px 6px; font-size: 0.875rem; }
+}
 @media (max-width: 719px) {
   .pn .gn-row-actions { justify-content: flex-start; margin-top: 6px; }
   .pn .gn-switch { flex-wrap: wrap; }
@@ -252,6 +267,48 @@
   .pn :is(.gn-tap, .gn-photo-pick, .gn-photo-actions .pn-btn, .gn-reward-actions .pn-btn, .gn-reward-form > .pn-actions .pn-btn, .gn-redemptions .pn-btn) { min-height: 44px; }
   .pn .gn-seg a { display: flex; align-items: center; min-height: 44px; }
   /* En la lista apilada, el formulario de la fila va debajo de su etiqueta. */
-  .pn .pn-table.is-stack td > .gn-inline-form,
-  .pn .pn-table.is-stack td > .gn-profile { margin-top: 4px; }
+  .pn .pn-table.is-stack td > .gn-inline-form { margin-top: 4px; }
+
+  /* Listas de personas en dos columnas, sin etiquetas: se recorren de un vistazo. */
+  .pn :is(.gn-ranking, .gn-users, .gn-rrpp, .gn-redemptions, .gn-moves).is-stack tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 2px 12px;
+  }
+  .pn :is(.gn-ranking, .gn-users, .gn-rrpp, .gn-redemptions, .gn-moves).is-stack td { width: auto; padding: 0; }
+  .pn .pn-table.is-stack .gn-none { display: none; }
+  .pn .pn-table.is-stack .gn-soft { color: var(--pn-gray); font-size: 0.8125rem; }
+
+  .pn .gn-ranking.is-stack tr { grid-template-columns: 34px minmax(0, 1fr) auto; }
+  .pn .gn-ranking.is-stack td { grid-column: 2; }
+  .pn .gn-ranking.is-stack .gn-rank-pos { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .pn .gn-ranking.is-stack .gn-rank-points { grid-column: 3; grid-row: 1 / span 2; align-self: center; font-size: 1.25rem; }
+
+  .pn .gn-users.is-stack td { grid-column: 1; }
+  .pn .gn-users.is-stack .gn-user-points { grid-column: 2; grid-row: 1 / span 2; }
+  .pn .gn-users.is-stack .gn-user-points .pn-link { display: inline-block; padding: 10px 0; margin: -10px 0; }
+  .pn .gn-users.is-stack .gn-user-profile { grid-column: 1 / -1; }
+
+  .pn .gn-rrpp.is-stack td { grid-column: 1; }
+  .pn .gn-rrpp.is-stack .gn-rrpp-manager { grid-column: 1 / -1; margin-top: 6px; }
+  .pn .gn-rrpp.is-stack .gn-rrpp-quit { grid-column: 2; grid-row: 1 / span 2; margin: -8px -12px 0 0; }
+
+  .pn .gn-redemptions.is-stack td { grid-column: 1 / -1; }
+  .pn .gn-redemptions.is-stack .gn-rd-person { grid-column: 1; grid-row: 1; }
+  .pn .gn-redemptions.is-stack .gn-rd-status { grid-column: 2; grid-row: 1; }
+  .pn .gn-redemptions.is-stack .gn-rd-prize { grid-column: 1; }
+  .pn .gn-redemptions.is-stack .gn-rd-points { grid-column: 2; grid-row: 2; }
+  .pn .gn-redemptions.is-stack :is(.gn-rd-status, .gn-rd-points) { justify-self: end; text-align: right; }
+  /* En la ficha de una persona no se repite el nombre: el premio ocupa las dos filas de la izquierda. */
+  .pn .gn-redemptions.is-stack tr:not(:has(.gn-rd-person)) .gn-rd-prize { grid-row: 1 / span 2; }
+  .pn .gn-redemptions.is-stack .gn-rd-when { order: 1; }
+  .pn .gn-redemptions.is-stack .gn-rd-act { order: 2; }
+  .pn .gn-redemptions.is-stack .gn-rd-act:empty { display: none; }
+  .pn .gn-redemptions.is-stack .gn-rd-act .pn-btn { margin-left: -12px; }
+
+  .pn .gn-moves.is-stack td { grid-column: 1 / -1; }
+  .pn .gn-moves.is-stack .gn-mv-reason { grid-column: 1; grid-row: 1; }
+  .pn .gn-moves.is-stack .gn-mv-points { grid-column: 2; grid-row: 1; }
+  .pn .gn-moves.is-stack .gn-mv-when { order: 1; }
 }

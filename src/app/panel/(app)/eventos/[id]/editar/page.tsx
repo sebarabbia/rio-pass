@@ -27,7 +27,7 @@ export default function EditEventPage(props: PageProps<'/panel/eventos/[id]/edit
 
 const DELETE_ERRORS: Record<string, string> = {
   ventas:
-    'Esta fecha tiene compras online: no se puede borrar. Pasala a «Cancelada» (no se ve en la web) y devolvé las compras desde Vendidas y cortesías si hace falta. Los puntos de las entradas canjeadas vuelven solos.',
+    'Esta fecha tiene compras online: no se puede borrar. Pasala a «Cancelada» y, si hace falta, devolvé las compras desde Ventas.',
   borrar: 'No se pudo borrar la fecha. Probá pasarla a «Cancelada».',
 }
 
@@ -67,10 +67,7 @@ async function EditEvent({ params, searchParams }: PageProps<'/panel/eventos/[id
             <h2 id="ev-secreta" className="pn-panel-title">
               Fecha secreta
             </h2>
-            <p className="pn-muted">
-              En la web se ve como «{event.name}», con la pista. Revelala cuando quieras mostrar de qué se trata: se van a ver el
-              nombre, la descripción y el flyer.
-            </p>
+            <p className="pn-muted">En la web se ve como «{event.name}».</p>
           </div>
           <ActionForm action={revealEvent} success={`«${name}» ya se ve en la web`}>
             <input type="hidden" name="id" value={event.id} />
@@ -115,7 +112,6 @@ async function EditEvent({ params, searchParams }: PageProps<'/panel/eventos/[id
             Eliminar fecha
           </h2>
           <p className="pn-muted">
-            Se borran también todos sus QR y el registro de la puerta. A quien canjeó una entrada se le devuelven los puntos.
             Si solo querés sacarla de la web, pasala a borrador.
           </p>
         </div>

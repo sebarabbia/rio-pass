@@ -27,14 +27,14 @@ export function seasonHref(path: string, season: SeasonOption | undefined) {
   return season && !season.is_current ? `${path}?temporada=${season.id}` : path
 }
 
-/** Título, bajada de la sección y pestañas. */
-export function PuntosHeader({ current, children }: { current: PuntosTab; children: React.ReactNode }) {
+/** Título de la sección, una línea si hace falta y las pestañas. */
+export function PuntosHeader({ current, children }: { current: PuntosTab; children?: React.ReactNode }) {
   return (
     <>
       <header className="pn-head">
         <div className="pn-stack gn-head-text">
           <h1 className="pn-title">Puntos</h1>
-          <p className="pn-sub">{children}</p>
+          {children && <p className="pn-sub">{children}</p>}
         </div>
       </header>
       <nav className="pn-tabs" aria-label="Secciones de puntos">
@@ -83,7 +83,7 @@ export function NoSeasons() {
     <div className="pn-panel">
       <div className="pn-empty">
         <strong>Todavía no hay temporadas.</strong>
-        <p>Los puntos se cuentan por temporada: creá la primera desde el selector de temporada en Eventos.</p>
+        <p>Creá la primera desde el selector de temporada, en Eventos.</p>
         <Link href="/panel/eventos" className="pn-btn gn-tap">
           Ir a Eventos
         </Link>

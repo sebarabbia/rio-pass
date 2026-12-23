@@ -3,7 +3,7 @@ import Link from 'next/link'
 // 404 dentro del panel (una fecha que se borró, un link viejo): vuelve a Eventos.
 export default function PanelNotFound() {
   return (
-    <div className="pn-gate is-solo">
+    <main className="pn-gate is-solo">
       <div className="pn-gate-body">
         <div className="pn-gate-card">
           <h1 className="pn-title">No encontramos esta página del panel</h1>
@@ -13,6 +13,6 @@ export default function PanelNotFound() {
           </div>
         </div>
       </div>
-    </div>
+    </main>
   )
 }

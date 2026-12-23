@@ -6,7 +6,7 @@ import { compressImage, formatBytes, type CompressedImage } from '@/lib/image'
 type Props = {
   id: string
   label: ReactNode
-  hint: string
+  hint?: string
   /** Recorta la imagen al cuadrado y muestra la vista previa 1:1. */
   square?: boolean
   /** La imagen guardada (al editar). */
@@ -14,15 +14,8 @@ type Props = {
   /** Campo del formulario que avisa que hay que quitar la guardada. */
   removeName: string
   removeLabel: string
-  /** Lo que se ve en la web si no hay una propia (el original recortado). */
-  fallbackUrl?: string | null
-  fallbackNote?: string
-  /** Aviso mientras siga en uso la guardada. */
-  currentNotice?: string | null
   /** La imagen nueva lista para subir, o null si no hay. */
   onImage: (image: CompressedImage | null) => void
-  /** La imagen propia que queda a la vista: la nueva, la guardada o ninguna. */
-  onPreview?: (url: string | null) => void
   onBusy: (busy: boolean) => void
 }
 
@@ -35,11 +28,7 @@ export function FlyerField({
   currentUrl,
   removeName,
   removeLabel,
-  fallbackUrl = null,
-  fallbackNote,
-  currentNotice,
   onImage,
-  onPreview,
   onBusy,
 }: Props) {
   const [picked, setPicked] = useState<string | null>(null)
@@ -49,16 +38,13 @@ export function FlyerField({
   const [error, setError] = useState<string | null>(null)
   const lastPick = useRef(0)
 
-  const own = picked ?? (removed ? null : currentUrl)
-  // Sin reemplazo a la vista, la que se va a quitar se muestra apagada.
-  const shown = own ?? fallbackUrl ?? currentUrl
-  const usesFallback = !own && shown !== null && shown === fallbackUrl
+  // La que se va a quitar se muestra apagada.
+  const shown = picked ?? currentUrl
+  const fading = !picked && removed
 
   function show(image: CompressedImage | null) {
-    const url = image ? URL.createObjectURL(image.file) : null
-    setPicked(url)
+    setPicked(image ? URL.createObjectURL(image.file) : null)
     onImage(image)
-    onPreview?.(url ?? (removed ? null : currentUrl))
   }
 
   // Cualquier foto sirve: se achica y recomprime en el celular antes de subirla.
@@ -94,14 +80,9 @@ export function FlyerField({
     onBusy(false)
   }
 
-  function onRemove(checked: boolean) {
-    setRemoved(checked)
-    onPreview?.(picked ?? (checked ? null : currentUrl))
-  }
-
   return (
     <div className="pn-ev-flyer">
-      <div className={`pn-ev-flyer-preview${square ? ' is-square' : ''}${!own && shown && !usesFallback ? ' is-removed' : ''}`}>
+      <div className={`pn-ev-flyer-preview${square ? ' is-square' : ''}${fading ? ' is-removed' : ''}`}>
         {shown ? (
           // eslint-disable-next-line @next/next/no-img-element -- vista previa local
           <img src={shown} alt={square ? 'Vista previa del flyer cuadrado' : 'Vista previa del flyer'} />
@@ -120,21 +101,21 @@ export function FlyerField({
           className="pn-ev-file"
           accept="image/*"
           onChange={(e) => onFile(e.target)}
-          aria-describedby={`${id}-help`}
+          aria-describedby={hint ? `${id}-help` : undefined}
           aria-invalid={error ? true : undefined}
         />
-        <p id={`${id}-help`} className="pn-hint">
-          {hint}
-        </p>
+        {hint && (
+          <p id={`${id}-help`} className="pn-hint">
+            {hint}
+          </p>
+        )}
         <div className="pn-ev-flyer-state" role="status">
           {error && <p className="pn-error">{error}</p>}
           {(optimizing || info) && <p className="pn-hint">{optimizing ? 'Optimizando imagen…' : info}</p>}
-          {usesFallback && !optimizing && <p className="pn-hint">{fallbackNote}</p>}
-          {currentNotice && currentUrl && own === currentUrl && !optimizing && <p className="pn-notice">{currentNotice}</p>}
         </div>
         {currentUrl && (
           <label className="pn-check">
-            <input type="checkbox" name={removeName} checked={removed} onChange={(e) => onRemove(e.target.checked)} />
+            <input type="checkbox" name={removeName} checked={removed} onChange={(e) => setRemoved(e.target.checked)} />
             <span>{removeLabel}</span>
           </label>
         )}

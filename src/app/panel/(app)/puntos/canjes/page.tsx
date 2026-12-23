@@ -32,9 +32,7 @@ async function Redemptions({ searchParams }: { searchParams: Props['searchParams
 
   return (
     <>
-      <PuntosHeader current="canjes">
-        Cada premio canjeado y qué pasó con él. Cancelar un canje que no se usó devuelve los puntos y anula su QR.
-      </PuntosHeader>
+      <PuntosHeader current="canjes" />
 
       <LinkSwitch
         label="Estado"
@@ -75,7 +73,7 @@ async function Redemptions({ searchParams }: { searchParams: Props['searchParams
             </div>
           ) : (
             <div className="pn-empty">
-              <p>Todavía nadie canjeó un premio. Cuando pase, aparece acá con su estado.</p>
+              <p>Todavía nadie canjeó un premio.</p>
               <Link href="/panel/puntos/premios" className="pn-btn is-secondary gn-tap">
                 Ver los premios
               </Link>

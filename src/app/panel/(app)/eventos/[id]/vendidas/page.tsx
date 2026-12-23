@@ -17,7 +17,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
 import { voidTicket } from './actions'
 
-export const metadata: Metadata = { title: 'Vendidas y cortesías' }
+export const metadata: Metadata = { title: 'Ventas' }
 
 type Props = PageProps<'/panel/eventos/[id]/vendidas'>
 
@@ -81,7 +81,7 @@ function pick<T extends object>(options: T, value: unknown, fallback: keyof T): 
 
 export default function SoldPage(props: Props) {
   return (
-    <Suspense fallback={<PanelLoading label="Cargando ventas y cortesías…" />}>
+    <Suspense fallback={<PanelLoading label="Cargando ventas…" />}>
       <Sold {...props} />
     </Suspense>
   )
@@ -137,28 +137,22 @@ async function Sold({ params, searchParams }: Props) {
 
   const reserved = (summary ?? []).reduce((sum, s) => sum + s.reserved, 0)
   const figure = (n: number | undefined) => (n === undefined ? '—' : n.toLocaleString('es-AR'))
+  const qrHref = (changes: Partial<Filters>) => link({ vista: 'qr', origen: null, estado: null, rrpp: null, q: null, ...changes })
+  // Lo que está en cero no se muestra: la plata y las vendidas, siempre.
+  const extras = [
+    { label: 'Reservadas ahora', n: reserved, href: undefined },
+    { label: 'Cortesías del panel', n: dash?.by_origin.organizador, href: qrHref({ origen: 'organizadores' }) },
+    { label: 'Invitados de RRPP', n: dash?.by_origin.rrpp, href: qrHref({ origen: 'rrpp' }) },
+    { label: 'Canjeadas con puntos', n: dash?.by_origin.premio, href: qrHref({ origen: 'canjeadas' }) },
+    { label: 'Anulados', n: dash?.tickets.void, href: qrHref({ estado: 'anulado' }) },
+  ]
 
   return (
     <>
       <ul className="pn-panel fe-strip" aria-label="Números de la fecha">
-        <Stat label="Vendidas" value={figure(dash?.by_origin.compra)} sub={dash ? (dash.revenue.orders === 1 ? '1 compra pagada' : `${dash.revenue.orders} compras pagadas`) : undefined} href={link({ vista: 'qr', origen: 'compras', estado: null, rrpp: null, q: null })} />
-        <Stat label="Recaudado" value={dash ? formatMoney(dash.revenue.total) : '—'} href={link({ vista: 'compras', q: null })} />
-        <Stat label="Reservadas ahora" value={figure(reserved)} sub="Compras sin pagar todavía" />
-        <Stat label="Cortesías del panel" value={figure(dash?.by_origin.organizador)} href={link({ vista: 'qr', origen: 'organizadores', estado: null, rrpp: null, q: null })} />
-        <Stat
-          label="Invitados de RRPP"
-          value={figure(dash?.by_origin.rrpp)}
-          sub={dash?.by_origin.pase ? `Sin contar ${dash.by_origin.pase === 1 ? 'el pase' : `${dash.by_origin.pase} pases`} de RRPP` : undefined}
-          href={link({ vista: 'qr', origen: 'rrpp', estado: null, rrpp: null, q: null })}
-        />
-        {dash && dash.by_origin.premio > 0 && (
-          <Stat
-            label="Canjeadas con puntos"
-            value={figure(dash.by_origin.premio)}
-            href={link({ vista: 'qr', origen: 'canjeadas', estado: null, rrpp: null, q: null })}
-          />
-        )}
-        <Stat label="Anulados" value={figure(dash?.tickets.void)} href={link({ vista: 'qr', estado: 'anulado', origen: null, rrpp: null, q: null })} />
+        <Stat label="Recaudado" value={dash ? formatMoney(dash.revenue.total) : '—'} sub={dash ? (dash.revenue.orders === 1 ? '1 compra' : `${dash.revenue.orders} compras`) : undefined} href={link({ vista: 'compras', q: null })} />
+        <Stat label="Vendidas" value={figure(dash?.by_origin.compra)} href={qrHref({ origen: 'compras' })} />
+        {extras.map(({ label, n, href }) => (n ? <Stat key={label} label={label} value={figure(n)} href={href} /> : null))}
       </ul>
 
       {alerts && alerts.length > 0 && (
@@ -271,10 +265,10 @@ async function Orders({ eventId, base, q, rawQ, showAll, toggleHref }: { eventId
       {mails === false && (
         <div className="pn-notice fe-notice" role="alert">
           <strong>Falta conectar el Gmail que manda las entradas</strong>
-          <p>Hasta entonces, los QR se ven solo en la cuenta de cada persona. Los mails pendientes salen solos cuando lo conectes.</p>
+          <p>Mientras tanto, los QR se ven solo en la cuenta de cada persona.</p>
         </div>
       )}
-      <Form action={base} className="fe-filters" role="search" aria-label="Buscar compras">
+      <Form action={base} className="fe-filters is-one" role="search" aria-label="Buscar compras">
         <input type="hidden" name="vista" value="compras" />
         {showAll && <input type="hidden" name="ver" value="todos" />}
         <label className="pn-field fe-filter-grow">
@@ -289,12 +283,12 @@ async function Orders({ eventId, base, q, rawQ, showAll, toggleHref }: { eventId
         </div>
       ) : visible.length === 0 ? (
         <div className="pn-empty">
-          <p>Todavía no hay compras: cuando alguien compre por la web, aparece acá. Revisá que los sectores tengan precio.</p>
-          <Link href={`/panel/eventos/${eventId}/entradas`} className="pn-btn is-secondary is-sm">Ir a Entradas</Link>
+          <p>Todavía no hay compras. Revisá que los sectores tengan precio.</p>
+          <Link href={`/panel/eventos/${eventId}/entradas`} className="pn-btn is-secondary is-sm">Ir a Sectores</Link>
         </div>
       ) : (
         <div className="pn-table-wrap">
-          <table className="pn-table is-stack">
+          <table className="pn-table is-stack fe-orders">
             <thead>
               <tr>
                 <th scope="col">Comprador</th>
@@ -314,45 +308,36 @@ async function Orders({ eventId, base, q, rawQ, showAll, toggleHref }: { eventId
                 const mail = o.email_outbox.filter((m) => m.kind === 'compra').sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
                 return (
                   <tr key={o.id} className={o.attention ? 'fe-row-attention' : undefined}>
-                    <td>
+                    <td className="fe-buyer">
                       <span className="fe-strong">{buyer}</span>
                       {o.buyer?.email && <span className="pn-cell-sub">{o.buyer.email}</span>}
                     </td>
-                    <td data-label="Detalle">
+                    <td className="fe-detail">
                       {o.order_items.map((item, index) => (
                         <span key={index} className="fe-line">
                           {item.quantity} × {item.name}
                         </span>
                       ))}
                       <span className="pn-cell-sub">Compra {o.number}</span>
-                      {o.payments.map((p) => p.provider_payment_id && <span key={p.id} className="pn-cell-sub">Operación {p.provider_payment_id}</span>)}
+                      {o.payments.map((p) => p.provider_payment_id && <span key={p.id} className="pn-cell-sub fe-op">Operación {p.provider_payment_id}</span>)}
                     </td>
-                    <td className="is-num" data-label="Total">
+                    <td className="is-num fe-total">
                       {formatMoney(o.total)}
                       {o.discount > 0 && <span className="pn-cell-sub">Con {formatMoney(o.discount)} de descuento RIO REWARDS</span>}
                     </td>
-                    <td data-label="Estado">
+                    <td className="fe-state">
                       <span className="fe-chips">
                         <span className={`pn-chip ${expired ? '' : ORDER_CHIP[o.status]}`}>{expired ? 'Vencida' : ORDER_STATUS[o.status]}</span>
                         {o.attention && <span className="pn-chip is-warn">Revisar</span>}
                       </span>
                       {o.status === 'pagado' && mail && <span className="pn-cell-sub">{MAIL_STATUS[mail.status] ?? mail.status}</span>}
                     </td>
-                    <td data-label="Fecha" className="pn-num">
+                    <td className="pn-num fe-when">
                       {formatShortDay(o.created_at)}
                       <span className="pn-cell-sub">{formatTime(o.created_at)}</span>
                     </td>
                     <td className="fe-actions-cell">
                       <div className="fe-row-actions">
-                        {o.status === 'pagado' && (
-                          <ActionForm action={refundPurchase} success="Devolución pedida a Mercado Pago" error="No se pudo devolver. Revisalo en Mercado Pago.">
-                            <input type="hidden" name="orderId" value={o.id} />
-                            <input type="hidden" name="eventId" value={eventId} />
-                            <ConfirmSubmit message={`¿Devolver ${formatMoney(o.total)} a ${buyer}? Sus QR sin usar se anulan y se le descuentan los puntos que sumaron.`} className="pn-btn is-danger is-sm">
-                              Devolver
-                            </ConfirmSubmit>
-                          </ActionForm>
-                        )}
                         {o.status === 'pagado' && (
                           <ActionForm action={resendTickets} success="Mail en camino">
                             <input type="hidden" name="orderId" value={o.id} />
@@ -365,6 +350,15 @@ async function Orders({ eventId, base, q, rawQ, showAll, toggleHref }: { eventId
                             <input type="hidden" name="orderId" value={o.id} />
                             <input type="hidden" name="eventId" value={eventId} />
                             <button type="submit" className="pn-btn is-secondary is-sm">Revisar pago</button>
+                          </ActionForm>
+                        )}
+                        {o.status === 'pagado' && (
+                          <ActionForm action={refundPurchase} success="Devolución pedida a Mercado Pago" error="No se pudo devolver. Revisalo en Mercado Pago.">
+                            <input type="hidden" name="orderId" value={o.id} />
+                            <input type="hidden" name="eventId" value={eventId} />
+                            <ConfirmSubmit message={`¿Devolver ${formatMoney(o.total)} a ${buyer}? Sus QR sin usar se anulan y se le descuentan los puntos que sumaron.`} className="pn-btn is-danger is-sm">
+                              Devolver
+                            </ConfirmSubmit>
                           </ActionForm>
                         )}
                       </div>
@@ -504,20 +498,20 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
       {rows.length === 0 ? (
         filtering ? (
           <div className="pn-empty">
-            <p>No hay QR con ese filtro: probá con otro o mirá todos.</p>
+            <p>No hay QR con ese filtro.</p>
             <Link href={link({ q: null, origen: null, estado: null, rrpp: null })} className="pn-btn is-secondary is-sm" scroll={false}>
               Ver todos
             </Link>
           </div>
         ) : (
           <div className="pn-empty">
-            <p>Todavía no hay QR para esta fecha: enviá la primera cortesía o esperá las compras de la web.</p>
+            <p>Todavía no hay QR para esta fecha.</p>
             <Link href={`/panel/eventos/${event.id}/cortesias`} className="pn-btn is-sm">Enviar cortesías</Link>
           </div>
         )
       ) : (
         <div className="pn-table-wrap">
-          <table className="pn-table is-stack">
+          <table className="pn-table is-stack fe-people">
             <thead>
               <tr>
                 <th scope="col">Titular</th>
@@ -540,15 +534,15 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
                 const status = TICKET_STATUS[t.status]
                 return (
                   <tr key={t.id} className={t.status === 'anulado' ? 'fe-row-void' : undefined}>
-                    <td>
+                    <td className="fe-who">
                       <span className="fe-strong">{name}</span>
                       {t.holder_email && <span className="pn-cell-sub">{t.holder_email}</span>}
                       {t.holder_phone && <span className="pn-cell-sub">{t.holder_phone}</span>}
                     </td>
-                    <td data-label="Sector">{t.ticket_types?.name ?? <span className="pn-muted">Sin sector</span>}</td>
-                    <td data-label="Origen">{ORIGIN_LABEL[from]}</td>
-                    <td data-label="Emitido por">{issuer || <span className="pn-muted">—</span>}</td>
-                    <td data-label="Estado">
+                    <td className="fe-meta">{t.ticket_types?.name ?? <span className="pn-muted">Sin sector</span>}</td>
+                    <td className="fe-meta">{ORIGIN_LABEL[from]}</td>
+                    <td className={issuer ? 'fe-meta' : 'fe-meta fe-none'}>{issuer || <span className="pn-muted">—</span>}</td>
+                    <td className="fe-state">
                       <span className={`pn-chip ${status.chip}`}>{status.label}</span>
                       {t.status === 'usado' && t.used_at && <span className="pn-cell-sub">Entró a las {formatTime(t.used_at)}</span>}
                     </td>

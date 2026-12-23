@@ -8,6 +8,7 @@ import { TIME_ZONE } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { createClient } from '@/lib/supabase/server'
 import { setProfile } from './actions'
+import { SaveProfile } from './SaveProfile'
 
 export const metadata: Metadata = { title: 'Usuarios' }
 
@@ -101,17 +102,7 @@ async function Users({ searchParams }: { searchParams: Props['searchParams'] }) 
   return (
     <>
       <header className="pn-head">
-        <div className="pn-stack gn-head-text">
-          <h1 className="pn-title">Usuarios</h1>
-          <p className="pn-sub">
-            Cada persona tiene un solo perfil. RRPP, acreditadores y organizadores también ven lo de cliente (sus QR y
-            puntos). Para cargar muchos RRPP juntos, usá{' '}
-            <Link href="/panel/rrpp" className="pn-link">
-              RRPP
-            </Link>
-            .
-          </p>
-        </div>
+        <h1 className="pn-title">Usuarios</h1>
       </header>
 
       <form className="gn-filters" role="search" aria-label="Buscar usuarios">
@@ -154,10 +145,10 @@ async function Users({ searchParams }: { searchParams: Props['searchParams'] }) 
             <div className="pn-empty">
               <p>
                 {page > 1
-                  ? 'No hay más resultados en esta página: volvé a la primera.'
+                  ? 'No hay más resultados.'
                   : q || profileFilter
-                    ? 'Sin resultados: probá con otra parte del nombre o del email, o sacá el filtro de perfil.'
-                    : 'Todavía no hay cuentas: se crean cuando alguien se registra en la web.'}
+                    ? 'No encontramos a nadie con esa búsqueda.'
+                    : 'Todavía no hay cuentas.'}
               </p>
               {(page > 1 || q || profileFilter) && (
                 <Link href={page > 1 ? pageHref(1) : '/panel/usuarios'} className="pn-btn is-secondary">
@@ -190,20 +181,20 @@ async function Users({ searchParams }: { searchParams: Props['searchParams'] }) 
                         <span className="gn-name">{name}</span>
                         {isMe && <span className="pn-cell-sub">Vos</span>}
                       </td>
-                      <td className="gn-break" data-label="Email">
+                      <td className="gn-break gn-soft">
                         {u.email || <span className="pn-muted">Sin email</span>}
                       </td>
-                      <td className="gn-nowrap" data-label="Teléfono">
+                      <td className={`gn-nowrap gn-soft${u.phone ? '' : ' gn-none'}`}>
                         {u.phone || <span className="pn-muted">Sin teléfono</span>}
                       </td>
-                      <td data-label="Perfil">
+                      <td className="gn-user-profile">
                         <div className="gn-profile">
                           <span className={`pn-chip ${PROFILE_CHIP[profile]}`}>{ROLE_LABELS[profile]}</span>
-                          {isMe ? (
-                            <span className="pn-small pn-muted">No podés cambiar el tuyo</span>
-                          ) : (
+                          {!isMe && (
                             <details className="gn-inline-details">
-                              <summary>Cambiar</summary>
+                              <summary>
+                                Cambiar<span className="gn-sr"> el perfil de {name}</span>
+                              </summary>
                               <ActionForm action={setProfile} success={`Perfil de ${name} guardado`} error="No se pudo cambiar el perfil." className="gn-inline-form">
                                 <input type="hidden" name="userId" value={u.id} />
                                 <select name="profile" defaultValue={profile} aria-label={`Perfil de ${name}`}>
@@ -213,18 +204,16 @@ async function Users({ searchParams }: { searchParams: Props['searchParams'] }) 
                                     </option>
                                   ))}
                                 </select>
-                                <button type="submit" className="pn-btn is-secondary is-sm">
-                                  Guardar
-                                </button>
+                                <SaveProfile name={name} />
                               </ActionForm>
                             </details>
                           )}
                         </div>
                       </td>
-                      <td className="gn-nowrap" data-label="Alta">
+                      <td className="gn-nowrap gn-none">
                         <time dateTime={u.created_at}>{shortDate(u.created_at)}</time>
                       </td>
-                      <td className="is-tight">
+                      <td className="is-tight gn-user-points">
                         <Link href={`/panel/puntos/${u.id}`} className="pn-link" aria-label={`Ver puntos de ${name}`}>
                           Ver puntos
                         </Link>

@@ -7,7 +7,8 @@ import { fromLocalDateTime } from '@/lib/format'
 import { requireOrganizer } from '@/lib/organizer'
 
 type Supabase = Awaited<ReturnType<typeof requireOrganizer>>
-type Result = { error?: string } | void
+/** `field` es el campo del formulario que hay que corregir (ver SectorForm). */
+type Result = { error?: string; field?: string } | void
 
 const UUID_RE = /^[0-9a-f-]{36}$/
 
@@ -34,7 +35,7 @@ type SectorFields = {
 }
 
 /** Nombre, descripción, precio, cupo online y ventana de venta de un sector, validados. */
-function readSector(formData: FormData): { error: string } | { fields: SectorFields } {
+function readSector(formData: FormData): { error: string; field: string } | { fields: SectorFields } {
   const name = cleanSectorName(String(formData.get('name') ?? ''))
   const description = String(formData.get('description') ?? '').trim().replace(/\s+/g, ' ') || null
   const price = parsePrice(String(formData.get('price') ?? ''))
@@ -45,15 +46,15 @@ function readSector(formData: FormData): { error: string } | { fields: SectorFie
   const salesStart = startsRaw ? fromLocalDateTime(startsRaw) : null
   const salesEnd = endsRaw ? fromLocalDateTime(endsRaw) : null
 
-  if (chars(name) < 2 || chars(name) > SECTOR_NAME_MAX) return { error: `El nombre del sector tiene que tener entre 2 y ${SECTOR_NAME_MAX} letras.` }
-  if (description && chars(description) > SECTOR_DESCRIPTION_MAX) return { error: `La descripción puede tener hasta ${SECTOR_DESCRIPTION_MAX} caracteres.` }
-  if (!Number.isFinite(price) || price < 0 || price > 10_000_000) return { error: 'No se entiende el precio. Escribilo así: 5000 o 5.000.' }
-  if (price > 0 && price < 100) return { error: `¿Seguro que la entrada vale $ ${price}? Si son miles, escribilo completo: ${price}000.` }
+  if (chars(name) < 2 || chars(name) > SECTOR_NAME_MAX) return { error: `El nombre del sector tiene que tener entre 2 y ${SECTOR_NAME_MAX} letras.`, field: 'name' }
+  if (description && chars(description) > SECTOR_DESCRIPTION_MAX) return { error: `La descripción puede tener hasta ${SECTOR_DESCRIPTION_MAX} caracteres.`, field: 'description' }
+  if (!Number.isFinite(price) || price < 0 || price > 10_000_000) return { error: 'No se entiende el precio. Escribilo así: 5000 o 5.000.', field: 'price' }
+  if (price > 0 && price < 100) return { error: `¿Seguro que la entrada vale $ ${price}? Si son miles, escribilo completo: ${price}000.`, field: 'price' }
   if (quantity !== null && (!Number.isInteger(quantity) || quantity < 0 || quantity > 100_000)) {
-    return { error: 'El cupo tiene que ser un número entero (o vacío para no tener tope).' }
+    return { error: 'El cupo tiene que ser un número entero (o vacío para no tener tope).', field: 'quantity' }
   }
-  if ((startsRaw && !salesStart) || (endsRaw && !salesEnd)) return { error: 'Revisá las fechas de la venta.' }
-  if (salesStart && salesEnd && salesEnd <= salesStart) return { error: 'El fin de la venta tiene que ser después del inicio.' }
+  if ((startsRaw && !salesStart) || (endsRaw && !salesEnd)) return { error: 'Revisá las fechas de la venta.', field: startsRaw && !salesStart ? 'salesStart' : 'salesEnd' }
+  if (salesStart && salesEnd && salesEnd <= salesStart) return { error: 'El fin de la venta tiene que ser después del inicio.', field: 'salesEnd' }
 
   return { fields: { name, description, price, quantity, sales_start_at: salesStart, sales_end_at: salesEnd } }
 }
@@ -106,9 +107,9 @@ export async function updateTicketType(formData: FormData): Promise<Result> {
   if (!UUID_RE.test(id) || !UUID_RE.test(eventId)) return { error: 'Datos inválidos. Recargá la página.' }
 
   const read = readSector(formData)
-  if ('error' in read) return { error: read.error }
+  if ('error' in read) return read
   const taken = await nameError(supabase, eventId, read.fields.name, id)
-  if (taken) return { error: taken }
+  if (taken) return { error: taken, field: 'name' }
 
   const { error } = await supabase.from('ticket_types').update(read.fields).eq('id', id).eq('event_id', eventId)
   if (error) return { error: 'No se pudo guardar. Probá de nuevo.' }
@@ -122,9 +123,9 @@ export async function createTicketType(formData: FormData): Promise<Result> {
   if (!UUID_RE.test(eventId)) return { error: 'Datos inválidos. Recargá la página.' }
 
   const read = readSector(formData)
-  if ('error' in read) return { error: read.error }
+  if ('error' in read) return read
   const taken = await nameError(supabase, eventId, read.fields.name)
-  if (taken) return { error: taken }
+  if (taken) return { error: taken, field: 'name' }
 
   const sortOrder = await nextSortOrder(supabase, eventId)
   const { error } = await supabase.from('ticket_types').insert({ ...read.fields, event_id: eventId, sort_order: sortOrder })

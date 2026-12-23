@@ -81,25 +81,18 @@ export function CardForm() {
             autoCapitalize="characters"
             spellCheck={false}
             required
-            aria-describedby="card-uid-hint"
           />
-          <p id="card-uid-hint" className="pn-hint">
-            {canNfc ? 'Apoyala o escribí el número a mano.' : 'Escribí el número de serie (en Android con Chrome también se puede leer apoyándola).'}
-          </p>
         </div>
         <div className="pn-form-row">
           <div className="pn-field">
             <label className="pn-label" htmlFor="card-label">
-              Etiqueta
+              Etiqueta <span className="pn-ev-opt">(opcional)</span>
             </label>
-            <input id="card-label" name="label" maxLength={40} placeholder="N° 001" aria-describedby="card-label-hint" />
-            <p id="card-label-hint" className="pn-hint">
-              Opcional, por ejemplo el número impreso.
-            </p>
+            <input id="card-label" name="label" maxLength={40} placeholder="N° 001" />
           </div>
           <div className="pn-field">
             <label className="pn-label" htmlFor="card-email">
-              Asignar a
+              Asignar a <span className="pn-ev-opt">(opcional)</span>
             </label>
             <input
               id="card-email"
@@ -109,11 +102,7 @@ export function CardForm() {
               autoComplete="off"
               autoCapitalize="none"
               placeholder="cliente@gmail.com"
-              aria-describedby="card-email-hint"
             />
-            <p id="card-email-hint" className="pn-hint">
-              Opcional: el email de cualquier cuenta (cliente o RRPP). Si la vendés después, dejalo vacío.
-            </p>
           </div>
         </div>
         {state.error && (

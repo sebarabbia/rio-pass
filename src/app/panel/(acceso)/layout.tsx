@@ -5,7 +5,7 @@ import { RiverLine } from '@/components/RiverLine'
 // mitad clara con el formulario.
 export default function PanelAccessLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="pn-gate">
+    <main className="pn-gate">
       <div className="pn-gate-art">
         <Logo className="pn-gate-logo" title="Rio" />
         <RiverLine className="pn-gate-river" />
@@ -14,6 +14,6 @@ export default function PanelAccessLayout({ children }: { children: React.ReactN
       <div className="pn-gate-body">
         <div className="pn-gate-card">{children}</div>
       </div>
-    </div>
+    </main>
   )
 }

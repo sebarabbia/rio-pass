@@ -1,11 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useRef, useState, useTransition, type FormEvent } from 'react'
+import { useActionState, useEffect, useRef, useState, useTransition, type FormEvent } from 'react'
 import { LockIcon } from '@/components/SealedArt'
+import { toast } from '@/components/Toast'
 import { DEFAULT_RRPP_CAP, DEFAULT_RRPP_QUOTA, DEFAULT_VENUE, HINT_MAX, SECRET_EVENT_NAME, sectorSuggestions } from '@/lib/event-defaults'
+import { fromLocalInputs, TIME_ZONE } from '@/lib/format'
 import type { CompressedImage } from '@/lib/image'
 import { createClient } from '@/lib/supabase/client'
+import { isNextControlFlow } from '../../_components/next-flow'
 import { saveEvent, type EventFormState } from './actions'
 import { FlyerField } from './FlyerField'
 import { SectorPicker } from './SectorPicker'
@@ -42,21 +45,80 @@ type Props = {
   cancelHref: string
 }
 
+const DAY = 24 * 60 * 60 * 1000
+const weekday = new Intl.DateTimeFormat('es-AR', { timeZone: TIME_ZONE, weekday: 'long' })
+
+/** Si abre de madrugada, de qué noche es: cargar la 01:00 con el día de la noche la adelanta una fecha entera. */
+function earlyNotice(date: string, time: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !time || time >= '06:00') return null
+  const noon = new Date(fromLocalInputs(date, '12:00')).getTime()
+  const day = (offset: number) => weekday.format(noon + offset * DAY)
+  return `Las ${time} del ${day(0)} es la noche del ${day(-1)}. Si es la noche del ${day(0)}, poné ${day(1)}.`
+}
+
+/** Cambios de estado que se pagan caro si fueron un toque de más. */
+function statusQuestion(initial: EventFormValues, next: FormDataEntryValue | null) {
+  if (next === initial.status) return null
+  if (next === 'cancelado') {
+    return `¿Cancelar «${initial.name}»? Sale de la web y se anulan las entradas canjeadas (los puntos vuelven solos). Las compras las devolvés vos desde Ventas.`
+  }
+  if (initial.status === 'publicado') return `¿Sacar «${initial.name}» de la web? Se deja de vender y no aparece en la puerta.`
+  return null
+}
+
+/** Lo que hay que corregir, al lado del campo. */
+function FieldError({ field, problem }: { field: string; problem: EventFormState }) {
+  if (problem.field !== field) return null
+  return (
+    <p id={`${field}-error`} className="pn-error" role="alert">
+      {problem.error}
+    </p>
+  )
+}
+
 export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = sectorSuggestions([]), cancelHref }: Props) {
-  const [state, formAction] = useActionState<EventFormState, FormData>(saveEvent, {})
+  const [state, formAction] = useActionState<EventFormState, FormData>(async (prev, formData) => {
+    try {
+      const next = await saveEvent(prev, formData)
+      if (next.saved) toast('Cambios guardados')
+      return next
+    } catch (err) {
+      if (isNextControlFlow(err)) {
+        // Al crear, la acción redirige a la fecha nueva (y no al ingreso, si se venció la sesión).
+        if (err.digest.includes(';/panel/eventos/')) toast('Fecha creada')
+        throw err
+      }
+      return { error: 'No se pudo guardar. Revisá tu conexión y probá de nuevo: lo que escribiste sigue acá.' }
+    }
+  }, {})
   const [isPending, startTransition] = useTransition()
   const [uploading, setUploading] = useState(false)
   const [optimizingFlyer, setOptimizingFlyer] = useState(false)
   const [optimizingSquare, setOptimizingSquare] = useState(false)
-  const [localError, setLocalError] = useState<string | null>(null)
-  // El original que queda a la vista: es lo que se recorta si no hay uno cuadrado.
-  const [flyerPreview, setFlyerPreview] = useState<string | null>(initial?.flyerUrl ?? null)
+  const [localError, setLocalError] = useState<EventFormState | null>(null)
   const [locked, setLocked] = useState(initial?.locked ?? false)
+  const [date, setDate] = useState(initial?.date ?? '')
+  const [startTime, setStartTime] = useState(initial?.startTime ?? '23:30')
   const flyer = useRef<CompressedImage | null>(null)
   const flyerSquare = useRef<CompressedImage | null>(null)
   const optimizing = optimizingFlyer || optimizingSquare
   const busy = uploading || optimizing || isPending
   const defaultSeason = initial ? (initial.seasonId ?? '') : (defaultSeasonId ?? seasons.find((s) => s.is_current)?.id ?? '')
+
+  const problem = localError ?? state
+  const early = earlyNotice(date, startTime)
+  /** Marca el campo que hay que corregir y lo une a su error. */
+  const check = (id: string, note?: string) => {
+    const wrong = problem.field === id
+    return { 'aria-invalid': wrong || undefined, 'aria-describedby': [wrong && `${id}-error`, note].filter(Boolean).join(' ') || undefined }
+  }
+
+  // El botón de guardar queda dos pantallas más abajo: con un error se vuelve al campo.
+  useEffect(() => {
+    const input = problem.field ? document.getElementById(problem.field) : null
+    input?.focus({ preventScroll: true })
+    input?.scrollIntoView({ block: 'center' })
+  }, [problem])
 
   // Los flyers se suben directo del navegador a Supabase Storage (las políticas RLS
   // verifican que seas organizador) y al servidor solo viajan sus rutas. Así no
@@ -85,19 +147,23 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setLocalError(null)
+    // Un número o una hora a medio escribir viaja vacío: sin esto, el tope quedaría "sin tope".
+    const broken = Array.from(e.currentTarget.elements).find((el): el is HTMLInputElement => el instanceof HTMLInputElement && el.validity.badInput)
+    if (broken) return setLocalError({ error: 'Quedó a medio completar.', field: broken.id })
+
     const formData = new FormData(e.currentTarget)
+    const question = initial && statusQuestion(initial, formData.get('status'))
+    if (question && !confirm(question)) return
 
     if (flyer.current || flyerSquare.current) {
       setUploading(true)
       const ok = await uploadFlyers(formData)
       setUploading(false)
-      if (!ok) return setLocalError('No se pudo subir el flyer. Revisá tu conexión y probá de nuevo.')
+      if (!ok) return setLocalError({ error: 'No se pudo subir el flyer. Revisá tu conexión y probá de nuevo.' })
     }
 
     startTransition(() => formAction(formData))
   }
-
-  const error = localError ?? state.error
 
   return (
     <form onSubmit={onSubmit} className="pn-ev-form" noValidate>
@@ -112,21 +178,22 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
             <label htmlFor="name" className="pn-label">
               Nombre
             </label>
-            <input id="name" name="name" maxLength={120} defaultValue={initial?.name} placeholder="Apertura de temporada" required />
+            <input id="name" name="name" maxLength={120} defaultValue={initial?.name} placeholder="Apertura de temporada" required {...check('name')} />
+            <FieldError field="name" problem={problem} />
           </div>
 
           <div className={`pn-ev-secret${locked ? ' is-on' : ''}`}>
             <label className="pn-check">
-              <input type="checkbox" name="locked" checked={locked} onChange={(e) => setLocked(e.target.checked)} aria-describedby="locked-hint" />
+              <input type="checkbox" name="locked" checked={locked} onChange={(e) => setLocked(e.target.checked)} aria-describedby={locked ? 'locked-hint' : undefined} />
               <span className="pn-ev-check-text">
                 <span className="pn-ev-check-title">
                   <LockIcon /> Fecha secreta
                 </span>
-                <span id="locked-hint" className="pn-hint">
-                  {locked
-                    ? `En la web se ve como «${SECRET_EVENT_NAME}» con un candado: día, hora, lugar y la pista. El nombre, la descripción y el flyer de este formulario quedan guardados (solo los ven los organizadores) hasta que la reveles.`
-                    : 'Para generar misterio: la fecha se ve en la web pero sin decir de qué se trata.'}
-                </span>
+                {locked && (
+                  <span id="locked-hint" className="pn-hint">
+                    En la web se ve como «{SECRET_EVENT_NAME}» hasta que la reveles.
+                  </span>
+                )}
               </span>
             </label>
             {locked && (
@@ -134,10 +201,8 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
                 <label htmlFor="hint" className="pn-label">
                   Pista <span className="pn-ev-opt">(opcional)</span>
                 </label>
-                <input id="hint" name="hint" maxLength={HINT_MAX} defaultValue={initial?.hint} placeholder="Dejá los colores en casa." aria-describedby="hint-help" />
-                <p id="hint-help" className="pn-hint">
-                  Una frase corta que dé una idea sin decir la temática.
-                </p>
+                <input id="hint" name="hint" maxLength={HINT_MAX} defaultValue={initial?.hint} placeholder="Dejá los colores en casa." {...check('hint')} />
+                <FieldError field="hint" problem={problem} />
               </div>
             )}
           </div>
@@ -147,30 +212,34 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
               <label htmlFor="date" className="pn-label">
                 Fecha
               </label>
-              <input id="date" name="date" type="date" defaultValue={initial?.date} required aria-describedby="when-help" />
+              <input id="date" name="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required {...check('date', 'when-note')} />
             </div>
             <div className="pn-field">
               <label htmlFor="startTime" className="pn-label">
                 Abre
               </label>
-              <input id="startTime" name="startTime" type="time" defaultValue={initial?.startTime ?? '23:30'} required aria-describedby="when-help" />
+              <input id="startTime" name="startTime" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required {...check('startTime', 'when-note')} />
             </div>
             <div className="pn-field">
               <label htmlFor="endTime" className="pn-label">
                 Cierra <span className="pn-ev-opt">(opcional)</span>
               </label>
-              <input id="endTime" name="endTime" type="time" defaultValue={initial?.endTime ?? ''} aria-describedby="when-help" />
+              <input id="endTime" name="endTime" type="time" defaultValue={initial?.endTime ?? ''} {...check('endTime')} />
             </div>
           </div>
-          <p id="when-help" className="pn-hint">
-            Hora de Argentina. Si cierra después de medianoche, se toma como el día siguiente.
-          </p>
+          <div id="when-note" className="pn-ev-when-note" role="status">
+            {early && <p className="pn-notice">{early}</p>}
+          </div>
+          <FieldError field="date" problem={problem} />
+          <FieldError field="startTime" problem={problem} />
+          <FieldError field="endTime" problem={problem} />
 
           <div className="pn-field">
             <label htmlFor="venue" className="pn-label">
               Lugar
             </label>
-            <input id="venue" name="venue" maxLength={120} defaultValue={initial?.venue ?? DEFAULT_VENUE} required />
+            <input id="venue" name="venue" maxLength={120} defaultValue={initial?.venue ?? DEFAULT_VENUE} required {...check('venue')} />
+            <FieldError field="venue" problem={problem} />
           </div>
         </section>
 
@@ -180,15 +249,17 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
           </h2>
           <FlyerField
             id="flyer"
-            label="Flyer original"
-            hint="Cualquier imagen: se achica sola antes de subirse. Ideal vertical (4:5). Se ve en la home y al compartir el link."
+            label={
+              <>
+                Flyer <span className="pn-ev-opt">(vertical, 4:5)</span>
+              </>
+            }
             currentUrl={initial?.flyerUrl ?? null}
             removeName="removeFlyer"
             removeLabel="Quitar el flyer actual"
             onImage={(image) => {
               flyer.current = image
             }}
-            onPreview={setFlyerPreview}
             onBusy={setOptimizingFlyer}
           />
           <FlyerField
@@ -196,20 +267,13 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
             square
             label={
               <>
-                Flyer cuadrado (para la página de la fecha) <span className="pn-ev-opt">(opcional)</span>
+                Flyer cuadrado <span className="pn-ev-opt">(opcional)</span>
               </>
             }
-            hint="Es lo primero que se ve en la página de la fecha. Si la imagen no es cuadrada, se recorta al centro."
+            hint="Solo se usa si no hay flyer vertical."
             currentUrl={initial?.flyerSquareUrl ?? null}
             removeName="removeFlyerSquare"
             removeLabel="Quitar el flyer cuadrado actual"
-            fallbackUrl={flyerPreview}
-            fallbackNote="Sin uno cuadrado, en la página se usa el original recortado así, desde arriba."
-            currentNotice={
-              flyerPreview !== (initial?.flyerUrl ?? null)
-                ? 'Cambiaste el flyer original y este cuadrado sigue siendo el de antes. Subí uno nuevo o quitalo.'
-                : null
-            }
             onImage={(image) => {
               flyerSquare.current = image
             }}
@@ -220,7 +284,8 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
             <label htmlFor="description" className="pn-label">
               Descripción <span className="pn-ev-opt">(opcional)</span>
             </label>
-            <textarea id="description" name="description" rows={6} maxLength={4000} defaultValue={initial?.description} placeholder="Line-up, dress code, info útil…" />
+            <textarea id="description" name="description" rows={6} maxLength={4000} defaultValue={initial?.description} placeholder="Line-up, dress code, info útil…" {...check('description')} />
+            <FieldError field="description" problem={problem} />
           </div>
         </section>
       </div>
@@ -228,23 +293,26 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
       <div className="pn-ev-form-side">
         <section className="pn-panel" aria-labelledby="ef-entradas">
           <h2 id="ef-entradas" className="pn-panel-title">
-            Entradas y RRPP
+            Sectores y RRPP
           </h2>
           {initial ? (
-            <p className="pn-notice is-info">
-              Los sectores, precios y cupos se manejan en{' '}
+            <p>
+              Los precios y cupos se cambian en{' '}
               <Link href={`/panel/eventos/${initial.id}/entradas`} className="pn-link">
-                Entradas
+                Sectores
               </Link>
               .
             </p>
           ) : (
-            <SectorPicker suggestions={sectorOptions} />
+            <>
+              <SectorPicker suggestions={sectorOptions} />
+              <FieldError field="sector-otro" problem={problem} />
+            </>
           )}
 
           <div className="pn-field">
             <label htmlFor="capacity" className="pn-label">
-              Capacidad del lugar
+              Capacidad del lugar <span className="pn-ev-opt">(opcional)</span>
             </label>
             <input
               id="capacity"
@@ -255,11 +323,9 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
               max={100000}
               defaultValue={initial?.capacity ?? ''}
               placeholder="Sin dato"
-              aria-describedby="capacity-help"
+              {...check('capacity')}
             />
-            <p id="capacity-help" className="pn-hint">
-              Cuántas personas entran. Es solo de referencia: el Resumen muestra cuántos lugares quedan. Vacío si no la sabés.
-            </p>
+            <FieldError field="capacity" problem={problem} />
           </div>
 
           <div className="pn-ev-pair">
@@ -267,7 +333,7 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
               <label htmlFor="quota" className="pn-label">
                 QR por RRPP
               </label>
-              <input id="quota" name="quota" type="number" inputMode="numeric" min={0} max={1000} defaultValue={initial?.quota ?? DEFAULT_RRPP_QUOTA} required aria-describedby="quota-help" />
+              <input id="quota" name="quota" type="number" inputMode="numeric" min={0} max={1000} defaultValue={initial?.quota ?? DEFAULT_RRPP_QUOTA} required {...check('quota', 'quota-help')} />
             </div>
             <div className="pn-field">
               <label htmlFor="cap" className="pn-label">
@@ -282,22 +348,15 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
                 max={100000}
                 defaultValue={initial ? (initial.cap ?? '') : DEFAULT_RRPP_CAP}
                 placeholder="Sin tope"
-                aria-describedby="quota-help"
+                {...check('cap', 'quota-help')}
               />
             </div>
           </div>
           <p id="quota-help" className="pn-hint">
-            Los QR por RRPP incluyen el suyo. El tope suma los QR de RRPP (propios y regalados) y las entradas canjeadas con
-            puntos: al llegar, no se puede regalar ni canjear más. Vacío es sin tope.
+            Los QR por RRPP incluyen el suyo. Tope vacío = sin tope.
           </p>
-
-          <p className="pn-hint">
-            Los puntos que suma cada persona son iguales en todas las fechas: se cambian en{' '}
-            <Link href="/panel/puntos/reglas" className="pn-link">
-              Reglas de puntos
-            </Link>
-            .
-          </p>
+          <FieldError field="quota" problem={problem} />
+          <FieldError field="cap" problem={problem} />
         </section>
 
         <section className="pn-panel" aria-labelledby="ef-publicacion">
@@ -322,25 +381,19 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
             <label htmlFor="status" className="pn-label">
               Estado
             </label>
-            <select id="status" name="status" defaultValue={initial?.status ?? 'borrador'} aria-describedby={initial ? 'status-hint' : undefined}>
+            <select id="status" name="status" defaultValue={initial?.status ?? 'borrador'}>
               <option value="borrador">Borrador (no se ve en la web)</option>
               <option value="publicado">Publicada (visible para todos)</option>
               <option value="cancelado">Cancelada (no se ve en la web)</option>
             </select>
-            {initial && (
-              <span id="status-hint" className="pn-hint">
-                Al cancelarla, las entradas canjeadas se anulan y los puntos vuelven solos. Las compras se devuelven desde
-                Vendidas y cortesías.
-              </span>
-            )}
           </div>
         </section>
       </div>
 
       <div className="pn-ev-form-foot">
-        {error && (
+        {problem.error && !problem.field && (
           <p className="pn-error" role="alert">
-            {error}
+            {problem.error}
           </p>
         )}
         <div className="pn-actions">

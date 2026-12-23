@@ -25,12 +25,7 @@ async function PointsAdmin({ searchParams }: { searchParams: PageProps<'/panel/p
   const { data: seasons } = await supabase.from('seasons').select('id, name, is_current').order('starts_on', { ascending: false })
   const season = pickSeason(seasons, params.temporada)
 
-  const header = (
-    <PuntosHeader current="ranking">
-      El puntaje es el mismo para todos, el personal de Rio no compite y canjear premios no baja el ranking. Tocá a alguien para ver sus
-      movimientos o cargarle puntos.
-    </PuntosHeader>
-  )
+  const header = <PuntosHeader current="ranking" />
 
   if (!seasons || !season) {
     return (
@@ -70,10 +65,7 @@ async function PointsAdmin({ searchParams }: { searchParams: PageProps<'/panel/p
         {!rows?.length ? (
           !error && (
             <div className="pn-empty">
-              <p>
-                Nadie sumó puntos en {seasonLabel(season.name)}. Se suman solos según las reglas; para cargarle puntos a alguien a
-                mano, buscalo en Usuarios.
-              </p>
+              <p>Nadie sumó puntos en {seasonLabel(season.name)}.</p>
               <Link href="/panel/usuarios" className="pn-btn is-secondary gn-tap">
                 Ir a Usuarios
               </Link>
@@ -84,12 +76,10 @@ async function PointsAdmin({ searchParams }: { searchParams: PageProps<'/panel/p
         )}
       </section>
 
-      <p className="pn-muted pn-small">
-        Para cargarle puntos a alguien que todavía no está en el ranking, buscalo en{' '}
+      <p>
         <Link href="/panel/usuarios" className="pn-link">
-          Usuarios
-        </Link>{' '}
-        y tocá “Ver puntos”.
+          Cargarle puntos a otra persona
+        </Link>
       </p>
     </>
   )

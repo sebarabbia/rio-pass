@@ -11,9 +11,10 @@ import { hasExpired, paymentsStatus } from '@/lib/sales'
 import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
 import { moveTicketType, setTicketTypeActive } from './actions'
+import { NewSector } from './NewSector'
 import { SectorForm, type SectorValues } from './SectorForm'
 
-export const metadata: Metadata = { title: 'Entradas' }
+export const metadata: Metadata = { title: 'Sectores' }
 
 type Props = PageProps<'/panel/eventos/[id]/entradas'>
 
@@ -49,14 +50,20 @@ function initialValues(t: TicketType): SectorValues {
   }
 }
 
+/** "10 de 300 vendidas" */
+function soldLabel(sold: number, quantity: number | null) {
+  const one = (quantity ?? sold) === 1
+  return quantity === null ? `${sold} ${one ? 'vendida' : 'vendidas'}, sin tope` : `${sold} de ${quantity} ${one ? 'vendida' : 'vendidas'}`
+}
+
 function at(iso: string) {
   return `${formatShortDay(iso)} a las ${formatTime(iso)}`
 }
 
-/** Por qué un sector está (o no) a la venta, en una línea. */
+/** Hasta cuándo se vende o por qué todavía no, en una línea. */
 function saleNote(t: TicketType, eventStatus: string, onSale: boolean) {
-  if (onSale) return t.sales_end_at ? `Se vende hasta el ${at(t.sales_end_at)}` : 'Se vende hasta 4 h después de que empieza'
-  if (!(Number(t.price) > 0)) return 'Sin precio: no se vende por la web, sirve para cortesías'
+  if (onSale) return t.sales_end_at ? `Se vende hasta el ${at(t.sales_end_at)}` : null
+  if (!(Number(t.price) > 0)) return 'Sin precio no se vende en la web.'
   if (eventStatus !== 'publicado') return 'Se vende cuando la fecha esté publicada'
   if (t.sales_start_at && !hasExpired(t.sales_start_at)) return `Empieza el ${at(t.sales_start_at)}`
   return 'La venta ya cerró'
@@ -64,7 +71,7 @@ function saleNote(t: TicketType, eventStatus: string, onSale: boolean) {
 
 export default function EntradasPage(props: Props) {
   return (
-    <Suspense fallback={<PanelLoading label="Cargando entradas…" />}>
+    <Suspense fallback={<PanelLoading label="Cargando sectores…" />}>
       <Entradas {...props} />
     </Suspense>
   )
@@ -110,22 +117,9 @@ async function Entradas({ params }: Props) {
       </Suspense>
 
       <section className="fe-section" aria-labelledby="h-sectores">
-        <div className="fe-section-head">
-          <div>
-            <h2 id="h-sectores" className="fe-section-title">Sectores</h2>
-            <p className="pn-muted pn-small">Cada sector es un tipo de entrada. Se muestran en este orden en la web y en las cortesías.</p>
-          </div>
-          <a href="#nuevo-sector" className="pn-btn is-secondary is-sm">Nuevo sector</a>
-        </div>
+        <NewSector eventId={event.id} suggestions={suggestions} startOpen={active.length === 0} />
 
-        {active.length === 0 ? (
-          <div className="pn-panel">
-            <div className="pn-empty">
-              <p>Esta fecha no tiene sectores activos: creá uno para venderlo o usarlo en las cortesías.</p>
-              <a href="#nuevo-sector" className="pn-btn is-sm">Crear sector</a>
-            </div>
-          </div>
-        ) : (
+        {active.length > 0 && (
           <ol className="fe-sectors">
             {active.map((t, index) => {
               const s = stats.get(t.id)
@@ -134,7 +128,7 @@ async function Entradas({ params }: Props) {
               const onSale = s?.on_sale ?? false
               const left = t.quantity === null ? null : Math.max(0, t.quantity - sold - reserved)
               const soldOut = left === 0 && t.quantity !== null && t.quantity > 0
-              const qr = issued(t.id)
+              const note = saleNote(t, event.status, onSale)
               const pct = (n: number) => (t.quantity ? Math.min(100, (n / t.quantity) * 100) : 0)
               return (
                 <li key={t.id} className="pn-panel fe-sector">
@@ -148,81 +142,76 @@ async function Entradas({ params }: Props) {
                         <span className={`pn-chip${onSale ? ' is-ok' : ''}`}>{onSale ? 'A la venta' : 'Sin venta'}</span>
                       )}
                     </div>
-                    <div className="fe-sector-tools">
-                      <ActionForm action={moveTicketType} success="Orden guardado">
-                        <input type="hidden" name="id" value={t.id} />
-                        <input type="hidden" name="eventId" value={event.id} />
-                        <input type="hidden" name="direction" value="up" />
-                        <button type="submit" className="pn-btn is-ghost is-sm fe-icon-btn" disabled={index === 0} aria-label={`Subir ${t.name}`} title="Subir">
-                          <Chevron up />
-                        </button>
-                      </ActionForm>
-                      <ActionForm action={moveTicketType} success="Orden guardado">
-                        <input type="hidden" name="id" value={t.id} />
-                        <input type="hidden" name="eventId" value={event.id} />
-                        <input type="hidden" name="direction" value="down" />
-                        <button
-                          type="submit"
-                          className="pn-btn is-ghost is-sm fe-icon-btn"
-                          disabled={index === active.length - 1}
-                          aria-label={`Bajar ${t.name}`}
-                          title="Bajar"
-                        >
-                          <Chevron />
-                        </button>
-                      </ActionForm>
-                      {active.length > 1 && (
-                        <ActionForm action={setTicketTypeActive} success="Sector desactivado">
+                    {active.length > 1 && (
+                      <div className="fe-sector-tools">
+                        <ActionForm action={moveTicketType} success="Orden guardado">
                           <input type="hidden" name="id" value={t.id} />
                           <input type="hidden" name="eventId" value={event.id} />
-                          <input type="hidden" name="active" value="0" />
-                          <ConfirmSubmit
-                            message={`¿Desactivar ${t.name}? Deja de venderse y de ofrecerse para cortesías. Los QR que ya se emitieron siguen valiendo.`}
-                            className="pn-btn is-ghost is-sm"
-                          >
-                            Desactivar
-                          </ConfirmSubmit>
+                          <input type="hidden" name="direction" value="up" />
+                          <button type="submit" className="pn-btn is-ghost is-sm fe-icon-btn" disabled={index === 0} aria-label={`Subir ${t.name}`} title="Subir">
+                            <Chevron up />
+                          </button>
                         </ActionForm>
-                      )}
-                    </div>
-                  </div>
-                  <p className="pn-muted pn-small">{saleNote(t, event.status, onSale)}</p>
-
-                  <dl className="fe-figures">
-                    <div>
-                      <dt>Vendidas</dt>
-                      <dd>{sold}</dd>
-                    </div>
-                    <div>
-                      <dt>Reservadas ahora</dt>
-                      <dd>{reserved}</dd>
-                    </div>
-                    <div>
-                      <dt>Quedan</dt>
-                      <dd>{left === null ? 'Sin tope' : left}</dd>
-                    </div>
-                    <div>
-                      <dt>Recaudado</dt>
-                      <dd>{formatMoney(s?.revenue ?? 0)}</dd>
-                    </div>
-                    <div>
-                      <dt>QR en total</dt>
-                      <dd>{qr ?? '—'}</dd>
-                    </div>
-                  </dl>
-                  {t.quantity !== null && t.quantity > 0 && (
-                    <div className="fe-meter-wrap">
-                      <div className="fe-meter" aria-hidden="true">
-                        <span className="is-sold" style={{ width: `${pct(sold)}%` }} />
-                        <span className="is-reserved" style={{ width: `${Math.min(pct(reserved), 100 - pct(sold))}%` }} />
+                        <ActionForm action={moveTicketType} success="Orden guardado">
+                          <input type="hidden" name="id" value={t.id} />
+                          <input type="hidden" name="eventId" value={event.id} />
+                          <input type="hidden" name="direction" value="down" />
+                          <button
+                            type="submit"
+                            className="pn-btn is-ghost is-sm fe-icon-btn"
+                            disabled={index === active.length - 1}
+                            aria-label={`Bajar ${t.name}`}
+                            title="Bajar"
+                          >
+                            <Chevron />
+                          </button>
+                        </ActionForm>
                       </div>
-                      <p className="pn-small pn-muted pn-num">
-                        {sold + reserved} de {t.quantity} del cupo online
+                    )}
+                  </div>
+                  {note && <p className="pn-muted pn-small">{note}</p>}
+
+                  {/* Uno que no se vende en la web no tiene ventas para mostrar. */}
+                  {(Number(t.price) > 0 || sold > 0 || t.quantity !== null) && (
+                    <div className="fe-meter-wrap">
+                      {t.quantity !== null && t.quantity > 0 && (
+                        <div className="fe-meter" aria-hidden="true">
+                          <span className="is-sold" style={{ width: `${pct(sold)}%` }} />
+                          <span className="is-reserved" style={{ width: `${Math.min(pct(reserved), 100 - pct(sold))}%` }} />
+                        </div>
+                      )}
+                      <p className="fe-sector-sold pn-num">
+                        <span>
+                          <strong>{soldLabel(sold, t.quantity)}</strong>
+                          {reserved > 0 && <span className="pn-muted"> · {reserved} {reserved === 1 ? 'reservada' : 'reservadas'} ahora</span>}
+                        </span>
+                        <strong>{formatMoney(s?.revenue ?? 0)}</strong>
                       </p>
                     </div>
                   )}
 
-                  <SectorForm eventId={event.id} id={t.id} initial={initialValues(t)} />
+                  {/* Sin `open`: al guardar o con un error, React no lo toca y queda como estaba. */}
+                  <details className="gn-disclosure fe-sector-edit">
+                    <summary>
+                      <span className="gn-disclosure-title">
+                        Editar<span className="fe-sr"> {t.name}</span>
+                      </span>
+                    </summary>
+                    <SectorForm eventId={event.id} id={t.id} initial={initialValues(t)} />
+                    {active.length > 1 && (
+                      <ActionForm action={setTicketTypeActive} success="Sector desactivado" className="fe-sector-off">
+                        <input type="hidden" name="id" value={t.id} />
+                        <input type="hidden" name="eventId" value={event.id} />
+                        <input type="hidden" name="active" value="0" />
+                        <ConfirmSubmit
+                          message={`¿Desactivar ${t.name}? Deja de venderse y de ofrecerse para cortesías. Los QR que ya se emitieron siguen valiendo.`}
+                          className="pn-btn is-ghost is-sm"
+                        >
+                          Desactivar sector
+                        </ConfirmSubmit>
+                      </ActionForm>
+                    )}
+                  </details>
                 </li>
               )
             })}
@@ -230,19 +219,11 @@ async function Entradas({ params }: Props) {
         )}
       </section>
 
-      <section id="nuevo-sector" className="pn-panel" aria-labelledby="h-nuevo-sector">
-        <div className="pn-panel-head">
-          <h2 id="h-nuevo-sector" className="pn-panel-title">Nuevo sector</h2>
-          <p className="pn-panel-note">Por ejemplo una preventa o una mesa VIP. Queda al final de la lista.</p>
-        </div>
-        <SectorForm eventId={event.id} suggestions={suggestions} />
-      </section>
-
       {inactive.length > 0 && (
         <section className="pn-panel is-flush" aria-labelledby="h-desactivados">
           <div className="pn-panel-head">
             <h2 id="h-desactivados" className="pn-panel-title">Sectores desactivados</h2>
-            <p className="pn-panel-note">No se venden ni se ofrecen para cortesías. Sus QR siguen valiendo.</p>
+            <p className="pn-panel-note">Sus QR siguen valiendo.</p>
           </div>
           <div className="pn-table-wrap">
             <table className="pn-table is-stack">
@@ -279,41 +260,21 @@ async function Entradas({ params }: Props) {
   )
 }
 
-/** Estado de la conexión con Mercado Pago (se consulta a la función "pagos"). */
+/** Solo aparece si Mercado Pago no está cobrando de verdad (se consulta a la función "pagos"). */
 async function MercadoPagoStatus() {
   const supabase = await createClient()
   const mp = await paymentsStatus(supabase)
-  if (!mp.ok && mp.error === 'mp_error') {
-    return (
-      <p className="pn-notice" role="status">
-        Mercado Pago no respondió o rechazó el Access Token. Si sigue así en unos minutos, volvé a copiarlo en Supabase.
-      </p>
-    )
-  }
-  if (mp.ok && mp.configured) {
-    if (mp.test_mode && mp.test_token === false) {
-      return (
-        <p className="pn-notice" role="status">
-          Mercado Pago está en modo prueba, pero el Access Token cargado es el de producción: un pago con tarjeta real se
-          cobraría. Para probar, cargá en Supabase el Access Token de prueba.
-        </p>
-      )
-    }
-    return mp.test_mode ? (
-      <p className="pn-notice">Mercado Pago está en modo prueba: solo pueden comprar los organizadores y los pagos no son reales. El Access Token de prueba funciona.</p>
-    ) : (
-      <p className="pn-notice is-ok">Mercado Pago está conectado: la web cobra las entradas.</p>
-    )
-  }
-  return (
-    <div className="pn-notice fe-notice" role="status">
-      <strong>Falta conectar Mercado Pago.</strong>
-      <p>
-        Podés dejar los precios cargados, pero hasta que se configuren las credenciales la web no deja comprar. Los pasos
-        están en la guía MERCADO-PAGO.md del proyecto.
-      </p>
-    </div>
+  const notice = (text: string) => (
+    <p className="pn-notice" role="status">
+      {text}
+    </p>
   )
+  if (!mp.ok && mp.error === 'mp_error') return notice('Mercado Pago no está respondiendo. Si sigue así, avisale a quien maneja la web.')
+  if (!mp.ok || !mp.configured) return notice('Falta conectar Mercado Pago: todavía no se puede comprar en la web.')
+  if (!mp.test_mode) return null
+  return mp.test_token === false
+    ? notice('Mercado Pago está en modo prueba pero con la clave de producción: un pago con tarjeta real se cobra.')
+    : notice('Mercado Pago está en modo prueba: los pagos no son reales.')
 }
 
 function Chevron({ up }: { up?: boolean }) {
