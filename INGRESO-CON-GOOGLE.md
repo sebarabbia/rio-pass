@@ -46,4 +46,4 @@ Avisame cuando termines. Yo me fijo que aparezca el botón y pruebo el ingreso d
 
 **Si alguien ya tenía cuenta con el mismo email:** al entrar con Google se une a esa cuenta. Conserva sus QR, sus puntos y su perfil (RRPP, organizador).
 
-**Con el dominio rioviernes.com:** cuando lo compres, avisame. Hay que sumarlo en Supabase, que es un paso corto. En Google no hay que cambiar nada.
+**Con el dominio propio:** en Google no hay que cambiar nada. En Supabase sí, y está explicado en [DOMINIO.md](DOMINIO.md).
