@@ -7,7 +7,7 @@ import type { CatalogReward, Discount, EntryEvent, MyRewards, PointsRules, Ranki
 
 // RIO REWARDS: puntos, premios y ranking (único, sin ligas). Ver la migración rio_rewards.
 
-/** Tag del ranking cacheado de la home: se invalida al cambiar la temporada o ajustar puntos. */
+/** Tag del ranking cacheado (home y /rewards): se invalida al cambiar la temporada o ajustar puntos. */
 export const PODIUM_TAG = 'rewards-podium'
 /** Tag de las reglas de puntos: lo invalida el panel al guardarlas. */
 export const RULES_TAG = 'points-rules'
@@ -47,10 +47,15 @@ export async function getEntryEvents(): Promise<EntryEvent[]> {
   return data
 }
 
-/** Ranking de la temporada actual con la sesión de quien mira (marca su fila). */
-export async function getRanking(limit = 50): Promise<RankingRow[]> {
-  const supabase = await sessionClient()
-  const { data, error } = await supabase.rpc('rewards_ranking', { _limit: limit })
+/**
+ * Ranking de la temporada actual: público y cacheado un rato, igual para todos. La fila de quien
+ * mira la marca la página (is_me viene siempre en false).
+ */
+export async function getRanking(): Promise<RankingRow[]> {
+  'use cache'
+  cacheTag(PODIUM_TAG)
+  cacheLife('minutes')
+  const { data, error } = await createPublicClient().rpc('rewards_ranking', { _limit: 50 })
   if (error) throw new Error(`No se pudo cargar el ranking: ${error.message}`)
   return data
 }

@@ -5,11 +5,20 @@ import { getCurrentUser } from '@/lib/auth'
 import { getEntryEvents, getMyRewards } from '@/lib/rewards'
 import { createClient } from '@/lib/supabase/server'
 
-/** Quién mira y sus puntos. Lo usan varias secciones de /rewards: una sola consulta por request. */
+/**
+ * Quién mira y sus puntos. Lo usan varias secciones de /rewards: una sola consulta por request.
+ * Con `user` y sin `me`, los puntos no se pudieron cargar: el resto de la página se ve igual.
+ */
 export const loadMe = cache(async () => {
   const user = await getCurrentUser()
-  return { user, me: user ? await getMyRewards() : null }
+  return { user, me: user ? await getMyRewards().catch(logged) : null }
 })
+
+/** Para seguir con el resto de la página: deja el motivo en los registros y devuelve null. */
+export function logged(error: unknown) {
+  console.error(error)
+  return null
+}
 
 /**
  * Fechas para canjear una entrada libre, marcando las noches en las que la persona ya tiene

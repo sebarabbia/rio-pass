@@ -38,6 +38,9 @@
 .rw-title { font-family: var(--serif); font-size: clamp(2.8rem, 12vw, 4.4rem); font-weight: 600; line-height: 0.95; letter-spacing: -0.015em; font-variant-numeric: lining-nums; }
 .rw-title em { color: var(--sand); font-style: italic; font-weight: 500; }
 .rw-section.is-sand .muted { color: #4a3f26; }
+/* Los avisos vacíos vienen pensados para fondo oscuro. */
+.rw-section.is-bone .empty { border-color: rgba(31, 43, 46, 0.35); color: #4d5a5d; }
+.rw-section.is-bone .empty-title { color: var(--bone-ink); }
 .rw-fine { max-width: 52ch; font-size: 0.95rem; }
 
 /* Queda a mano debajo del encabezado del sitio. */

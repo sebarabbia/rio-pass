@@ -10,7 +10,7 @@ import { RiverLine } from '@/components/RiverLine'
 import { hasRole } from '@/lib/auth'
 import { getCatalog, getPointsRules, getRanking } from '@/lib/rewards'
 import { earnRules, type RankingRow } from '@/lib/rewards-shared'
-import { getEntryOptions, loadMe } from './data'
+import { getEntryOptions, loadMe, logged } from './data'
 
 export const metadata: Metadata = {
   title: 'RIO REWARDS',
@@ -71,8 +71,9 @@ export default function RewardsPage() {
 }
 
 async function Balance() {
-  const { me } = await loadMe()
+  const { user, me } = await loadMe()
   if (me) return <RewardBalance me={me} />
+  if (user) return <Unavailable title="No pudimos cargar tus puntos" text="Siguen guardados. Probá de nuevo en un rato." />
   return (
     <div className="rw-balance">
       <Logo className="rw-balance-logo" title="" />
@@ -87,21 +88,39 @@ async function Balance() {
 
 async function Catalog() {
   const { user, me } = await loadMe()
-  const [rewards, entryEvents] = await Promise.all([getCatalog(), user ? getEntryOptions(user.id) : []])
+  const loaded = user && !me ? null : await Promise.all([getCatalog(), user ? getEntryOptions(user.id) : []]).catch(logged)
+  if (!loaded) return <Unavailable title="No pudimos cargar los premios" text="Probá de nuevo en un rato." />
+  const [rewards, entryEvents] = loaded
   return <RewardCatalog rewards={rewards} balance={me?.balance ?? null} entryEvents={entryEvents} />
 }
 
 async function Ranking() {
-  const [{ user, me }, rows] = await Promise.all([loadMe(), getRanking()])
-  // Quien quedó más abajo de lo que trae la consulta igual ve su fila.
-  const mine: RankingRow | null =
-    user && me?.position && !me.staff && !rows.some((r) => r.is_me)
-      ? { pos: me.position, name: user.fullName || 'Vos', points: me.season_points, attendances: me.attendances, is_me: true }
-      : null
+  const { user, me } = await loadMe()
+  const ranking = await getRanking().catch(logged)
+  if (!ranking) return <Unavailable title="No pudimos cargar el ranking" text="Probá de nuevo en un rato." />
+  if (!user || !me?.position || me.staff) return <RewardRanking rows={ranking} />
+
+  // El ranking puede tener un ratito y el puesto propio es de ahora: se marca la fila solo si coincide
+  // en todo. Si no, o si quedó más abajo de lo que trae la consulta, igual ve la suya aparte.
+  const name = user.fullName.replace(/\s+/g, ' ').trim()
+  const rows = ranking.map((r) => ({ ...r, is_me: r.pos === me.position && r.points === me.season_points && r.name === (name || 'Anónimo') }))
+  const mine: RankingRow | null = rows.some((r) => r.is_me)
+    ? null
+    : { pos: me.position, name: name || 'Vos', points: me.season_points, attendances: me.attendances, is_me: true }
   return <RewardRanking rows={rows} mine={mine} />
 }
 
 async function Earn() {
   const [{ user }, rules] = await Promise.all([loadMe(), getPointsRules()])
   return <RewardEarn rules={earnRules(rules, { rrpp: hasRole(user, 'rrpp') })} />
+}
+
+/** Una parte que no cargó no se lleva puesta al resto de la página. */
+function Unavailable({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="empty" role="status">
+      <p className="empty-title">{title}</p>
+      <p>{text}</p>
+    </div>
+  )
 }
