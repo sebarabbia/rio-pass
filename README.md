@@ -252,6 +252,8 @@ Cada push a `main` se publica solo. La demo NFC sigue en GitHub Pages, servida d
 supabase functions deploy pagos --no-verify-jwt --project-ref xupmwmmfdlumlvukoafa
 ```
 
+**Orden al publicar un cambio que toca la base y los pagos:** primero las Edge Functions, después la migración y al final la web.
+
 Si se publica con la verificación activada, Mercado Pago recibe 401 y los pagos solo se aplican cuando el cliente vuelve a la web.
 
 **¿Alcanzan los planes gratis?** Cuenta hecha el 23/12/2026 con lo medido en la web y la puerta, para un mes con 2 fechas de 2000 personas (todas compran) y 12.000 visitantes más que solo miran:

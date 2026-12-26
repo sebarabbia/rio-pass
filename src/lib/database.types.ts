@@ -1571,6 +1571,7 @@ export type Database = {
           name: string
           on_sale: boolean
           price: number
+          sales_start_at: string | null
           service_fee_percent: number
           ticket_type_id: string
         }[]

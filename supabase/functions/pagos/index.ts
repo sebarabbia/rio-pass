@@ -291,8 +291,9 @@ async function checkout(user: { id: string; isOrganizer: boolean }, eventId: unk
   if (error) throw new AppError(error.message?.match(/^[a-z_]+$/) ? error.message : 'pedido_invalido')
   const order = data as OrderDraft
 
-  // Nunca se cobra algo distinto de lo que vio la persona en la pantalla.
-  if (expectedTotal != null && inCents(expectedTotal) !== inCents(order.total)) {
+  // Nunca se cobra algo distinto de lo que vio la persona en la pantalla. Una página vieja no manda
+  // el total: si hay cargo por servicio, no lo mostró.
+  if (expectedTotal == null ? Number(order.service_fee ?? 0) > 0 : inCents(expectedTotal) !== inCents(order.total)) {
     await releaseOrder(order)
     throw new AppError(redemptionId && !(Number(order.discount) > 0) ? 'descuento_no_disponible' : 'precio_cambio', 409)
   }

@@ -47,6 +47,12 @@ begin
 end;
 $$;
 
+-- ¿Es una cuenta de prueba?
+create function private.is_test_profile(_user_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select is_test from public.profiles where id = _user_id), false)
+$$;
+
 -- ¿Se puede retirar un premio ahora? En la prueba no cuenta el horario.
 create function private.pickup_open(_start time, _end time)
 returns boolean language sql stable security definer set search_path = '' as $$
@@ -85,7 +91,7 @@ $function$;
 
 drop function public.event_ticket_offer(uuid);
 CREATE OR REPLACE FUNCTION public.event_ticket_offer(_event_id uuid)
- RETURNS TABLE(ticket_type_id uuid, name text, description text, price numeric, available integer, on_sale boolean, friend_percent smallint, service_fee_percent numeric)
+ RETURNS TABLE(ticket_type_id uuid, name text, description text, price numeric, available integer, on_sale boolean, friend_percent smallint, service_fee_percent numeric, sales_start_at timestamptz)
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO ''
@@ -94,7 +100,7 @@ AS $function$
          case when tt.quantity is null then null
               else greatest(tt.quantity - private.ticket_type_taken(tt.id), 0) end,
          private.ticket_type_on_sale(tt, e),
-         tt.friend_percent, e.service_fee_percent
+         tt.friend_percent, e.service_fee_percent, tt.sales_start_at
   from public.ticket_types tt
   join public.events e on e.id = tt.event_id
   where tt.event_id = _event_id and e.status = 'publicado' and tt.is_active and tt.price > 0
@@ -226,7 +232,8 @@ begin
   if _redemption_id is not null then
     select * into _voucher from public.reward_redemptions where id = _redemption_id for update;
     if not found or _voucher.user_id <> _buyer or _voucher.kind <> 'descuento' or _voucher.status <> 'pendiente'
-       or coalesce(_voucher.discount_percent, 0) <= 0 then
+       or coalesce(_voucher.discount_percent, 0) <= 0
+       or private.is_test_profile(_buyer) <> _event.is_test then
       raise exception 'descuento_no_disponible';
     end if;
     if _voucher.order_id is not null and exists (
@@ -717,6 +724,183 @@ begin
 end;
 $function$;
 
+-- Los premios de la prueba no mueven el stock de verdad.
+CREATE OR REPLACE FUNCTION private.open_box(_parent_id uuid)
+ RETURNS reward_redemptions
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  _parent public.reward_redemptions;
+  _total integer;
+  _pick numeric;
+  _acc integer := 0;
+  _opt public.rewards;
+  _won public.rewards;
+  _child public.reward_redemptions;
+begin
+  select * into _parent from public.reward_redemptions where id = _parent_id for update;
+  select coalesce(sum(w.caja_weight), 0) into _total
+  from public.rewards w
+  where w.is_active and w.kind <> 'caja' and w.caja_weight > 0 and (w.stock is null or w.stock > 0);
+  if _total <= 0 then
+    raise exception 'caja_vacia';
+  end if;
+
+  _pick := random() * _total;
+  for _opt in
+    select * from public.rewards w
+    where w.is_active and w.kind <> 'caja' and w.caja_weight > 0 and (w.stock is null or w.stock > 0)
+    order by w.sort_order, w.id
+    for update
+  loop
+    _acc := _acc + _opt.caja_weight;
+    if _pick < _acc then
+      _won := _opt;
+      exit;
+    end if;
+  end loop;
+  if _won.id is null then
+    _won := _opt;
+  end if;
+
+  if _won.stock is not null and not private.is_test_profile(_parent.user_id) then
+    update public.rewards set stock = stock - 1 where id = _won.id;
+  end if;
+
+  insert into public.reward_redemptions (user_id, reward_id, kind, name, points, discount_percent, parent_id)
+  values (_parent.user_id, _won.id, _won.kind, _won.name, 0, _won.discount_percent, _parent.id)
+  returning * into _child;
+
+  update public.reward_redemptions set status = 'usado', used_at = now() where id = _parent.id;
+  return _child;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.cancel_redemption(_redemption_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  _r public.reward_redemptions;
+  _child public.reward_redemptions;
+  _ticket public.tickets;
+  _season uuid := private.current_season();
+begin
+  if not private.has_role('organizador'::public.app_role) then
+    raise exception 'sin_permiso' using errcode = '42501';
+  end if;
+  select * into _r from public.reward_redemptions where id = _redemption_id for update;
+  if not found then
+    raise exception 'canje_inexistente';
+  end if;
+  if _r.status = 'cancelado' then
+    raise exception 'ya_cancelado';
+  end if;
+  if _r.status = 'entregado' then
+    raise exception 'ya_entregado';
+  end if;
+  if _r.kind = 'descuento' and _r.status = 'usado' then
+    raise exception 'descuento_usado';
+  end if;
+  -- Reservado en una compra sin terminar: si se paga, el descuento ya está aplicado en ese precio.
+  if _r.kind = 'descuento' and _r.order_id is not null and exists (
+    select 1 from public.orders o where o.id = _r.order_id and o.status = 'pendiente' and o.expires_at > now()
+  ) then
+    raise exception 'descuento_en_uso';
+  end if;
+  if _r.kind = 'entrada' and _r.ticket_id is not null then
+    select * into _ticket from public.tickets where id = _r.ticket_id for update;
+    if found and _ticket.status = 'usado' then
+      raise exception 'entrada_usada';
+    end if;
+  end if;
+  if _r.kind = 'caja' then
+    select * into _child from public.reward_redemptions where parent_id = _r.id for update;
+    if _child.id is not null and _child.status <> 'pendiente' then
+      raise exception 'caja_ya_usada';
+    end if;
+    if _child.order_id is not null and exists (
+      select 1 from public.orders o where o.id = _child.order_id and o.status = 'pendiente' and o.expires_at > now()
+    ) then
+      raise exception 'descuento_en_uso';
+    end if;
+  end if;
+
+  update public.reward_redemptions
+  set status = 'cancelado', cancelled_at = now(), cancelled_by = auth.uid()
+  where id = _r.id;
+
+  if _ticket.id is not null and _ticket.status = 'valido' then
+    update public.tickets set status = 'anulado' where id = _ticket.id;
+  end if;
+  if _child.id is not null then
+    update public.reward_redemptions
+    set status = 'cancelado', cancelled_at = now(), cancelled_by = auth.uid()
+    where id = _child.id;
+    update public.rewards set stock = stock + 1 where id = _child.reward_id and stock is not null and not private.is_test_profile(_r.user_id);
+  end if;
+  if _r.reward_id is not null then
+    update public.rewards set stock = stock + 1 where id = _r.reward_id and stock is not null and not private.is_test_profile(_r.user_id);
+  end if;
+  if _r.points > 0 then
+    if _season is null then
+      raise exception 'sin_temporada';
+    end if;
+    insert into public.points_ledger (user_id, season_id, points, reason, redemption_id, note, created_by)
+    values (_r.user_id, _season, _r.points, 'canje_devolucion', _r.id, left('Devolución: ' || _r.name, 200), null)
+    on conflict (redemption_id) where reason = 'canje_devolucion' do nothing;
+  end if;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.ticket_voided_points()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  _r public.reward_redemptions;
+  _season uuid;
+begin
+  begin
+    insert into public.points_ledger (user_id, season_id, points, reason, event_id, order_id, ticket_id, note, created_by)
+    select l.user_id, l.season_id, -l.points, 'devolucion', l.event_id, l.order_id, l.ticket_id, 'Entrada anulada', null
+    from public.points_ledger l
+    where l.ticket_id = new.id and l.reason = 'compra'
+    on conflict (ticket_id) where reason = 'devolucion' do nothing;
+
+    if new.kind = 'premio' then
+      -- La que salió de una caja sorpresa no costó puntos: vuelve a quedar para elegir otra fecha.
+      update public.reward_redemptions
+      set status = 'pendiente', used_at = null, ticket_id = null, event_id = null
+      where ticket_id = new.id and status = 'usado' and parent_id is not null;
+
+      update public.reward_redemptions
+      set status = 'cancelado', cancelled_at = now(), cancelled_by = auth.uid()
+      where ticket_id = new.id and status = 'usado'
+      returning * into _r;
+      if _r.id is not null then
+        _season := private.current_season();
+        if _r.points > 0 and _season is not null then
+          insert into public.points_ledger (user_id, season_id, points, reason, redemption_id, note, created_by)
+          values (_r.user_id, _season, _r.points, 'canje_devolucion', _r.id, left('Devolución: ' || _r.name, 200), null)
+          on conflict (redemption_id) where reason = 'canje_devolucion' do nothing;
+        end if;
+        update public.rewards set stock = stock + 1 where id = _r.reward_id and stock is not null and not private.is_test_profile(_r.user_id);
+      end if;
+    end if;
+  exception when others then
+    raise warning 'ticket_voided_points (%): %', new.id, sqlerrm;
+  end;
+  return new;
+end;
+$function$;
+
 CREATE OR REPLACE FUNCTION private.issue_reward_ticket(_redemption_id uuid, _event_id uuid)
  RETURNS tickets
  LANGUAGE plpgsql
@@ -789,6 +973,7 @@ declare
   _reason text;
   _holder text;
   _previous_at timestamptz;
+  _previous_by text;
   _count integer;
 begin
   if _uid is null or not (private.has_role('acreditador') or private.has_role('organizador')) then
@@ -812,6 +997,7 @@ begin
     elsif _r.status = 'entregado' then
       _reason := 'canje_ya_entregado';
       _previous_at := _r.delivered_at;
+      select private.short_name(p.full_name) into _previous_by from public.profiles p where p.id = _r.delivered_by;
     elsif _r.kind <> 'retiro' or _r.status <> 'pendiente' then
       _reason := 'canje_no_se_retira';
     elsif (select e.is_test from public.events e where e.id = _event_id)
@@ -840,6 +1026,7 @@ begin
     'prize', _r.name,
     'window', case when _start is not null then to_char(_start, 'HH24:MI') || ' a ' || to_char(_end, 'HH24:MI') end,
     'previous_at', _previous_at,
+    'previous_by', _previous_by,
     'count', _count,
     'points', null,
     'rrpp', false
@@ -1616,12 +1803,14 @@ begin
                             confirmation_token, recovery_token, email_change_token_new, email_change)
     values ('00000000-0000-0000-0000-000000000000', _id, 'authenticated', 'authenticated', _email, '', now(),
             '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', _name), now(), now(), '', '', '', '');
-    if _role <> 'cliente' then
-      insert into public.user_roles (user_id, role) values (_id, _role) on conflict do nothing;
-    end if;
-    if _role = 'rrpp' then
-      update public.profiles set manager_id = _manager where id = _id;
-    end if;
+  else
+    update auth.users set encrypted_password = '' where id = _id and encrypted_password <> '';
+  end if;
+  if _role <> 'cliente' then
+    insert into public.user_roles (user_id, role) values (_id, _role) on conflict do nothing;
+  end if;
+  if _role = 'rrpp' then
+    update public.profiles set manager_id = _manager where id = _id;
   end if;
   return _id;
 end;
@@ -1844,5 +2033,5 @@ $$;
 
 revoke execute on function public.create_test_event(), public.reset_test_event(uuid), public.delete_test_event(uuid), public.test_door_burst(uuid, integer) from public, anon;
 grant execute on function public.create_test_event(), public.reset_test_event(uuid), public.delete_test_event(uuid), public.test_door_burst(uuid, integer) to authenticated, service_role;
-revoke execute on function private.is_test_user(), private.check_world(uuid), private.pickup_open(time, time), private.skip_test_mail(),
+revoke execute on function private.is_test_user(), private.is_test_profile(uuid), private.check_world(uuid), private.pickup_open(time, time), private.skip_test_mail(),
   private.test_account(text, text, public.app_role, uuid), private.test_name(integer), private.wipe_test_event(uuid), private.fill_test_event(uuid, uuid) from public;
