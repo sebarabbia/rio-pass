@@ -30,6 +30,12 @@ const ERRORS: Record<string, string> = {
   qr_no_anulable: 'Solo se pueden anular QR que no se usaron.',
 }
 
+/** En la fecha de prueba se escriben mails inventados: no se crean cuentas. */
+async function isTestEvent(supabase: Awaited<ReturnType<typeof createClient>>, eventId: string) {
+  const { data } = await supabase.from('events').select('is_test').eq('id', eventId).maybeSingle()
+  return data?.is_test ?? false
+}
+
 function revalidateInvitationPages(eventId: string) {
   revalidatePath(`/rrpp/${eventId}`)
   revalidatePath('/rrpp')
@@ -65,7 +71,7 @@ export async function issueInvitation(_prev: InvitationFormState, formData: Form
 
   // Sin cuenta con ese email: se le crea una (el QR se le asocia solo, por el email).
   let accountCreated = false
-  if (!data.user_id && data.holder_email) {
+  if (!data.user_id && data.holder_email && !(await isTestEvent(supabase, eventId))) {
     try {
       accountCreated = (await ensureAccount(supabase, { email: data.holder_email, full_name: name, phone: phone || null })).created
     } catch {

@@ -285,6 +285,8 @@ export type Database = {
       }
       events: {
         Row: {
+          is_test: boolean
+          service_fee_percent: number
           attendance_points: number
           capacity: number | null
           created_at: string
@@ -309,6 +311,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          is_test?: boolean
+          service_fee_percent?: number
           attendance_points?: number
           capacity?: number | null
           created_at?: string
@@ -332,6 +336,8 @@ export type Database = {
           venue?: string
         }
         Update: {
+          is_test?: boolean
+          service_fee_percent?: number
           attendance_points?: number
           capacity?: number | null
           created_at?: string
@@ -443,6 +449,7 @@ export type Database = {
       }
       order_items: {
         Row: {
+          service_fee: number
           id: number
           name: string
           order_id: string
@@ -453,6 +460,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          service_fee?: number
           id?: never
           name: string
           order_id: string
@@ -462,6 +470,7 @@ export type Database = {
           unit_price: number
         }
         Update: {
+          service_fee?: number
           id?: never
           name?: string
           order_id?: string
@@ -496,6 +505,7 @@ export type Database = {
       }
       orders: {
         Row: {
+          service_fee: number
           attention: string | null
           created_at: string
           currency: string
@@ -519,6 +529,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          service_fee?: number
           attention?: string | null
           created_at?: string
           currency?: string
@@ -541,6 +552,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          service_fee?: number
           attention?: string | null
           created_at?: string
           currency?: string
@@ -858,6 +870,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          is_test: boolean
           avatar_path: string | null
           created_at: string
           email: string | null
@@ -869,6 +882,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          is_test?: boolean
           avatar_path?: string | null
           created_at?: string
           email?: string | null
@@ -879,6 +893,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          is_test?: boolean
           avatar_path?: string | null
           created_at?: string
           email?: string | null
@@ -1130,6 +1145,53 @@ export type Database = {
           },
         ]
       }
+      rrpp_story_checks: {
+        Row: {
+          event_id: string
+          marked_at: string
+          marked_by: string | null
+          rrpp_id: string
+          story: number
+        }
+        ComputedFields: never
+        Insert: {
+          event_id: string
+          marked_at?: string
+          marked_by?: string | null
+          rrpp_id: string
+          story: number
+        }
+        Update: {
+          event_id?: string
+          marked_at?: string
+          marked_by?: string | null
+          rrpp_id?: string
+          story?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rrpp_story_checks_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rrpp_story_checks_marked_by_fkey"
+            columns: ["marked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rrpp_story_checks_rrpp_id_fkey"
+            columns: ["rrpp_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       seasons: {
         Row: {
           created_at: string
@@ -1160,6 +1222,8 @@ export type Database = {
       }
       ticket_types: {
         Row: {
+          friend_percent: number | null
+          sale_paused: boolean
           created_at: string
           currency: string
           description: string | null
@@ -1176,6 +1240,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          friend_percent?: number | null
+          sale_paused?: boolean
           created_at?: string
           currency?: string
           description?: string | null
@@ -1191,6 +1257,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          friend_percent?: number | null
+          sale_paused?: boolean
           created_at?: string
           currency?: string
           description?: string | null
@@ -1397,6 +1465,7 @@ export type Database = {
         Args: { _event_id: string; _redemption_id: string }
         Returns: Json
       }
+      create_test_event: { Args: never; Returns: string }
       create_ticket_order: {
         Args: {
           _buyer: string
@@ -1410,6 +1479,7 @@ export type Database = {
         Args: { _event_id: string; _value: string }
         Returns: Json
       }
+      delete_test_event: { Args: { _event_id: string }; Returns: undefined }
       door_report: { Args: { _event_id: string }; Returns: Json }
       door_scan: {
         Args: {
@@ -1460,6 +1530,7 @@ export type Database = {
           going: number
         }[]
       }
+      event_live_numbers: { Args: { _event_id: string }; Returns: Json }
       event_rrpp_board: {
         Args: { _event_id: string }
         Returns: {
@@ -1472,12 +1543,15 @@ export type Database = {
           manager_name: string | null
           phone: string | null
           rrpp_id: string
+          story_1: boolean
+          story_2: boolean
           used: number
         }[]
       }
       event_sales_summary: {
         Args: { _event_id: string }
         Returns: {
+          friends: number
           name: string
           on_sale: boolean
           price: number
@@ -1493,9 +1567,11 @@ export type Database = {
         Returns: {
           available: number | null
           description: string | null
+          friend_percent: number | null
           name: string
           on_sale: boolean
           price: number
+          service_fee_percent: number
           ticket_type_id: string
         }[]
       }
@@ -1654,6 +1730,7 @@ export type Database = {
         Args: { _change?: boolean; _event_id: string; _quantity: number; _rrpp_ids: string[] }
         Returns: number
       }
+      reset_test_event: { Args: { _event_id: string }; Returns: undefined }
       set_rrpp_access: {
         Args: {
           _enabled: boolean
@@ -1683,6 +1760,11 @@ export type Database = {
         }
         Returns: Json
       }
+      set_story_check: {
+        Args: { _done: boolean; _event_id: string; _rrpp_id: string; _story: number }
+        Returns: undefined
+      }
+      test_door_burst: { Args: { _count: number; _event_id: string }; Returns: number }
       validate_access: {
         Args: {
           _event_id: string

@@ -36,7 +36,7 @@ export type EventDashboard = {
   by_sector: DashboardSector[]
   by_day: DashboardDay[]
   /** Pedidos pagados, en pesos. */
-  revenue: { total: number; orders: number }
+  revenue: { total: number; fee: number; orders: number }
   revenue_by_day: { day: string; amount: number }[]
   /** Lecturas en la puerta (allowed = ingresos). */
   door: { allowed: number; rejected: number; qr: number; nfc: number }
@@ -122,7 +122,7 @@ function normalize(raw: Obj): EventDashboard {
       rrpp: num(d.rrpp),
       premio: num(d.premio),
     })),
-    revenue: { total: num(revenue.total), orders: num(revenue.orders) },
+    revenue: { total: num(revenue.total), fee: num(revenue.fee), orders: num(revenue.orders) },
     revenue_by_day: list(raw.revenue_by_day).map((d) => ({ day: str(d.day), amount: num(d.amount) })),
     door: { allowed: num(door.allowed), rejected: num(door.rejected), qr: num(door.qr), nfc: num(door.nfc) },
     entries_by_slot: list(raw.entries_by_slot).map((s) => ({ slot: str(s.slot), count: num(s.count) })),

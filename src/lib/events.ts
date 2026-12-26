@@ -6,14 +6,14 @@ import type { Tables } from '@/lib/database.types'
 
 export type PublicEvent = Pick<
   Tables<'events'>,
-  'id' | 'slug' | 'name' | 'description' | 'starts_at' | 'ends_at' | 'flyer_path' | 'flyer_square_path' | 'venue' | 'is_locked' | 'hint'
+  'id' | 'slug' | 'name' | 'description' | 'starts_at' | 'ends_at' | 'flyer_path' | 'flyer_square_path' | 'venue' | 'is_locked' | 'hint' | 'is_test'
 > & { sectors: string[]; going: number }
 
 // Los sectores salen de ticket_types: RLS solo deja ver los activos de eventos publicados.
 // Las fechas secretas (is_locked) llegan ya enmascaradas: el nombre real está en
 // event_secrets, que solo leen los organizadores.
 const PUBLIC_EVENT_COLUMNS =
-  'id, slug, name, description, starts_at, ends_at, flyer_path, flyer_square_path, venue, is_locked, hint, ticket_types(name, sort_order)'
+  'id, slug, name, description, starts_at, ends_at, flyer_path, flyer_square_path, venue, is_locked, hint, is_test, ticket_types(name, sort_order)'
 
 type EventWithTypes = Omit<PublicEvent, 'sectors' | 'going'> & { ticket_types: { name: string; sort_order: number }[] }
 
@@ -62,6 +62,7 @@ export async function getUpcomingEvents(): Promise<PublicEvent[]> {
     .from('events')
     .select(PUBLIC_EVENT_COLUMNS)
     .eq('status', 'publicado')
+    .eq('is_test', false)
     .gte('starts_at', upcomingSince())
     .order('starts_at', { ascending: true })
     .limit(24)

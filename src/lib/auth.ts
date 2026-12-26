@@ -14,6 +14,8 @@ export type CurrentUser = {
   phone: string | null
   createdAt: string | null
   roles: AppRole[]
+  /** Cuenta de la fecha de prueba: solo ve y toca esa fecha (ver la migración tickets_y_fecha_de_prueba). */
+  isTest: boolean
 }
 
 /**
@@ -29,7 +31,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!claims?.sub) return null
 
   const [{ data: profile }, { data: roles }] = await Promise.all([
-    supabase.from('profiles').select('full_name, phone, email, created_at').eq('id', claims.sub).maybeSingle(),
+    supabase.from('profiles').select('full_name, phone, email, created_at, is_test').eq('id', claims.sub).maybeSingle(),
     supabase.from('user_roles').select('role').eq('user_id', claims.sub),
   ])
 
@@ -40,6 +42,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     phone: profile?.phone ?? null,
     createdAt: profile?.created_at ?? null,
     roles: (roles ?? []).map((r) => r.role),
+    isTest: profile?.is_test ?? false,
   }
 })
 
