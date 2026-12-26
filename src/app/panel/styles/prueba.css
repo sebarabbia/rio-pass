@@ -1,0 +1,43 @@
+/* Panel · fecha de prueba (ver panel.css para los tokens). Todo bajo .pn */
+
+.pn .pn-test-line { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.pn .pn-test-end { justify-content: space-between; }
+
+/* ---------------------------------------------------------------- Entrar como */
+.pn .pn-test-roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pn .pn-test-role { display: grid; gap: 14px; justify-items: center; padding: 18px 14px; border: 1px solid var(--pn-line); border-radius: 10px; text-align: center; }
+.pn .pn-test-role h3 { font-size: 1rem; font-weight: 600; }
+.pn .pn-test-role .pn-actions { justify-content: center; }
+.pn .pn-test-qr { width: min(100%, 230px); }
+.pn .pn-test-qr svg { display: block; width: 100%; height: auto; }
+
+/* ---------------------------------------------------------------- Un QR tras otro, a pantalla completa */
+.pn .pn-qr-screen { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: #fff; color: var(--pn-ink); }
+.pn .pn-qr-screen[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.pn .pn-qr-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: calc(14px + env(safe-area-inset-top)) 20px 14px; border-bottom: 1px solid var(--pn-line); }
+.pn .pn-qr-kinds { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--pn-line-soft); }
+.pn .pn-qr-kinds button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 8px; background: none; color: var(--pn-gray); font: inherit; font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.pn .pn-qr-kinds button:hover { color: var(--pn-ink); }
+.pn .pn-qr-kinds button[aria-pressed='true'] { background: var(--pn-paper); color: var(--pn-ink); box-shadow: 0 1px 2px rgba(27, 38, 41, 0.18); }
+.pn .pn-qr-body { display: grid; align-content: center; justify-items: center; gap: 8px; padding: 12px 20px 24px; text-align: center; }
+.pn .pn-qr-big { position: relative; width: min(100%, 68dvh, 720px); }
+.pn .pn-qr-big svg { display: block; width: 100%; height: auto; }
+.pn .pn-qr-big.is-passed > div { opacity: 0.08; }
+.pn .pn-qr-big > p { position: absolute; inset: 0; display: grid; place-content: center; color: var(--pn-ok); font-size: clamp(2.5rem, 9vw, 5rem); font-weight: 700; }
+.pn .pn-qr-name { display: grid; }
+.pn .pn-qr-name strong { font-size: 1.375rem; font-weight: 600; line-height: 1.2; }
+.pn .pn-qr-name span { color: var(--pn-gray); }
+
+/* ---------------------------------------------------------------- En la lista de eventos */
+.pn .pn-test-card { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 20px; }
+.pn .pn-test-card .pn-panel-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 719px) {
+  .pn .pn-test-roles { grid-template-columns: minmax(0, 1fr); }
+  .pn .pn-test-role { grid-template-columns: minmax(0, 1fr) auto; justify-items: start; align-items: center; padding: 12px 14px; }
+  .pn .pn-test-role .pn-test-qr { grid-column: 1 / -1; justify-self: center; order: 1; }
+  .pn .pn-qr-bar { padding-inline: 12px; }
+  .pn .pn-qr-kinds { order: 1; flex: 1 0 100%; }
+  .pn .pn-qr-kinds button { flex: 1; min-height: 44px; padding: 0 4px; font-size: 0.8125rem; }
+  .pn .pn-qr-bar > .pn-btn { margin-left: auto; }
+}

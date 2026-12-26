@@ -53,11 +53,13 @@ returns boolean language sql stable security definer set search_path = '' as $$
   select private.is_test_user() or private.in_window(_start, _end)
 $$;
 
--- Las direcciones inventadas de la prueba nunca reciben mails.
+-- La fecha de prueba nunca manda mails, tampoco a quien pruebe con su cuenta de siempre.
 create function private.skip_test_mail()
-returns trigger language plpgsql set search_path = '' as $$
+returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  if lower(new.to_email) like '%@prueba.invalid' then
+  if lower(new.to_email) like '%@prueba.invalid'
+     or exists (select 1 from public.orders o join public.events e on e.id = o.event_id where o.id = new.order_id and e.is_test)
+     or exists (select 1 from public.tickets t join public.events e on e.id = t.event_id where t.id = new.ticket_id and e.is_test) then
     return null;
   end if;
   return new;
@@ -1728,7 +1730,7 @@ begin
 
   insert into public.tickets (event_id, holder_name, holder_email, kind, ticket_type_id, rrpp_id, issued_by, created_at)
   select _event_id, private.test_name(n * 11 + n / 29), 'invitado' || n || '@prueba.invalid', 'invitacion', _general,
-         _rrpp[1 + (n * n) % 8], _rrpp[1 + (n * n) % 8], now() - interval '2 hours' - ((n * 53) % 230) * interval '1 hour'
+         _rrpp[1 + n % 8], _rrpp[1 + n % 8], now() - interval '2 hours' - ((n * 53) % 230) * interval '1 hour'
   from generate_series(1, 1000) n;
   -- Cinco anuladas, para probar ese aviso en la puerta.
   insert into public.tickets (event_id, holder_name, holder_email, kind, ticket_type_id, rrpp_id, issued_by, status, created_at)

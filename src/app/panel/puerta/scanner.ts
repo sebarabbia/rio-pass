@@ -32,6 +32,7 @@ const FROZEN_MS = 2500
 const READER_WAIT_MS = 6000 // si ZXing no terminó de bajar en este tiempo, mientras tanto lee jsQR
 const HUNG_MS = 1500 // un lector que no contesta en este tiempo se deja de usar
 const REOPEN_MS = [0, 400, 1200] // reintentos al reabrir la cámara
+const STEP_MS = 400 // lo máximo que cuenta un cuadro como tiempo mirando: si tardó más, el lector estaba trabado
 
 const offCenter = (canvas: HTMLCanvasElement, x: number, y: number) => Math.hypot(x - canvas.width / 2, y - canvas.height / 2) / (canvas.width / 2)
 
@@ -82,8 +83,12 @@ async function nativeReader(): Promise<Decode | null> {
 }
 
 export type ScannerEvents = {
-  /** Los QR que se ven en este cuadro, el más centrado primero. Mientras no termina, no se analiza el siguiente. */
-  onCodes(codes: Sighting[]): Promise<void> | void
+  /**
+   * Los QR que se ven en este cuadro, el más centrado primero (o ninguno). Mientras no termina, no se
+   * analiza el siguiente. `watched`: cuánto pasó desde el cuadro anterior con la cámara mirando (0 si
+   * venía en pausa): así se sabe cuánto hace que un QR no está, y no cuánto hace que no se mira.
+   */
+  onCodes(codes: Sighting[], watched: number): Promise<void> | void
   /** Mientras devuelve false no se analiza la imagen (hay un cartel que atender). */
   active(): boolean
   onState(state: { torch: boolean | null; recovering: boolean }): void
@@ -252,9 +257,13 @@ export class Scanner {
     const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: false })
     if (!ctx) return
     let turn = 0
+    let last = 0 // cuándo se tomó el cuadro anterior; 0: venía en pausa
     while (session === this.session) {
       const v = this.video
       if (this.on.active() && v.readyState >= 2 && v.videoWidth && document.visibilityState === 'visible') {
+        const taken = performance.now()
+        const watched = last ? Math.min(taken - last, STEP_MS) : 0
+        last = taken
         try {
           // El cuadrado del centro, que es lo que se ve en pantalla.
           const side = Math.min(v.videoWidth, v.videoHeight)
@@ -268,11 +277,11 @@ export class Scanner {
           const codes = await this.inTime(decode(canvas, ctx), () => {
             if (decode === native) this.readers.native = null
           })
-          if (codes.length && session === this.session) await this.on.onCodes(codes.sort((a, b) => a.off - b.off))
+          if (session === this.session) await this.on.onCodes(codes.sort((a, b) => a.off - b.off), watched)
         } catch {
           /* cuadro ilegible: se sigue */
         }
-      }
+      } else last = 0
       await new Promise((r) => setTimeout(r, PAUSE_MS))
     }
   }

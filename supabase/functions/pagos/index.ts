@@ -14,6 +14,9 @@
 // (apply_mp_payment, idempotente). Las credenciales viven solo en los secretos de
 // Supabase: MP_ACCESS_TOKEN y MP_WEBHOOK_SECRET, y MP_TEST_MODE=true mientras se usan
 // credenciales de prueba (+ SITE_URL opcional).
+//
+// La fecha de prueba (events.is_test) nunca toca Mercado Pago: el pago y la devolución se simulan.
+// Qué fecha es de prueba lo dice siempre la base, nunca lo que manda el navegador.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -91,6 +94,40 @@ async function applyPayment(paymentId: string | number) {
     throw new AppError('db_error', 500)
   }
   return { payment, result: data as Record<string, unknown> }
+}
+
+// ---------------------------------------------------------------- Fecha de prueba
+
+const TEST_PAYMENT = 'prueba-'
+
+/** ¿Es la fecha de prueba? Ante cualquier duda (o si la base todavía no tiene la columna), no lo es. */
+async function isTestEvent(eventId: string | null) {
+  if (!eventId) return false
+  const { data } = await admin.from('events').select('is_test').eq('id', eventId).maybeSingle()
+  return data?.is_test === true
+}
+
+/** Aplica en la base un pago (o su devolución) inventado. Solo para pedidos de la fecha de prueba. */
+async function applyTestPayment(orderId: string, status: 'approved' | 'refunded', total: number) {
+  const now = new Date().toISOString()
+  const { data, error } = await admin.rpc('apply_mp_payment', {
+    _payment: {
+      id: `${TEST_PAYMENT}${orderId}`,
+      status,
+      status_detail: status === 'approved' ? 'accredited' : 'refunded',
+      external_reference: orderId,
+      transaction_amount: total,
+      transaction_amount_refunded: status === 'refunded' ? total : 0,
+      currency_id: 'ARS',
+      date_approved: now,
+      date_last_updated: now,
+    },
+  })
+  const expected = status === 'approved' ? 'pagado' : 'reembolsado'
+  if (error || (data as { order_status?: string } | null)?.order_status !== expected) {
+    console.error('pago de prueba', status, error ?? data)
+    throw new AppError('db_error', 500)
+  }
 }
 
 /** "2027-01-15T23:30:00.000-03:00" (formato que pide Mercado Pago para las fechas de la preferencia). */
@@ -188,6 +225,9 @@ type OrderDraft = {
   order_id: string
   total: number
   discount: number
+  /** Total del cargo por servicio (ya sumado en total). */
+  service_fee?: number
+  is_test?: boolean
   expires_at: string
   event_name: string
   buyer_email: string | null
@@ -195,15 +235,51 @@ type OrderDraft = {
   items: { ticket_type_id: string; name: string; quantity: number; unit_price: number }[]
 }
 
-async function checkout(user: { id: string; isOrganizer: boolean }, eventId: unknown, items: unknown, redemptionId: unknown) {
-  if (!MP_TOKEN) throw new AppError('mp_no_configurado', 503)
+const inCents = (amount: unknown) => Math.round(Number(amount) * 100)
+
+/** Lo que se le pide a Mercado Pago: una línea por entrada y el cargo por servicio aparte. */
+function preferenceItems(order: OrderDraft) {
+  const lines = order.items.map((i) => ({
+    id: i.ticket_type_id,
+    title: `${order.event_name} · ${i.name}`.slice(0, 250),
+    description: `Entrada digital con QR para ${order.event_name}`.slice(0, 250),
+    category_id: 'tickets',
+    quantity: i.quantity,
+    unit_price: Number(i.unit_price),
+    currency_id: 'ARS',
+  }))
+  const fee = Number(order.service_fee ?? 0)
+  if (fee > 0) {
+    lines.push({
+      id: 'cargo-por-servicio',
+      title: 'Cargo por servicio',
+      description: `Cargo por servicio de ${order.event_name}`.slice(0, 250),
+      category_id: 'services',
+      quantity: 1,
+      unit_price: fee,
+      currency_id: 'ARS',
+    })
+  }
+  return lines
+}
+
+/** Libera la reserva al toque (no 15 minutos después). */
+async function releaseOrder(order: OrderDraft) {
+  await admin.from('orders').update({ status: 'cancelado' }).eq('id', order.order_id).eq('status', 'pendiente')
+  await expirePreferences(order.superseded_preferences ?? [])
+}
+
+async function checkout(user: { id: string; isOrganizer: boolean }, eventId: unknown, items: unknown, redemptionId: unknown, expectedTotal: unknown) {
   if (typeof eventId !== 'string' || !UUID_RE.test(eventId) || !Array.isArray(items)) throw new AppError('pedido_vacio')
   // Canje de descuento RIO REWARDS (opcional): la base valida que sea de esta persona y que no se haya usado.
   if (redemptionId != null && (typeof redemptionId !== 'string' || !UUID_RE.test(redemptionId))) throw new AppError('descuento_no_disponible')
 
+  const testEvent = await isTestEvent(eventId)
+  if (!testEvent && !MP_TOKEN) throw new AppError('mp_no_configurado', 503)
+
   // Las tarjetas de prueba son públicas: en modo prueba solo compra un organizador, para que
   // nadie se lleve un QR válido sin pagar. El resto ve que la venta todavía no está habilitada.
-  const testMode = await isTestMode()
+  const testMode = !testEvent && (await isTestMode())
   if (testMode && !user.isOrganizer) throw new AppError('mp_no_configurado', 503)
 
   const { data, error } = await admin.rpc('create_ticket_order', {
@@ -215,18 +291,30 @@ async function checkout(user: { id: string; isOrganizer: boolean }, eventId: unk
   if (error) throw new AppError(error.message?.match(/^[a-z_]+$/) ? error.message : 'pedido_invalido')
   const order = data as OrderDraft
 
+  // Nunca se cobra algo distinto de lo que vio la persona en la pantalla.
+  if (expectedTotal != null && inCents(expectedTotal) !== inCents(order.total)) {
+    await releaseOrder(order)
+    throw new AppError(redemptionId && !(Number(order.discount) > 0) ? 'descuento_no_disponible' : 'precio_cambio', 409)
+  }
+
+  if (testEvent && order.is_test !== true) {
+    await releaseOrder(order)
+    throw new AppError('pedido_invalido', 500)
+  }
+  if (order.is_test === true) {
+    try {
+      await applyTestPayment(order.order_id, 'approved', Number(order.total))
+    } catch (err) {
+      await releaseOrder(order)
+      throw err
+    }
+    return { order_id: order.order_id, init_point: `${SITE_URL}/compra/${order.order_id}?pago=1`, discount: Number(order.discount), is_test: true }
+  }
+
   const back = `${SITE_URL}/compra/${order.order_id}?pago=1`
   const [firstName, ...lastName] = (order.buyer_name ?? '').trim().split(/\s+/)
   const preference = {
-    items: order.items.map((i) => ({
-      id: i.ticket_type_id,
-      title: `${order.event_name} · ${i.name}`.slice(0, 250),
-      description: `Entrada digital con QR para ${order.event_name}`.slice(0, 250),
-      category_id: 'tickets',
-      quantity: i.quantity,
-      unit_price: Number(i.unit_price),
-      currency_id: 'ARS',
-    })),
+    items: preferenceItems(order),
     // En modo prueba el comprador tiene que ser un usuario de prueba: no se manda el email real.
     ...(testMode
       ? {}
@@ -247,6 +335,13 @@ async function checkout(user: { id: string; isOrganizer: boolean }, eventId: unk
     metadata: { order_id: order.order_id },
   }
 
+  // Las líneas tienen que sumar lo que se espera cobrar: con otro monto, el pago no emite los QR.
+  if (preference.items.reduce((sum, i) => sum + inCents(i.unit_price) * i.quantity, 0) !== inCents(order.total)) {
+    console.error('Las líneas no suman el total', order.order_id)
+    await releaseOrder(order)
+    throw new AppError('pedido_invalido', 500)
+  }
+
   let created: { id: string; init_point: string }
   try {
     created = await mp<{ id: string; init_point: string }>('/checkout/preferences', {
@@ -255,9 +350,7 @@ async function checkout(user: { id: string; isOrganizer: boolean }, eventId: unk
       body: JSON.stringify(preference),
     })
   } catch (err) {
-    // Si Mercado Pago no creó el pago, se libera la reserva al toque (no 15 minutos después).
-    await admin.from('orders').update({ status: 'cancelado' }).eq('id', order.order_id).eq('status', 'pendiente')
-    await expirePreferences(order.superseded_preferences ?? [])
+    await releaseOrder(order) // Mercado Pago no creó el pago
     throw err
   }
   // Con dos compras casi a la vez, la otra pudo cancelar este pedido mientras respondía Mercado
@@ -292,7 +385,7 @@ async function expirePreferences(ids: string[]) {
 
 async function loadOrder(orderId: unknown, user: { id: string; isOrganizer: boolean }) {
   if (typeof orderId !== 'string' || !UUID_RE.test(orderId)) throw new AppError('pedido_inexistente', 404)
-  const { data: order } = await admin.from('orders').select('id, user_id, status').eq('id', orderId).maybeSingle()
+  const { data: order } = await admin.from('orders').select('id, user_id, status, event_id, total').eq('id', orderId).maybeSingle()
   if (!order || (order.user_id !== user.id && !user.isOrganizer)) throw new AppError('pedido_inexistente', 404)
   return order
 }
@@ -323,6 +416,8 @@ async function reconcile() {
 
 async function sync(user: { id: string; isOrganizer: boolean }, orderId: unknown, paymentId: unknown) {
   const order = await loadOrder(orderId, user)
+  // En la fecha de prueba no hay nada que preguntarle a Mercado Pago.
+  if (await isTestEvent(order.event_id)) return { order_status: order.status }
   if (typeof paymentId === 'string' && /^\d+$/.test(paymentId)) {
     const payment = await mp<MpPayment>(`/v1/payments/${paymentId}`)
     // El pago tiene que ser de este pedido (no se puede aplicar uno ajeno).
@@ -343,9 +438,16 @@ async function refund(user: { id: string; isOrganizer: boolean }, orderId: unkno
     .eq('order_id', order.id)
     .eq('status', 'aprobado')
   if (!payments?.length) throw new AppError('sin_pago_aprobado')
+  const testEvent = await isTestEvent(order.event_id)
   // Se devuelven todos los pagos aprobados del pedido (si hubo un pago duplicado, también).
   for (const { provider_payment_id: paymentId } of payments) {
     if (!paymentId) continue
+    if (paymentId.startsWith(TEST_PAYMENT)) {
+      // Un pago inventado solo existe en la fecha de prueba: a Mercado Pago no se le pregunta nunca por él.
+      if (!testEvent || paymentId !== `${TEST_PAYMENT}${order.id}`) throw new AppError('sin_pago_aprobado')
+      await applyTestPayment(order.id, 'refunded', Number(order.total))
+      continue
+    }
     await mp(`/v1/payments/${paymentId}/refunds`, {
       method: 'POST',
       headers: { 'X-Idempotency-Key': `refund-${paymentId}` },
@@ -380,13 +482,16 @@ async function transfer(userId: string, ticketId: unknown, emailRaw: unknown, na
   // Antes de crear una cuenta, se verifica que la entrada sea suya y se pueda pasar.
   const { data: ticket } = await admin
     .from('tickets')
-    .select('id, user_id, kind, status, order_id, events(starts_at)')
+    .select('id, user_id, kind, status, order_id, event_id, events(starts_at)')
     .eq('id', ticketId)
     .maybeSingle()
   if (!ticket || ticket.user_id !== userId || ticket.kind !== 'entrada' || !ticket.order_id) throw new AppError('entrada_no_transferible')
   if (ticket.status !== 'valido') throw new AppError('entrada_no_valida')
   const startsAt = (ticket.events as { starts_at?: string } | null)?.starts_at
   if (!startsAt || new Date(startsAt).getTime() < Date.now() - 6 * 60 * 60 * 1000) throw new AppError('evento_pasado')
+
+  // Una entrada de prueba no se le pasa a nadie: le crearía una cuenta y le llegaría un QR que no sirve.
+  if (await isTestEvent(ticket.event_id)) throw new AppError('entrada_no_transferible')
 
   await ensureAccount(email)
   const { error } = await admin.rpc('transfer_ticket', { _ticket_id: ticketId, _from: userId, _to_email: email, _to_name: name })
@@ -422,7 +527,7 @@ Deno.serve(async (req) => {
           test_token: MP_TOKEN ? await isTestSeller() : null,
         })
       case 'checkout':
-        return json(await checkout(user, body.event_id, body.items, body.redemption_id))
+        return json(await checkout(user, body.event_id, body.items, body.redemption_id, body.expected_total))
       case 'sync':
         return json(await sync(user, body.order_id, body.payment_id))
       case 'refund':

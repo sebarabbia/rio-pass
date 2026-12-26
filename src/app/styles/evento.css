@@ -32,6 +32,7 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
+.ev-test { margin-bottom: 10px; padding: 3px 10px; border: 1px solid var(--sand); border-radius: 6px; color: var(--sand); font-size: 0.875rem; font-weight: 600; line-height: 1.35; }
 .ev-when { margin-top: 12px; color: var(--sand); font-size: 1.05rem; font-weight: 600; line-height: 1.35; }
 .ev-venue { display: inline-block; padding: 11px 0; color: var(--text-2); line-height: 1.35; text-decoration: none; }
 .ev-venue svg, .ev-link svg { flex: none; width: auto; height: 18px; color: var(--sand); }
@@ -109,14 +110,23 @@
   border-bottom: 1px solid var(--tk-line);
 }
 .tk-row:has(.tk-desc) { grid-template-areas: 'name price qty' 'desc desc desc'; }
+/* Con cargo por servicio: va pegado abajo del precio, y el alto que sobra por los botones queda después. */
+.tk-row:has(.tk-fee) { grid-template-areas: 'name price qty' 'fee fee qty'; grid-template-rows: auto 1fr; align-items: baseline; }
+.tk-row:has(.tk-fee):has(.tk-desc) { grid-template-areas: 'name price qty' 'fee fee qty' 'desc desc desc'; grid-template-rows: auto 1fr auto; }
 .tk-name { grid-area: name; min-width: 0; }
 .tk-name h3 { font-family: var(--serif); font-size: 1.35rem; font-weight: 700; line-height: 1.05; font-variant-numeric: lining-nums; overflow-wrap: break-word; }
 .tk-left { margin-top: 3px; color: #8a4b12; font-size: 0.8125rem; font-weight: 700; line-height: 1.3; }
 .tk-desc { grid-area: desc; margin-top: 8px; color: var(--tk-muted); font-size: 0.875rem; line-height: 1.4; overflow-wrap: anywhere; }
-.tk-price { grid-area: price; font-size: 0.95rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
-.tk-off { grid-area: qty; color: var(--tk-muted); font-size: 0.875rem; font-weight: 600; line-height: 1.25; text-align: center; }
+.tk-price { grid-area: price; justify-self: end; font-size: 0.95rem; font-weight: 700; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tk-off { grid-area: qty; align-self: center; color: var(--tk-muted); font-size: 0.875rem; font-weight: 600; line-height: 1.25; text-align: center; }
+.tk-fee { grid-area: fee; margin-top: 2px; color: var(--tk-muted); font-size: 0.8125rem; line-height: 1.35; text-align: right; font-variant-numeric: tabular-nums; }
+/* El amigo va pegado a su entrada: una sola línea abajo de los dos. */
+.tk-row.has-friend { border-bottom: 0; }
+.tk-row.is-friend { padding-top: 0; }
+.tk-row.is-friend .tk-desc { margin-top: 2px; text-wrap: balance; }
+.tk-name h4 { margin: 0; font-size: 1rem; font-weight: 700; line-height: 1.2; }
 .tk-row.is-off :is(.tk-name, .tk-price) { color: var(--tk-muted); }
-.tk-qty { grid-area: qty; justify-self: end; display: flex; align-items: center; border: 1px solid rgba(31, 43, 46, 0.4); border-radius: 8px; }
+.tk-qty { grid-area: qty; align-self: center; justify-self: end; display: flex; align-items: center; border: 1px solid rgba(31, 43, 46, 0.4); border-radius: 8px; }
 .tk-qty button { width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--bone-ink); font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; touch-action: manipulation; }
 .tk-qty button[aria-disabled='true'] { opacity: 0.3; cursor: default; }
 .tk-qty output { min-width: 28px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
@@ -168,8 +178,9 @@
 
 @media (min-width: 560px) {
   .tk { padding: 24px; }
-  .tk-cols, .tk-row { grid-template-columns: minmax(0, 1fr) 6.5rem 7.5rem; column-gap: 16px; }
+  .tk-cols, .tk-row { grid-template-columns: minmax(0, 1fr) 11.5rem 7.5rem; column-gap: 16px; }
   .tk-row:has(.tk-desc) { grid-template-areas: 'name price qty' 'desc price qty'; }
+  .tk-row:has(.tk-fee):has(.tk-desc) { grid-template-areas: 'name price qty' 'desc fee qty'; grid-template-rows: auto 1fr; }
   .tk-name h3 { font-size: 1.5rem; }
   .tk-desc { margin-top: 4px; }
   .tk-price { font-size: 1.05rem; }
@@ -187,6 +198,8 @@
   .tk-list { margin-top: 0; border-top: 1px solid var(--bone-ink); }
   .tk-row { grid-template-columns: minmax(0, 1fr) 7.5rem; grid-template-areas: 'name name' 'price qty'; row-gap: 4px; }
   .tk-row:has(.tk-desc) { grid-template-areas: 'name name' 'desc desc' 'price qty'; }
+  .tk-row:has(.tk-fee) { grid-template-areas: 'name name' 'price qty' 'fee qty'; grid-template-rows: auto auto 1fr; }
+  .tk-row:has(.tk-fee):has(.tk-desc) { grid-template-areas: 'name name' 'desc desc' 'price qty' 'fee qty'; grid-template-rows: auto auto auto 1fr; }
   .tk-desc { margin-top: 0; }
-  .tk-price { text-align: left; }
+  .tk-price, .tk-fee { justify-self: start; text-align: left; }
 }

@@ -33,6 +33,7 @@ async function RrppHome() {
       .from('events')
       .select('id, name, starts_at, is_locked, flyer_path, flyer_square_path')
       .eq('status', 'publicado')
+      .eq('is_test', user.isTest)
       .gte('starts_at', upcomingSince())
       .order('starts_at', { ascending: true }),
     supabase.rpc('rrpp_event_status'),

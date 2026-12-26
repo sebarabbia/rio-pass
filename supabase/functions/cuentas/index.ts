@@ -2,6 +2,7 @@
 // Crea cuentas sin contraseña para que cada QR quede asociado a una persona:
 //  - action "ensure": un RRPP u organizador regala un QR a un email sin cuenta.
 //  - action "bulk_rrpp": un organizador da de alta RRPP en masa (con su responsable).
+//  - action "test_link": un organizador entra como una de las cuentas de la fecha de prueba.
 // La persona después activa su cuenta eligiendo contraseña en /activar.
 // Usa la clave de servicio (solo existe acá, nunca en el navegador) y verifica
 // por dentro quién llama y con qué perfil.
@@ -17,6 +18,12 @@ const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_RE = /^[+\d][\d\s()-]{5,29}$/
 const MAX_BULK = 60
+/** Las únicas cuentas a las que se puede entrar con un link: las inventa create_test_event. */
+const TEST_EMAILS = new Map([
+  ['rrpp', 'rrpp@prueba.invalid'],
+  ['puerta', 'puerta@prueba.invalid'],
+  ['cliente', 'cliente@prueba.invalid'],
+])
 
 type Person = { email: string; full_name?: string; phone?: string | null }
 type RowResult = { email: string; status: 'creado' | 'actualizado' | 'ya_era_rrpp' | 'otro_perfil' | 'error'; detail?: string }
@@ -75,6 +82,18 @@ async function makeRrpp(db: SupabaseClient, person: Person, managerId: string): 
   }
 }
 
+/** Link de ingreso de un solo uso (solo su código) para una cuenta de prueba. Null si esa cuenta no existe o no es de prueba. */
+async function testLink(db: SupabaseClient, email: string): Promise<string | null> {
+  // Si la cuenta no existiera, generateLink la crearía: primero se comprueba en la base.
+  const { data: profile } = await db.from('profiles').select('id, is_test').eq('email', email).eq('is_test', true).maybeSingle()
+  if (!profile?.is_test) return null
+  const { data: found } = await db.auth.admin.getUserById(profile.id)
+  if (found?.user?.email !== email) return null
+  const { data, error } = await db.auth.admin.generateLink({ type: 'magiclink', email })
+  if (error || data.user?.id !== profile.id) return null
+  return data.properties.hashed_token
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'metodo' }, 405)
 
@@ -88,7 +107,7 @@ Deno.serve(async (req) => {
   const isOrga = (roles ?? []).some((r) => r.role === 'organizador')
   const isRrpp = (roles ?? []).some((r) => r.role === 'rrpp')
 
-  let body: { action?: string; person?: Person; people?: Person[]; manager_id?: string }
+  let body: { action?: string; person?: Person; people?: Person[]; manager_id?: string; role?: string }
   try {
     body = await req.json()
   } catch {
@@ -117,6 +136,14 @@ Deno.serve(async (req) => {
       results.push(...(await Promise.all(people.slice(i, i + 6).map((p) => makeRrpp(admin, p, managerId)))))
     }
     return json({ results })
+  }
+
+  if (body.action === 'test_link') {
+    if (!isOrga) return json({ error: 'sin_permiso' }, 403)
+    const email = TEST_EMAILS.get(String(body.role))
+    if (!email) return json({ error: 'rol_invalido' }, 400)
+    const token_hash = await testLink(admin, email)
+    return token_hash ? json({ token_hash }) : json({ error: 'sin_cuenta_de_prueba' }, 404)
   }
 
   return json({ error: 'accion_invalida' }, 400)

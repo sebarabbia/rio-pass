@@ -6,6 +6,7 @@ import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { PanelLoading } from '@/app/panel/_components/PanelLoading'
 import { getOrganizers } from '@/lib/organizer'
 import { requireStaff } from '@/lib/panel'
+import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { removeRrpp, setRrppManager } from './actions'
 import { BulkRrppForm } from './BulkRrppForm'
@@ -42,6 +43,7 @@ async function RrppDirectory({ searchParams }: Props) {
       .from('profiles')
       .select('id, user_roles!user_roles_user_id_fkey!inner(role)', { count: 'exact', head: true })
       .eq('user_roles.role', 'rrpp')
+      .eq('is_test', false)
       .eq('manager_id', me.id)
     if (mine === 0) view = 'todos'
   }
@@ -49,6 +51,8 @@ async function RrppDirectory({ searchParams }: Props) {
     .from('profiles')
     .select('id, full_name, email, phone, manager_id, user_roles!user_roles_user_id_fkey!inner(role)')
     .eq('user_roles.role', 'rrpp')
+    // Los RRPP de la fecha de prueba se ven solo en esa fecha.
+    .eq('is_test', false)
     .order('full_name')
     .limit(LIMIT)
   if (view === 'mios') query = query.eq('manager_id', me.id)
@@ -56,10 +60,15 @@ async function RrppDirectory({ searchParams }: Props) {
   else if (view !== 'todos') query = query.eq('manager_id', view)
   if (q) query = query.or(`full_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`)
 
-  const [{ data: rrpps, error }, organizers, { count: total }] = await Promise.all([
+  const [{ data: rrpps, error }, organizers, { count: total }, origin] = await Promise.all([
     query,
     getOrganizers(supabase),
-    supabase.from('user_roles').select('user_id', { count: 'exact', head: true }).eq('role', 'rrpp'),
+    supabase
+      .from('profiles')
+      .select('id, user_roles!user_roles_user_id_fkey!inner(role)', { count: 'exact', head: true })
+      .eq('user_roles.role', 'rrpp')
+      .eq('is_test', false),
+    getOrigin(),
   ])
   const orgName = new Map(organizers.map((o) => [o.id, o.name]))
   const listTitle =
@@ -220,9 +229,10 @@ async function RrppDirectory({ searchParams }: Props) {
 
       <p className="pn-muted pn-small">
         ¿Alguien no puede entrar? Pasale este link para que elija su contraseña:{' '}
-        <Link href="/activar" className="pn-link">
+        {/* Con el sitio entero: es para mandárselo, y desde el panel la dirección puede ser otra. */}
+        <a href={`${origin}/activar`} className="pn-link">
           /activar
-        </Link>
+        </a>
       </p>
     </>
   )

@@ -8,7 +8,7 @@ export const REDEMPTIONS_LIMIT = 200
 
 // Hay tres relaciones con profiles: cada una se pide por el nombre de su clave.
 const COLUMNS =
-  'id, user_id, kind, name, points, status, parent_id, created_at, delivered_at, used_at, cancelled_at, events(name), tickets(status), person:profiles!reward_redemptions_user_id_fkey(full_name, email), deliverer:profiles!reward_redemptions_delivered_by_fkey(full_name), canceller:profiles!reward_redemptions_cancelled_by_fkey(full_name)'
+  'id, user_id, kind, name, points, status, parent_id, created_at, delivered_at, used_at, cancelled_at, events(name), tickets(status), person:profiles!reward_redemptions_user_id_fkey!inner(full_name, email), deliverer:profiles!reward_redemptions_delivered_by_fkey(full_name), canceller:profiles!reward_redemptions_cancelled_by_fkey(full_name)'
 
 type Result = { rows: Redemption[]; total: number; error: string | null }
 
@@ -22,7 +22,8 @@ export async function getRedemptions({ userId, status }: { userId?: string; stat
     // La caja y su premio se crean en el mismo instante: primero la caja.
     .order('parent_id', { ascending: true, nullsFirst: true })
     .limit(REDEMPTIONS_LIMIT)
-  if (userId) query = query.eq('user_id', userId)
+  // En la lista de todos no van los de la fecha de prueba.
+  query = userId ? query.eq('user_id', userId) : query.eq('person.is_test', false)
   if (status) query = query.eq('status', status)
   const { data, error, count } = await query
   if (error) return { rows: [], total: 0, error: error.message }

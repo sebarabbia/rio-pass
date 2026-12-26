@@ -37,7 +37,7 @@ export async function saveEvent(_prev: EventFormState, formData: FormData): Prom
   const endTime = String(formData.get('endTime') ?? '')
   const venue = String(formData.get('venue') ?? '').trim().replace(/\s+/g, ' ')
   const description = String(formData.get('description') ?? '').trim()
-  // Los sectores solo vienen al crear (después se manejan en la pestaña Sectores).
+  // Los tickets solo vienen al crear (después se manejan en la pestaña Tickets).
   const sectors = id ? null : readSectorNames(formData.getAll('sector'))
   const quota = Number(formData.get('quota'))
   const capRaw = String(formData.get('cap') ?? '').trim()

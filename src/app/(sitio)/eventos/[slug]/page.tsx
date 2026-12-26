@@ -24,7 +24,8 @@ export async function generateMetadata({ params }: PageProps<'/eventos/[slug]'>)
       description: event.hint ? `Pista: ${event.hint} ${when}` : `Se revela pronto. ${when}`,
     }
   }
-  return { title: event.name, description: when }
+  // La fecha de prueba se abre solo con el link: no tiene que aparecer en Google.
+  return { title: event.name, description: when, ...(event.is_test && { robots: { index: false, follow: false } }) }
 }
 
 export default function EventPage({ params }: PageProps<'/eventos/[slug]'>) {
@@ -73,10 +74,13 @@ async function TicketSales({ event }: { event: PublicEvent }) {
 
   const [pointsPerTicket, discounts, adjusted] = await Promise.all([
     // Sin las reglas se puede comprar igual: solo no se muestra cuántos puntos suma.
-    getPointsRules().then(
-      (rules) => rules.compra,
-      () => 0,
-    ),
+    // La fecha de prueba no da puntos.
+    event.is_test
+      ? 0
+      : getPointsRules().then(
+          (rules) => rules.compra,
+          () => 0,
+        ),
     user ? getMyDiscounts(event.id) : [],
     user ? withMyReservation(offer, event.id, user.id) : offer,
   ])

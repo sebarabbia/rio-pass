@@ -4,7 +4,8 @@
 /** `cid`: cómo se llama su imagen adentro del mail. */
 export type TicketView = { code: string; cid: string; position: number | null; sector: string | null; holder: string | null }
 export type EventView = { name: string; starts_at: string; venue: string }
-export type OrderView = { id: string; number: string; total: number; count: number }
+/** `lines`: lo que se compró. `fee`: el cargo por servicio de toda la compra (ya está en `total`). */
+export type OrderView = { id: string; number: string; total: number; count: number; fee: number; lines: { name: string; quantity: number; unit_price: number }[] }
 export type Mail = { subject: string; html: string; text: string }
 
 const TZ = 'America/Argentina/Buenos_Aires'
@@ -61,6 +62,21 @@ function facts(rows: [label: string, value: string, href?: string][]) {
     .join('')}</table>`
 }
 
+/** El detalle de la compra: cada línea, el cargo por servicio y el total. */
+const orderRows = (o: OrderView): [string, string][] => [
+  ...o.lines.map((l): [string, string] => [`${l.quantity} × ${l.name}`, money.format(l.unit_price * l.quantity)]),
+  ...(o.fee > 0 ? [['Cargo por servicio', money.format(o.fee)] as [string, string]] : []),
+]
+function receipt(o: OrderView, totalLabel: string) {
+  const cell = 'padding:7px 0;border-bottom:1px solid #d9dddb;'
+  const rows = orderRows(o).map(
+    ([k, v]) =>
+      `<tr><td style="${cell}padding-right:12px;${FONT}font-size:15px;line-height:1.35;color:#1f2b2e;" valign="top">${esc(k)}</td><td align="right" style="${cell}${FONT}font-size:15px;color:#1f2b2e;white-space:nowrap;" valign="top">${esc(v)}</td></tr>`,
+  )
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">${rows.join('')}<tr><td style="padding:9px 12px 0 0;${FONT}font-size:16px;font-weight:bold;color:#1f2b2e;">${esc(totalLabel)}</td><td align="right" style="padding:9px 0 0;${FONT}font-size:18px;font-weight:bold;color:#1f2b2e;white-space:nowrap;">${esc(money.format(o.total))}</td></tr></table>`
+}
+const receiptText = (o: OrderView, totalLabel: string) => [...orderRows(o), [totalLabel, money.format(o.total)]].map(([k, v]) => `${k}: ${v}`).join('\n')
+
 const label = (t: TicketView, total: number) => (t.position && total > 1 ? `Entrada ${t.position} de ${total}` : 'Tu entrada')
 
 /** El QR va adentro del mail, así se ve sin conexión. Si la app de mail no muestra la imagen (Gmail lo hace
@@ -83,7 +99,8 @@ export function purchaseMail(site: string, event: EventView, order: OrderView, t
   const html = layout(
     title,
     p(`Confirmamos tu compra para <strong>${esc(event.name)}</strong>. ${many ? 'Acá tenés un QR por cada entrada.' : 'Este es tu QR para entrar.'}`) +
-      facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)], ['Compra', order.number], ['Total', money.format(order.total)]]) +
+      facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)], ['Compra', order.number]]) +
+      receipt(order, 'Total') +
       tickets.map((t) => ticketBlock(t, order.count, site)).join('') +
       small(RULES) +
       small(
@@ -92,7 +109,8 @@ export function purchaseMail(site: string, event: EventView, order: OrderView, t
   )
   const text = [
     `Confirmamos tu compra para ${event.name}.`,
-    `${when(event)}\n${event.venue}\nCompra ${order.number} - Total ${money.format(order.total)}`,
+    `${when(event)}\n${event.venue}\nCompra ${order.number}`,
+    receiptText(order, 'Total'),
     ...tickets.map((t) => `${label(t, order.count)}${t.sector ? ` (${t.sector})` : ''}: ${site}/qr/${t.code}`),
     RULES,
     `Ver en tu cuenta: ${site}/compra/${order.id}`,
@@ -126,10 +144,11 @@ export function refundMail(event: EventView, order: OrderView, method: string | 
   const html = layout(
     'Te devolvimos la compra',
     p(`Devolvimos el pago de tu compra para <strong>${esc(event.name)}</strong>. Los QR de esa compra ya no sirven para entrar.`) +
-      facts([['Compra', order.number], ['Monto', money.format(order.total)]]) +
+      facts([['Compra', order.number]]) +
+      receipt(order, 'Total devuelto') +
       p(how),
   )
-  const text = `Devolvimos el pago de tu compra para ${event.name}. Los QR de esa compra ya no sirven para entrar.\n\nCompra ${order.number} - ${money.format(order.total)}\n\n${how}`
+  const text = `Devolvimos el pago de tu compra para ${event.name}. Los QR de esa compra ya no sirven para entrar.\n\nCompra ${order.number}\n${receiptText(order, 'Total devuelto')}\n\n${how}`
   return { subject: oneLine(`Te devolvimos tu compra para ${event.name}`), html, text }
 }
 

@@ -2,24 +2,18 @@
 
 import { Link } from '@/components/Link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState, useTransition } from 'react'
+import { Fragment, useEffect, useState, useTransition } from 'react'
 import { buyTickets } from '@/actions/sales'
 import { formatMoney } from '@/lib/format'
 import { formatPoints, type Discount } from '@/lib/rewards-shared'
 import type { OfferItem } from '@/lib/sales'
+import { friendPrice, MAX_PER_ORDER, quote, serviceFee } from '@/lib/sales-shared'
 import { INSTAGRAM } from '@/lib/venue'
 
-const MAX = 6
+const MAX = MAX_PER_ORDER
 
-/**
- * Cuánto descuenta un canje sobre la entrada más cara. Tiene que dar lo mismo que
- * create_ticket_order en la base: redondeado a pesos y, si es 0 o no deja precio, no aplica.
- * Se calcula en centavos para no arrastrar decimales.
- */
-function discountFor(price: number, percent: number) {
-  const amount = Math.round((Math.round(price * 100) * percent) / 10_000)
-  return amount > 0 && amount < price ? amount : 0
-}
+/** Los tickets amigo se guardan junto a las entradas, con su propia clave. */
+const friendKey = (ticketTypeId: string) => `amigo:${ticketTypeId}`
 
 // Lo elegido viaja en la pestaña mientras la persona ingresa (Google vuelve a la misma pestaña).
 const pickedKey = (eventId: string) => `rio-elegidas:${eventId}`
@@ -55,20 +49,20 @@ type Props = {
   discounts: Discount[]
 }
 
-/** Elegir sectores y cantidades y pagar con Mercado Pago (Checkout Pro). */
+/** Elegir entradas y cantidades y pagar con Mercado Pago (Checkout Pro). */
 export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, discounts }: Props) {
   const router = useRouter()
   const [qty, setQty] = useState<Record<string, number>>({})
   const [useDiscount, setUseDiscount] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
-  const [redirecting, setRedirecting] = useState(false)
-  const busy = pending || redirecting
+  const [redirecting, setRedirecting] = useState<string | null>(null)
+  const busy = pending || redirecting !== null
 
   // Al volver de Mercado Pago con "atrás", el navegador puede mostrar la página como quedó.
   useEffect(() => {
     const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) setRedirecting(false)
+      if (e.persisted) setRedirecting(null)
     }
     window.addEventListener('pageshow', onPageShow)
     return () => window.removeEventListener('pageshow', onPageShow)
@@ -83,37 +77,46 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
   // Si al actualizarse la disponibilidad queda menos que lo elegido, se cuenta lo que hay.
   const rows = offer.map((o) => {
     const limit = o.on_sale ? Math.min(o.available ?? MAX, MAX) : 0
-    return { ...o, limit, selected: Math.min(qty[o.ticket_type_id] ?? 0, limit) }
+    const selected = Math.min(qty[o.ticket_type_id] ?? 0, limit)
+    // Ticket amigo: hasta uno por cada entrada a precio completo, y salen del mismo cupo.
+    const friends = o.friend_percent ? Math.min(qty[friendKey(o.ticket_type_id)] ?? 0, selected, limit - selected) : 0
+    return { ...o, limit, selected, friends }
   })
   const picked = rows.filter((r) => r.selected > 0)
-  const count = picked.reduce((sum, r) => sum + r.selected, 0)
-  const subtotal = picked.reduce((sum, r) => sum + r.selected * r.price, 0)
+  const count = picked.reduce((sum, r) => sum + r.selected + r.friends, 0)
   const anyOnSale = rows.some((r) => r.limit > 0)
 
   const voucher = discounts[0]
-  const saving = voucher && useDiscount ? discountFor(Math.max(0, ...picked.map((r) => r.price)), voucher.discount_percent) : 0
-  const total = subtotal - saving
+  const { subtotal, saving, fee, total } = quote(picked, voucher && useDiscount ? voucher.discount_percent : null)
   const loginHref = `/ingresar?next=${encodeURIComponent(`/eventos/${eventSlug}#entradas`)}`
 
-  function setAmount(id: string, amount: number) {
+  function setAmount(id: string, selected: number, friends: number) {
     if (busy) return
     setError(null)
-    setQty((prev) => ({ ...prev, [id]: amount }))
+    setQty((prev) => ({ ...prev, [id]: selected, [friendKey(id)]: Math.min(friends, selected) }))
   }
 
   function buy() {
     setError(null)
     startTransition(async () => {
-      const items = picked.map((r) => ({ ticket_type_id: r.ticket_type_id, quantity: r.selected, price: r.price }))
+      const items = picked.map((r) => ({
+        ticket_type_id: r.ticket_type_id,
+        quantity: r.selected,
+        friend: r.friends,
+        price: r.price,
+        friend_percent: r.friend_percent,
+        service_fee_percent: r.service_fee_percent,
+      }))
       let result: Awaited<ReturnType<typeof buyTickets>>
       try {
-        result = await buyTickets(eventId, items, saving > 0 ? voucher.id : null)
+        result = await buyTickets(eventId, items, total, saving > 0 ? voucher.id : null)
       } catch {
         setError('No pudimos conectar. Revisá tu conexión y probá de nuevo.')
         return
       }
       if (result.url) {
-        setRedirecting(true)
+        // La fecha de prueba no pasa por Mercado Pago: sigue en este mismo sitio.
+        setRedirecting(result.url.startsWith('/') ? 'Un segundo…' : 'Yendo a Mercado Pago…')
         window.location.href = result.url
         return
       }
@@ -145,42 +148,53 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
       </div>
       <ul className="tk-list">
         {rows.map((r) => {
-          const canAdd = r.selected < r.limit && count < MAX
+          const id = r.ticket_type_id
+          const room = r.selected + r.friends < r.limit && count < MAX
+          const friend = r.friend_percent && r.limit > 0 ? friendPrice(r.price, r.friend_percent) : null
           return (
-            <li key={r.ticket_type_id} className={`tk-row${r.limit === 0 ? ' is-off' : ''}`}>
-              <div className="tk-name">
-                <h3>{r.name}</h3>
-                {r.limit > 0 && r.available !== null && r.available <= 20 && (
-                  <p className="tk-left">{r.available === 1 ? 'Queda 1' : `Quedan ${r.available}`}</p>
-                )}
-              </div>
-              {r.description && <p className="tk-desc">{r.description}</p>}
-              <p className="tk-price">{formatMoney(r.price)}</p>
-              {r.limit === 0 ? (
-                <p className="tk-off">{r.available === 0 ? 'Agotado' : 'No disponible ahora'}</p>
-              ) : (
-                // aria-disabled (y no disabled) para no perder el foco al llegar a un tope.
-                <div className="tk-qty" role="group" aria-label={`Cantidad de ${r.name}`}>
-                  <button
-                    type="button"
-                    onClick={() => r.selected > 0 && setAmount(r.ticket_type_id, r.selected - 1)}
-                    aria-disabled={r.selected === 0 || busy}
-                    aria-label="Una menos"
-                  >
-                    −
-                  </button>
-                  <output aria-live="polite">{r.selected}</output>
-                  <button
-                    type="button"
-                    onClick={() => canAdd && setAmount(r.ticket_type_id, r.selected + 1)}
-                    aria-disabled={!canAdd || busy}
-                    aria-label="Una más"
-                  >
-                    +
-                  </button>
+            <Fragment key={id}>
+              <li className={`tk-row${r.limit === 0 ? ' is-off' : ''}${friend !== null ? ' has-friend' : ''}`}>
+                <div className="tk-name">
+                  <h3>{r.name}</h3>
+                  {r.limit > 0 && r.available !== null && r.available <= 20 && (
+                    <p className="tk-left">{r.available === 1 ? 'Queda 1' : `Quedan ${r.available}`}</p>
+                  )}
                 </div>
+                {r.description && <p className="tk-desc">{r.description}</p>}
+                <p className="tk-price">{formatMoney(r.price)}</p>
+                {r.limit > 0 && <Fee price={r.price} percent={r.service_fee_percent} />}
+                {r.limit === 0 ? (
+                  <p className="tk-off">{r.available === 0 ? 'Agotado' : 'No disponible ahora'}</p>
+                ) : (
+                  <Stepper
+                    label={`Cantidad de ${r.name}`}
+                    value={r.selected}
+                    canAdd={room}
+                    busy={busy}
+                    onChange={(n) => setAmount(id, n, r.friends)}
+                  />
+                )}
+              </li>
+              {friend !== null && (
+                <li className="tk-row is-friend">
+                  <div className="tk-name">
+                    <h4>Ticket amigo</h4>
+                  </div>
+                  <p className="tk-desc">
+                    Por cada entrada, una {r.friend_percent === 50 ? 'a mitad de precio' : `con ${r.friend_percent}% de descuento`}
+                  </p>
+                  <p className="tk-price">{formatMoney(friend)}</p>
+                  <Fee price={friend} percent={r.service_fee_percent} />
+                  <Stepper
+                    label={`Cantidad de ticket amigo de ${r.name}`}
+                    value={r.friends}
+                    canAdd={room && r.friends < r.selected}
+                    busy={busy}
+                    onChange={(n) => setAmount(id, r.selected, n)}
+                  />
+                </li>
               )}
-            </li>
+            </Fragment>
           )
         })}
       </ul>
@@ -219,17 +233,23 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
           )}
 
           <div className="tk-sum" aria-live="polite">
+            {(saving > 0 || fee > 0) && (
+              <p>
+                <span>Subtotal</span>
+                <span>{formatMoney(subtotal)}</span>
+              </p>
+            )}
             {saving > 0 && (
-              <>
-                <p>
-                  <span>Subtotal</span>
-                  <span>{formatMoney(subtotal)}</span>
-                </p>
-                <p className="is-saving">
-                  <span>Descuento RIO REWARDS</span>
-                  <span>−{formatMoney(saving)}</span>
-                </p>
-              </>
+              <p className="is-saving">
+                <span>Descuento RIO REWARDS</span>
+                <span>−{formatMoney(saving)}</span>
+              </p>
+            )}
+            {fee > 0 && (
+              <p>
+                <span>Cargo por servicio</span>
+                <span>{formatMoney(fee)}</span>
+              </p>
             )}
             {count > 0 && (
               <p className="is-total">
@@ -253,8 +273,8 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
             </p>
             {loggedIn ? (
               <button type="button" className="btn btn-primary btn-block" onClick={buy} disabled={count === 0 || busy} aria-busy={busy}>
-                {redirecting
-                  ? 'Yendo a Mercado Pago…'
+                {redirecting !== null
+                  ? redirecting
                   : pending
                     ? 'Reservando…'
                     : count === 0
@@ -271,5 +291,28 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
         </div>
       )}
     </section>
+  )
+}
+
+/** Como en Passline: el cargo se ve al lado del precio, no recién al pagar. */
+function Fee({ price, percent }: { price: number; percent: number }) {
+  const fee = serviceFee(price, percent)
+  return fee > 0 ? <p className="tk-fee">+ {formatMoney(fee)} de cargo por servicio</p> : null
+}
+
+type StepperProps = { label: string; value: number; canAdd: boolean; busy: boolean; onChange: (value: number) => void }
+
+function Stepper({ label, value, canAdd, busy, onChange }: StepperProps) {
+  return (
+    // aria-disabled (y no disabled) para no perder el foco al llegar a un tope.
+    <div className="tk-qty" role="group" aria-label={label}>
+      <button type="button" onClick={() => value > 0 && onChange(value - 1)} aria-disabled={value === 0 || busy} aria-label="Una menos">
+        −
+      </button>
+      <output aria-live="polite">{value}</output>
+      <button type="button" onClick={() => canAdd && onChange(value + 1)} aria-disabled={!canAdd || busy} aria-label="Una más">
+        +
+      </button>
+    </div>
   )
 }

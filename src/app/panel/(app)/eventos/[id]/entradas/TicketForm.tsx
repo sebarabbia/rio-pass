@@ -1,0 +1,186 @@
+'use client'
+
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react'
+import { toast } from '@/components/Toast'
+import { cleanSectorName, sameSector, SECTOR_DESCRIPTION_MAX, SECTOR_NAME_MAX } from '@/lib/event-defaults'
+import { formatMoney } from '@/lib/format'
+import { friendPrice as friendPriceOf } from '@/lib/sales-shared'
+import { isNextControlFlow } from '../../../../_components/next-flow'
+import { saveTicket } from './actions'
+import { FRIEND_DEFAULT, FRIEND_MAX, parsePercent, parsePrice, priceInput, type TicketView } from './ticket-math'
+
+type Props = {
+  eventId: string
+  /** Sin ticket es el formulario de uno nuevo. */
+  ticket?: TicketView
+  /** Al crear: nombres para poner con un toque. */
+  shortcuts?: string[]
+  onDirty: () => void
+  onClose: () => void
+  onSaved: (name: string, live: boolean) => void
+  /** Va al lado de Guardar y Cancelar (quitar el ticket). */
+  extra?: React.ReactNode
+}
+
+/** Todos los datos de un ticket. Con un error conserva lo escrito y lleva el foco al campo. */
+export function TicketForm({ eventId, ticket, shortcuts = [], onDirty, onClose, onSaved, extra }: Props) {
+  const key = useId()
+  const form = useRef<HTMLFormElement>(null)
+  const [problem, setProblem] = useState<{ error: string; field?: string } | null>(null)
+  const [pending, startTransition] = useTransition()
+  const [name, setName] = useState(ticket?.name ?? '')
+  const [price, setPrice] = useState(ticket ? priceInput(ticket.price) : '')
+  const [friend, setFriend] = useState(ticket ? ticket.friendPercent !== null : false)
+  const [friendPercent, setFriendPercent] = useState(String(ticket?.friendPercent ?? FRIEND_DEFAULT))
+
+  const focusField = (field: string) => {
+    const input = form.current?.elements.namedItem(field)
+    if (input instanceof HTMLElement) input.focus()
+  }
+
+  useEffect(() => {
+    if (problem?.field) focusField(problem.field)
+  }, [problem])
+
+  // Al abrir uno que ya existe se empieza por el nombre; uno nuevo, por los atajos.
+  useEffect(() => {
+    const first = form.current?.querySelector<HTMLElement>('.fe-suggest-chip') ?? form.current?.querySelector<HTMLElement>('input[name=name]')
+    first?.focus()
+  }, [])
+
+  /** Marca el campo que hay que corregir y lo une a su error. */
+  const check = (field: string) => (problem?.field === field ? { 'aria-invalid': true, 'aria-describedby': `${key}-error` } : undefined)
+
+  function onChange() {
+    onDirty()
+    setProblem(null)
+  }
+
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (pending) return
+    // Un número o una fecha a medio escribir viaja vacío: sin esto, la cantidad quedaría "sin tope".
+    const broken = Array.from(e.currentTarget.elements).find((el): el is HTMLInputElement => el instanceof HTMLInputElement && el.validity.badInput)
+    if (broken) return setProblem({ error: 'Ese campo quedó a medio completar.', field: broken.name })
+
+    const formData = new FormData(e.currentTarget)
+    setProblem(null)
+    startTransition(async () => {
+      try {
+        const result = await saveTicket(formData)
+        startTransition(() => {
+          if (result.error !== undefined) setProblem(result)
+          else onSaved(cleanSectorName(name), result.live)
+        })
+      } catch (err) {
+        if (isNextControlFlow(err)) throw err
+        setProblem({ error: 'No se pudo guardar. Revisá tu conexión y probá de nuevo.' })
+      }
+    })
+  }
+
+  const amount = parsePrice(price)
+  const percent = parsePercent(friendPercent)
+  const friendPrice = amount > 0 && percent >= 1 && percent <= FRIEND_MAX ? friendPriceOf(amount, percent) : null
+
+  return (
+    <form ref={form} onSubmit={onSubmit} onChange={onChange} className="pn-form tt-form" noValidate>
+      <input type="hidden" name="eventId" value={eventId} />
+      {ticket && <input type="hidden" name="id" value={ticket.id} />}
+
+      {shortcuts.length > 0 && (
+        <div className="fe-suggest-list" role="group" aria-label="Atajos">
+          {shortcuts.map((shortcut) => (
+            <button
+              key={shortcut}
+              type="button"
+              className="fe-suggest-chip"
+              aria-pressed={sameSector(cleanSectorName(name), shortcut)}
+              onClick={() => {
+                setName(shortcut)
+                onDirty()
+                focusField('price')
+              }}
+            >
+              {shortcut}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <label className="pn-field">
+        <span>Nombre</span>
+        <input name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={SECTOR_NAME_MAX} autoComplete="off" {...check('name')} />
+      </label>
+      <div className="tt-pair">
+        <label className="pn-field">
+          <span>Precio</span>
+          <input name="price" value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="15.000" autoComplete="off" {...check('price')} />
+        </label>
+        <label className="pn-field">
+          <span>Cantidad</span>
+          <input name="quantity" type="number" inputMode="numeric" min={0} max={100000} defaultValue={ticket?.quantity ?? ''} placeholder="Sin tope" {...check('quantity')} />
+        </label>
+      </div>
+      <label className="pn-field">
+        <span>Descripción</span>
+        <textarea name="description" className="fe-sector-desc" rows={2} maxLength={SECTOR_DESCRIPTION_MAX} defaultValue={ticket?.description} {...check('description')} />
+      </label>
+      <div className="tt-pair is-dates">
+        <label className="pn-field">
+          <span>Empieza la venta</span>
+          <input name="salesStart" type="datetime-local" defaultValue={ticket?.salesStart} {...check('salesStart')} />
+        </label>
+        <label className="pn-field">
+          <span>Termina la venta</span>
+          <input name="salesEnd" type="datetime-local" defaultValue={ticket?.salesEnd} {...check('salesEnd')} />
+        </label>
+      </div>
+
+      <div className="tt-friend">
+        <label className="tt-check">
+          <input type="checkbox" name="friend" checked={friend} onChange={(e) => setFriend(e.target.checked)} />
+          <span>Ticket amigo</span>
+        </label>
+        {friend && (
+          <>
+            <span className="tt-inline-field">
+              <input
+                name="friendPercent"
+                value={friendPercent}
+                onChange={(e) => setFriendPercent(e.target.value)}
+                inputMode="numeric"
+                maxLength={3}
+                autoComplete="off"
+                aria-label="Descuento del ticket amigo, en porcentaje"
+                {...check('friendPercent')}
+              />
+              <span aria-hidden="true">%</span>
+            </span>
+            {friendPrice !== null && <strong className="pn-num">{formatMoney(friendPrice)}</strong>}
+          </>
+        )}
+      </div>
+
+      {problem && (
+        <p id={`${key}-error`} className="pn-error" role="alert">
+          {problem.error}
+        </p>
+      )}
+      <div className="pn-actions">
+        <button type="submit" className="pn-btn" disabled={pending} aria-busy={pending}>
+          {pending ? 'Guardando…' : 'Guardar'}
+        </button>
+        <button type="button" className="pn-btn is-ghost" onClick={onClose} disabled={pending}>
+          Cancelar
+        </button>
+        {extra}
+      </div>
+    </form>
+  )
+}
+
+/** Aviso al guardar: dice "ya está en la web" solo si la web ya lo vende. */
+export function savedToast(name: string, live: boolean) {
+  toast(live ? `${name} ya está en la web` : `${name} guardado`)
+}

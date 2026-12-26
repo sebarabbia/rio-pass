@@ -262,6 +262,42 @@
 .pn .fe-cap-facts dt { color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
 .pn .fe-cap-facts dd { margin: 0; font-size: 1.125rem; font-weight: 600; }
 
+/* Control de historias: dos botoncitos por RRPP y, en el encabezado, cuántas hay de cada una. */
+.pn .fe-story-pair { display: grid; grid-template-columns: repeat(2, minmax(36px, auto)); justify-content: center; justify-items: center; }
+.pn .fe-control { padding: 0 6px; text-align: center; }
+.pn .fe-story-count { padding: 0 3px; font-size: 0.6875rem; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* Se toca toda la caja; se dibuja solo el cuadradito. */
+.pn .fe-story { display: grid; place-items: center; width: 36px; height: 40px; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.pn .fe-story > span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--pn-input);
+  border-radius: 7px;
+  background: var(--pn-paper);
+  color: var(--pn-gray);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.pn .fe-story:hover > span { border-color: var(--pn-gray); }
+.pn .fe-story[aria-pressed='true'] > span { border-color: var(--pn-ok); background: var(--pn-ok); color: #fff; }
+.pn .fe-story:focus-visible { outline-offset: -4px; border-radius: 10px; }
+@media (max-width: 959px) {
+  .pn .fe-story-pair { grid-template-columns: repeat(2, minmax(44px, auto)); }
+  .pn .fe-story { width: 44px; height: 44px; }
+  .pn .fe-story > span { width: 28px; height: 28px; }
+}
+@media (max-width: 719px) {
+  .pn .fe-people.is-stack td.fe-control { display: flex; align-items: center; margin: -10px -8px -10px auto; }
+}
+/* Notebook chica o tableta: los títulos y los detalles van en dos renglones, para que la columna entre. */
+@media (min-width: 720px) and (max-width: 1279px) {
+  .pn .fe-people:has(.fe-control) :is(th, .is-num):not(.is-tight) { white-space: normal; }
+  .pn .fe-people:has(.fe-control) .is-num .pn-row-link { white-space: nowrap; }
+}
+
 /* ---------------------------------------------------------------- Cortesías
    InvitationForm, InvitationList y ShareInvitation son del sitio público (fondo
    noche): acá se los lleva al panel claro solo con CSS, sin tocar su marcado. */
@@ -289,6 +325,32 @@
 .pn .fe-inv .input::placeholder { color: #7c8d91; }
 /* Sin la flecha dibujada del sitio: el select vuelve a ser el del panel. */
 .pn .fe-inv select.input { appearance: auto; padding-right: 12px; background-image: none; }
+
+/* RRPP que coinciden con el nombre que se escribe. */
+.pn .guest-combo { position: relative; }
+.pn .guest-combo > ul {
+  position: absolute;
+  z-index: 20;
+  inset: calc(100% + 4px) 0 auto;
+  max-height: 264px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--pn-input);
+  border-radius: 10px;
+  background: var(--pn-paper);
+  box-shadow: 0 12px 32px rgba(27, 38, 41, 0.18);
+  list-style: none;
+}
+.pn .guest-combo > ul[hidden] { display: none; }
+.pn .guest-combo li { display: grid; align-content: center; min-height: 44px; padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+.pn .guest-combo li:hover { background: var(--pn-hover); }
+.pn .guest-combo li[aria-selected='true'] { background: var(--pn-line-soft); box-shadow: inset 0 0 0 1px var(--pn-slate); }
+.pn .guest-combo li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn .guest-combo li > span:first-child { font-weight: 600; }
+.pn .guest-combo li > span:last-child { color: var(--pn-gray); font-size: 0.8125rem; }
+.pn .guest-combo-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Aviso de "Invitación lista" con los botones para mandarla. */
 .pn .fe-inv .success-card {

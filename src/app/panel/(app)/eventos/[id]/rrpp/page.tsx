@@ -14,6 +14,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
 import { removeRrppAccess } from './actions'
 import { DeliverQrs } from './DeliverQrs'
+import { StoryBoard, StoryChecks, StoryCounts } from './StoryChecks'
 
 export const metadata: Metadata = { title: 'RRPP de la fecha' }
 
@@ -76,6 +77,7 @@ async function EventRrpp({ params, searchParams }: Props) {
     return true
   })
   const pending = rows.filter((r) => !r.enabled)
+  const marked = all.flatMap((r) => [...(r.story_1 ? [`${r.rrpp_id}:1`] : []), ...(r.story_2 ? [`${r.rrpp_id}:2`] : [])])
   const cap = event.rrpp_total_cap
   const defaultQuantity = Math.max(1, event.rrpp_invite_quota)
   const capPct = cap ? Math.min(100, Math.round((capUsed / cap) * 100)) : 0
@@ -191,95 +193,104 @@ async function EventRrpp({ params, searchParams }: Props) {
             </div>
           )
         ) : (
-          <div className="pn-table-wrap">
-            <table className="pn-table is-stack fe-people">
-              <thead>
-                <tr>
-                  <th scope="col">Nombre</th>
-                  <th scope="col">A cargo de</th>
-                  <th scope="col">Estado</th>
-                  <th scope="col" className="is-num">QR entregados</th>
-                  <th scope="col" className="is-num">Ya entraron</th>
-                  <th scope="col" className="is-tight"><span className="fe-sr">Acciones</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const name = r.full_name || 'Sin nombre'
-                  const quota = event.rrpp_invite_quota + r.extra
-                  const hasPass = passOf.has(r.rrpp_id)
-                  const guests = Math.max(0, r.issued - (hasPass ? 1 : 0))
-                  const notify = r.phone
-                    ? whatsappLink(
-                        r.phone,
-                        quota > 1
-                          ? `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tus ${quota} QR para ${event.name} (${when}). Entrá a ${origin}/rrpp/${event.id} para regalarlos. Tu QR propio ya está en tu cuenta.`
-                          : `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tu QR para entrar a ${event.name} (${when}). Está en tu cuenta: ${origin}/cuenta`,
-                      )
-                    : null
-                  return (
-                    <tr key={r.rrpp_id}>
-                      <td className="fe-who">
-                        <span className="fe-strong">{name}</span>
-                        {r.phone && <span className="pn-cell-sub">{r.phone}</span>}
-                        {r.email && <span className="pn-cell-sub">{r.email}</span>}
-                      </td>
-                      <td className="fe-meta">{r.manager_name || <span className="pn-muted">Sin organizador</span>}</td>
-                      <td className="fe-state">
-                        <span className={`pn-chip${r.enabled ? ' is-ok' : ''}`}>{r.enabled ? 'Con QRs' : 'Sin QRs'}</span>
-                      </td>
-                      <td data-label="QR entregados" className="is-num fe-meta">
-                        {r.enabled || r.issued > 0 ? (
-                          <Link href={`${qrList}&rrpp=${r.rrpp_id}`} className="pn-row-link" title={`Ver los QR de ${name}`}>
-                            {r.enabled ? `${r.issued} de ${quota}` : r.issued}
-                          </Link>
-                        ) : (
-                          <span className="pn-muted">—</span>
-                        )}
-                        {r.issued > 0 && (
-                          <span className="pn-cell-sub">
-                            {hasPass ? `Su pase y ${plural(guests, 'invitado', 'invitados')}` : plural(guests, 'invitado', 'invitados')}
-                          </span>
-                        )}
-                      </td>
-                      <td data-label="Ya entraron" className="is-num fe-meta">{r.used}</td>
-                      <td className="fe-actions-cell">
-                        <div className="fe-row-actions">
-                          <DeliverQrs
-                            eventId={event.id}
-                            ids={[r.rrpp_id]}
-                            name={name}
-                            initial={r.enabled ? Math.max(1, quota) : defaultQuantity}
-                            delivered={r.enabled}
-                            className={r.enabled ? 'pn-btn is-secondary is-sm' : 'pn-btn is-sm'}
-                          >
-                            {r.enabled ? 'Cambiar cantidad' : 'Entregar QRs'}
-                          </DeliverQrs>
-                          {r.enabled && (
-                            <>
-                              {notify && (
-                                <a href={notify} target="_blank" rel="noopener noreferrer" className="pn-btn is-ghost is-sm">Avisar</a>
-                              )}
-                              <ActionForm action={removeRrppAccess} success={`${name} se quedó sin QRs`}>
-                                <input type="hidden" name="eventId" value={event.id} />
-                                <input type="hidden" name="id" value={r.rrpp_id} />
-                                <ConfirmSubmit
-                                  message={`¿Quitarle los QRs a ${name}? Se anula su pase si no lo usó y no puede regalar más. Los que ya regaló siguen valiendo (podés anularlos desde sus QR).`}
-                                  className="pn-btn is-ghost is-sm"
-                                >
-                                  Quitar
-                                </ConfirmSubmit>
-                              </ActionForm>
-                            </>
+          <StoryBoard eventId={event.id} ids={rows.map((r) => r.rrpp_id)} initial={marked}>
+            <div className="pn-table-wrap">
+              <table className="pn-table is-stack fe-people">
+                <thead>
+                  <tr>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">A cargo de</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col" className="is-tight fe-control" title="Historias subidas">
+                      Control
+                      <StoryCounts />
+                    </th>
+                    <th scope="col" className="is-num">QR entregados</th>
+                    <th scope="col" className="is-num">Ya entraron</th>
+                    <th scope="col" className="is-tight"><span className="fe-sr">Acciones</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const name = r.full_name || 'Sin nombre'
+                    const quota = event.rrpp_invite_quota + r.extra
+                    const hasPass = passOf.has(r.rrpp_id)
+                    const guests = Math.max(0, r.issued - (hasPass ? 1 : 0))
+                    const notify = r.phone
+                      ? whatsappLink(
+                          r.phone,
+                          quota > 1
+                            ? `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tus ${quota} QR para ${event.name} (${when}). Entrá a ${origin}/rrpp/${event.id} para regalarlos. Tu QR propio ya está en tu cuenta.`
+                            : `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tu QR para entrar a ${event.name} (${when}). Está en tu cuenta: ${origin}/cuenta`,
+                        )
+                      : null
+                    return (
+                      <tr key={r.rrpp_id}>
+                        <td className="fe-who">
+                          <span className="fe-strong">{name}</span>
+                          {r.phone && <span className="pn-cell-sub">{r.phone}</span>}
+                          {r.email && <span className="pn-cell-sub">{r.email}</span>}
+                        </td>
+                        <td className="fe-meta">{r.manager_name || <span className="pn-muted">Sin organizador</span>}</td>
+                        <td className="fe-state">
+                          <span className={`pn-chip${r.enabled ? ' is-ok' : ''}`}>{r.enabled ? 'Con QRs' : 'Sin QRs'}</span>
+                        </td>
+                        <td data-label="Control" className="is-tight fe-control">
+                          <StoryChecks rrppId={r.rrpp_id} name={name} />
+                        </td>
+                        <td data-label="QR entregados" className="is-num fe-meta">
+                          {r.enabled || r.issued > 0 ? (
+                            <Link href={`${qrList}&rrpp=${r.rrpp_id}`} className="pn-row-link" title={`Ver los QR de ${name}`}>
+                              {r.enabled ? `${r.issued} de ${quota}` : r.issued}
+                            </Link>
+                          ) : (
+                            <span className="pn-muted">—</span>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                          {r.issued > 0 && (
+                            <span className="pn-cell-sub">
+                              {hasPass ? `Su pase y ${plural(guests, 'invitado', 'invitados')}` : plural(guests, 'invitado', 'invitados')}
+                            </span>
+                          )}
+                        </td>
+                        <td data-label="Ya entraron" className="is-num fe-meta">{r.used}</td>
+                        <td className="fe-actions-cell">
+                          <div className="fe-row-actions">
+                            <DeliverQrs
+                              eventId={event.id}
+                              ids={[r.rrpp_id]}
+                              name={name}
+                              initial={r.enabled ? Math.max(1, quota) : defaultQuantity}
+                              delivered={r.enabled}
+                              className={r.enabled ? 'pn-btn is-secondary is-sm' : 'pn-btn is-sm'}
+                            >
+                              {r.enabled ? 'Cambiar cantidad' : 'Entregar QRs'}
+                            </DeliverQrs>
+                            {r.enabled && (
+                              <>
+                                {notify && (
+                                  <a href={notify} target="_blank" rel="noopener noreferrer" className="pn-btn is-ghost is-sm">Avisar</a>
+                                )}
+                                <ActionForm action={removeRrppAccess} success={`${name} se quedó sin QRs`}>
+                                  <input type="hidden" name="eventId" value={event.id} />
+                                  <input type="hidden" name="id" value={r.rrpp_id} />
+                                  <ConfirmSubmit
+                                    message={`¿Quitarle los QRs a ${name}? Se anula su pase si no lo usó y no puede regalar más. Los que ya regaló siguen valiendo (podés anularlos desde sus QR).`}
+                                    className="pn-btn is-ghost is-sm"
+                                  >
+                                    Quitar
+                                  </ConfirmSubmit>
+                                </ActionForm>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </StoryBoard>
         )}
       </section>
     </>

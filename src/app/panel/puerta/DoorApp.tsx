@@ -14,7 +14,7 @@ import { cameraErrorMessage, READER_WASM, Scanner, warmUpReader, type Sighting }
 import { askDoor, doorSession } from './session'
 import { deviceId, doorStore, forgetOldLists, sha256 } from './store'
 
-type DoorEvent = { id: string; name: string; starts_at: string; ends_at: string | null; venue: string }
+type DoorEvent = { id: string; name: string; starts_at: string; ends_at: string | null; venue: string; is_test: boolean }
 /** Lo que devuelve deliver_reward (premios). */
 type PrizeResult = {
   result: 'permitido' | 'rechazado'
@@ -26,6 +26,7 @@ type PrizeResult = {
   window?: string | null
 }
 type Tone = 'ok' | 'bad' | 'rrpp' | 'prize' | 'warn' | 'test'
+type Icon = 'anulado' | 'fecha' | 'nada'
 type Shown = {
   key: number
   tone: Tone
@@ -37,8 +38,12 @@ type Shown = {
   /** A qué sector va: lo que hay que mirar después de "permitido". */
   sector?: string | null
   points?: number | null
-  /** Cuánto queda en pantalla (ms). */
-  ms: number
+  /** Ya se había usado: a qué hora y quién lo validó. `here`: fue en este mismo celular. */
+  used?: { when: string | null; by: string | null; here: boolean }
+  /** El dibujo del rechazo (si no, una cruz). */
+  icon?: Icon
+  /** Cuánto queda en pantalla (ms). Null: hasta que lo toquen. */
+  ms: number | null
   /** Para deshacer un ingreso marcado por error. */
   scan?: { id: string; ticketId: string }
 }
@@ -50,7 +55,9 @@ const OK_MS = 1700 // un ingreso: se ve y ya se puede leer el siguiente
 const NEXT_MS = 550 // desde que se muestra un ingreso hasta que la cámara acepta OTRO QR
 const BAD_MS = 4000 // un rechazo: hay que verlo; frena la cámara hasta que pasa o lo tocan
 const PRIZE_MS = 12_000 // un premio: hay que leerlo e ir a buscarlo (o se cierra con un toque)
-const DEDUPE_MS = 2000 // el mismo QR se ignora hasta que pasa este tiempo sin verse (después es otra persona)
+const GONE_MS = 1200 // un QR que la cámara no ve por este tiempo se fue: si vuelve, es otra persona o un intento
+const AGAIN_MS = 900 // la franja de "ya se leyó" dura esto desde la última vez que se lo vio
+const TOUCH_MS = 350 // un toque que venía de antes (la linterna, cerrar) no puede cerrar el aviso recién aparecido
 const CLEARLY_CLOSER = 0.6 // con dos QR a la vista, el nuevo tiene que estar bastante más centrado que el ya leído
 const CARD_DEDUPE_MS = 4000 // una tarjeta apoyada se lee varias veces seguidas
 const DELIVER_TIMEOUT_MS = 7000
@@ -69,17 +76,23 @@ function redemptionCode(value: string) {
   return value.replace(/^.*\/canje\//, '').replace(/[?#/].*$/, '')
 }
 
-/** "a las 01:12 h", o "hace 20 segundos" si fue hace poco (ahí la hora no dice nada). */
+const secondsAgo = (iso: string, offset: number) => Math.round((Date.now() + offset - Date.parse(iso)) / 1000)
+
+/** "a las 01:12 h" (con el día, si no fue esta noche). */
 function whenUsed(iso: string, offset = 0) {
-  const ago = Math.round((Date.now() + offset - Date.parse(iso)) / 1000)
-  if (ago < 100) return ago < 5 ? 'recién' : `hace ${ago} segundos`
-  const night = ago > 14 * 3600 ? `el ${formatShortDay(iso).toLowerCase()} ` : ''
+  const night = secondsAgo(iso, offset) > 14 * 3600 ? `el ${formatShortDay(iso).toLowerCase()} ` : ''
   return `${night}a las ${formatTime(iso)} h`
 }
 
+/** "Recién", "Hace 20 segundos", o null si ya pasó un rato (ahí alcanza con la hora). */
+function justNow(iso: string, offset: number) {
+  const ago = secondsAgo(iso, offset)
+  return ago >= 100 ? null : ago < 5 ? 'Recién' : `Hace ${ago} segundos`
+}
+
 // ---------- Textos del resultado ----------
-/** `offset`: cuánto le falta al reloj del celular para estar en hora. */
-function describe(r: Checked, key: number, offset: number): Shown {
+/** `offset`: cuánto le falta al reloj del celular para estar en hora. `here`: el ingreso anterior fue en este celular. */
+function describe(r: Checked, key: number, offset: number, here = false): Shown {
   if (r.result === 'permitido') {
     const kind = r.kind === 'tarjeta' ? 'Tarjeta' : r.kind ? TICKET_KIND_LABEL[r.kind as TicketKind] : null
     if (r.test) {
@@ -97,24 +110,30 @@ function describe(r: Checked, key: number, offset: number): Shown {
       scan: r.ticket_id ? { id: r.scanId, ticketId: r.ticket_id } : undefined,
     }
   }
-  const bad = (title: string, detail: string | null = null, name: string | null = r.holder): Shown => ({ key, tone: 'bad', ms: BAD_MS, title, name, detail })
+  const bad = (title: string, detail: string | null = null, name: string | null = r.holder, more?: Partial<Shown>): Shown => ({ key, tone: 'bad', ms: BAD_MS, title, name, detail, ...more })
   const warn = (title: string, detail: string): Shown => ({ key, tone: 'warn', ms: BAD_MS, title, name: null, detail })
-  const by = r.previous_by ? ` · lo pasó ${r.previous_by}` : ''
   switch (r.reason) {
     case 'ya_usado':
-      return bad('Ya usado', r.previous_at ? `Entró ${whenUsed(r.previous_at, offset)}${by}` : 'Este QR ya se usó')
+    case 'ya_ingreso':
+      return bad('Ya validado', null, r.holder, {
+        ms: null,
+        sector: r.sector ?? (r.kind && r.kind !== 'tarjeta' ? TICKET_KIND_LABEL[r.kind as TicketKind] : null),
+        used: {
+          when: r.previous_at ? `Entró ${whenUsed(r.previous_at, offset)}` : null,
+          by: [r.previous_at && justNow(r.previous_at, offset), here ? 'En este celular' : r.previous_by && `Lo validó ${r.previous_by}`].filter(Boolean).join(' · ') || null,
+          here,
+        },
+      })
     case 'transferido':
       return bad('Ya no vale', `Esta entrada se pasó${r.holder ? ` a ${r.holder}` : ' a otra persona'}. El QR nuevo está en su mail`, null)
     case 'otro_evento':
-      return bad('Otra fecha', r.other_event ? `Es para: ${r.other_event}` : 'Es para otra noche')
+      return bad('Otra fecha', 'No es para esta noche', r.holder, { sector: r.other_event, icon: 'fecha' })
     case 'evento_cancelado':
-      return bad('Fecha cancelada', 'Esta fecha se canceló')
+      return bad('Fecha cancelada', null, r.holder, { icon: 'fecha' })
     case 'anulado':
-      return bad('QR anulado', 'Fue anulado y no permite el ingreso')
+      return bad('Anulado', 'Este QR ya no permite entrar', r.holder, { sector: r.sector, icon: 'anulado' })
     case 'no_registrado':
-      return bad('QR no válido', 'No es un QR de Rio', null)
-    case 'ya_ingreso':
-      return bad('Ya ingresó', r.previous_at ? `Entró ${whenUsed(r.previous_at, offset)}` : 'Ya entró esta noche')
+      return bad('QR no válido', 'No es una entrada de Rio', null, { icon: 'nada' })
     case 'bloqueada':
       return bad('Tarjeta bloqueada')
     case 'sin_asignar':
@@ -147,19 +166,19 @@ function describeCanje(r: PrizeResult, key: number, lost: Attempt[], offset: num
   if (r.result === 'permitido') {
     return { key, tone: 'prize', ms: PRIZE_MS, prize, title: 'Entregá el premio', name: r.holder, detail: 'Dale el ticket o el producto' }
   }
-  const bad = (title: string, detail: string, name: string | null = r.holder): Shown => ({ key, tone: 'bad', ms: BAD_MS, title, name, detail })
+  const bad = (title: string, detail: string, name: string | null = r.holder, ms: number | null = BAD_MS): Shown => ({ key, tone: 'bad', ms, title, name, detail })
   switch (r.reason) {
     case 'canje_no_registrado':
       return bad('Canje no válido', 'No es un canje de Rio', null)
     case 'canje_anulado':
       return bad('Canje anulado', `${prize}: se canceló, no lo entregues`)
     case 'canje_ya_entregado': {
-      if (!r.previous_at) return bad('Ya entregado', `${prize}: ya se lo dieron`)
+      if (!r.previous_at) return bad('Ya entregado', `${prize}: ya se lo dieron`, r.holder, null)
       const delivered = new Date(r.previous_at).getTime()
       if (lost.some((a) => delivered >= a.from - CLOCK_SKEW_MS && delivered <= a.to + CLOCK_SKEW_MS)) {
-        return bad('Ya entregado', `${prize}: se registró recién (${formatTime(r.previous_at)} h), cuando falló la conexión. Si no se lo diste, dáselo`)
+        return bad('Ya entregado', `${prize}: se registró recién (${formatTime(r.previous_at)} h), cuando falló la conexión. Si no se lo diste, dáselo`, r.holder, null)
       }
-      return bad('Ya entregado', `${prize}: se entregó ${whenUsed(r.previous_at, offset)}`)
+      return bad('Ya entregado', `${prize}: se entregó ${whenUsed(r.previous_at, offset)}`, r.holder, null)
     }
     case 'canje_no_se_retira':
       return bad('No se retira acá', `${prize}: se usa en la web, desde su cuenta`)
@@ -183,7 +202,7 @@ function logDetail(s: LogEntry) {
   return s.name ? s.title : (s.detail ?? s.title)
 }
 
-/** Lo que se estaba atendiendo (Infinity) pasa a "visto recién"; lo viejo se olvida. */
+/** Tarjetas: la que se estaba atendiendo (Infinity) pasa a "vista recién"; lo viejo se olvida. */
 function release(seen: Map<string, number>) {
   const now = Date.now()
   for (const [code, at] of seen) {
@@ -270,8 +289,10 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
   const [chosen, setChosen] = useState<string | null>(null)
   const minute = useSyncExternalStore(subscribeMinute, getMinute, getServerMinute)
   const mounted = minute > 0
-  const tonight = mounted ? events.find((e) => isTonight(e, minute * 60_000)) : undefined
-  const eventId = chosen ?? tonight?.id ?? (saved && events.some((e) => e.id === saved) ? saved : (events[0]?.id ?? ''))
+  // (la de prueba, que solo ven los organizadores, nunca le gana a una real)
+  const onNow = mounted ? events.filter((e) => isTonight(e, minute * 60_000)) : []
+  const tonight = onNow.find((e) => !e.is_test) ?? onNow[0]
+  const eventId = chosen ?? tonight?.id ?? (saved && events.some((e) => e.id === saved) ? saved : ((events.find((e) => !e.is_test) ?? events[0])?.id ?? ''))
   const event = events.find((e) => e.id === eventId) ?? null
 
   const [cameraOn, setCameraOn] = useState(false)
@@ -282,7 +303,8 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
   const [nfcOn, setNfcOn] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [repeated, setRepeated] = useState<ScanMethod | null>(null) // se volvió a leer lo mismo: no se valida
+  const [again, setAgain] = useState<Shown | null>(null) // sigue delante de la cámara algo que ya se atendió: qué había dado
+  const [cardAgain, setCardAgain] = useState(false)
   const [shown, setShown] = useState<Shown | null>(null)
   const [log, setLog] = useState<LogEntry[]>([])
 
@@ -291,11 +313,16 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
   const nfcAbortRef = useRef<AbortController | null>(null)
   const readyAtRef = useRef(0) // desde cuándo la cámara acepta otra lectura
   const sheetRef = useRef(false)
-  const seenRef = useRef(new Map<string, number>()) // cuándo se vio por última vez cada QR
+  // Los QR ya atendidos que pueden seguir delante. `now` es un reloj que solo avanza mientras la cámara mira:
+  // con un cartel en pantalla no se sabe si el QR se fue, y ese rato no cuenta.
+  const viewRef = useRef({ now: 0, done: new Map<string, { at: number; shown: Shown | null }>() })
+  const seenRef = useRef(new Map<string, number>()) // cuándo se apoyó por última vez cada tarjeta
+  const passedRef = useRef(new Map<string, number>()) // entradas que pasaron por este celular, y cuándo
   const lostDeliveriesRef = useRef(new Map<string, Attempt[]>()) // entregas sin respuesta, por código del canje
   const hideTimerRef = useRef<number | undefined>(undefined)
-  const repeatedTimerRef = useRef<number | undefined>(undefined)
+  const againTimerRef = useRef<number | undefined>(undefined)
   const keyRef = useRef(0)
+  const openRef = useRef(false) // hay un cartel en pantalla
   const lateRef = useRef<{ scanId: string; key: number } | null>(null) // la lectura que está en pantalla
   const busyRef = useRef(false)
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
@@ -364,10 +391,11 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
     }
   }, [])
 
-  const feedback = useCallback((tone: Tone) => {
+  /** `used`: ya se había usado. Tres golpes largos que bajan: no se confunde con "pasa" ni con otro rechazo. */
+  const feedback = useCallback((tone: Tone, used = false) => {
     const good = isIn(tone) || tone === 'test'
     try {
-      navigator.vibrate?.(tone === 'prize' ? [120, 70, 120, 70, 120] : good ? 150 : [250, 100, 250])
+      navigator.vibrate?.(tone === 'prize' ? [120, 70, 120, 70, 120] : good ? 150 : used ? [400, 120, 400, 120, 400] : [250, 100, 250])
     } catch {
       /* opcional */
     }
@@ -380,14 +408,16 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
           ? [[784, 0, 0.11], [988, 0.12, 0.11], [1319, 0.24, 0.11], [1568, 0.36, 0.28]]
           : good
             ? [[988, 0, 0.11], [1319, 0.12, 0.22]]
-            : [[196, 0, 0.2], [196, 0.26, 0.34]]
+            : used
+              ? [[466, 0, 0.2], [330, 0.24, 0.2], [185, 0.48, 0.5]]
+              : [[196, 0, 0.2], [196, 0.26, 0.34]]
       for (const [freq, start, dur] of tones) {
         const osc = ctx.createOscillator()
         const gain = ctx.createGain()
         osc.type = good || tone === 'prize' ? 'sine' : 'square'
         osc.frequency.value = freq
         gain.gain.setValueAtTime(0.0001, t0 + start)
-        gain.gain.exponentialRampToValueAtTime(osc.type === 'sine' ? 0.35 : 0.16, t0 + start + 0.015)
+        gain.gain.exponentialRampToValueAtTime(osc.type === 'sine' ? 0.35 : used ? 0.26 : 0.16, t0 + start + 0.015)
         gain.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur)
         osc.connect(gain).connect(ctx.destination)
         osc.start(t0 + start)
@@ -430,24 +460,31 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
   const hide = useCallback(() => {
     window.clearTimeout(hideTimerRef.current)
     setShown(null)
+    openRef.current = false
     lateRef.current = null
     readyAtRef.current = 0
-    // El QR que se acaba de atender se ignora desde que se cierra el cartel, no desde que se leyó:
-    // si sigue frente a la cámara saltaría "Ya usado" encima de lo que se acaba de validar.
-    release(seenRef.current)
+    release(seenRef.current) // la tarjeta se ignora desde que se cierra el cartel, no desde que se leyó
   }, [])
 
   const show = useCallback(
     (s: Shown) => {
       setShown(s)
+      openRef.current = true
       setLog((prev) => [{ ...s, at: Date.now() }, ...prev].slice(0, 30))
-      feedback(s.tone)
+      feedback(s.tone, s.tone === 'bad' && s.ms === null)
       window.clearTimeout(hideTimerRef.current)
-      hideTimerRef.current = window.setTimeout(hide, s.ms)
+      if (s.ms !== null) hideTimerRef.current = window.setTimeout(hide, s.ms)
+      if (isIn(s.tone) && s.scan) passedRef.current.set(s.scan.ticketId, Date.now() + (engine?.getSnapshot().offset ?? 0))
       readyAtRef.current = isIn(s.tone) ? Date.now() + NEXT_MS : Infinity
     },
-    [feedback, hide],
+    [engine, feedback, hide],
   )
+
+  /** El ingreso anterior de esta entrada, ¿fue por este celular? (si después se deshizo y entró por otro, no) */
+  const passedHere = useCallback((r: Checked) => {
+    const at = r.ticket_id ? passedRef.current.get(r.ticket_id) : undefined
+    return at !== undefined && (!r.previous_at || Math.abs(Date.parse(r.previous_at) - at) < CLOCK_SKEW_MS)
+  }, [])
 
   // ---------- Premios: siempre con la base (sin conexión no se entregan) ----------
   const deliver = useCallback(
@@ -475,16 +512,23 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
       const value = raw.trim()
       if (!engine || !value || busyRef.current) return
       busyRef.current = true
-      release(seenRef.current)
-      seenRef.current.set(value, Infinity)
+      const view = viewRef.current
+      if (method === 'nfc') {
+        release(seenRef.current)
+        seenRef.current.set(value, Infinity)
+      } else if (method === 'qr') {
+        for (const [code, d] of view.done) if (view.now - d.at >= GONE_MS) view.done.delete(code)
+        view.done.set(value, { at: view.now, shown: null })
+      }
       readyAtRef.current = Infinity
       window.clearTimeout(hideTimerRef.current)
       setShown(null)
-      setRepeated(null)
+      openRef.current = false
+      setAgain(null)
+      setCardAgain(false)
       setBusy(true)
       lateRef.current = null // lo que conteste tarde la base ya no es de quien está adelante
       let s: Shown | null = null
-      let again = false
       try {
         if (method !== 'nfc' && value.includes('/canje/')) {
           s = await deliver(value)
@@ -493,20 +537,23 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
           if (r.reason === 'es_canje') s = await deliver(value)
           else {
             keyRef.current += 1
-            s = describe(r, keyRef.current, engine.getSnapshot().offset)
+            s = describe(r, keyRef.current, engine.getSnapshot().offset, passedHere(r))
             lateRef.current = { scanId: r.scanId, key: s.key }
           }
         }
-        again = s.tone === 'warn'
       } finally {
         busyRef.current = false
         setBusy(false)
         readyAtRef.current = 0
       }
-      if (again) seenRef.current.delete(value) // que se pueda reintentar enseguida
+      if (s.tone === 'warn') {
+        // Que se pueda reintentar enseguida.
+        seenRef.current.delete(value)
+        view.done.delete(value)
+      } else if (method === 'qr') view.done.set(value, { at: view.now, shown: s })
       show(s)
     },
-    [engine, deliver, show],
+    [engine, deliver, passedHere, show],
   )
 
   // La base contestó tarde y cambia lo que se mostró: ahora sí entra. Si ese cartel ya se cerró, puede
@@ -529,6 +576,7 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
     keyRef.current += 1
     const entry = describe(l.result, keyRef.current, snap.offset)
     setLog((prev) => [{ ...entry, at: Date.now() }, ...prev].slice(0, 30))
+    if (entry.scan) passedRef.current.set(entry.scan.ticketId, Date.now() + snap.offset)
     engine?.dismissLate(l.id)
   }
 
@@ -543,24 +591,32 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
   /**
    * Atiende el QR al que apuntan: el más centrado. Si en la pantalla hay dos (dos entradas en la misma
    * página), el otro no se gasta solo: hay que llevarlo al centro.
+   *
+   * Uno ya atendido que sigue delante no se vuelve a validar: queda una franja, sin frenar la fila. Si
+   * se fue (GONE_MS sin verlo) y vuelve, es otra persona o un intento: se valida de nuevo.
    */
   const onCodes = useCallback(
-    async (codes: Sighting[]) => {
-      const now = Date.now()
-      const seen = seenRef.current
-      const isRecent = (c: Sighting) => seen.get(c.text) === Infinity || now - (seen.get(c.text) ?? 0) < DEDUPE_MS
-      const recent = codes.filter(isRecent)
+    async (found: Sighting[], watched: number) => {
+      const view = viewRef.current
+      view.now += watched
+      if (!found.length) return
+      const codes = found.map((c) => ({ ...c, text: c.text.trim() }))
+      const stays = (c: Sighting) => {
+        const d = view.done.get(c.text)
+        return !!d && view.now - d.at < GONE_MS
+      }
       const [aim] = codes
-      const next = isRecent(aim) || recent.some((c) => aim.off > c.off * CLEARLY_CLOSER) ? null : aim.text
-      // Los que siguen a la vista no se vuelven a leer hasta que los saquen de la cámara.
-      for (const c of recent) if (seen.get(c.text) !== Infinity) seen.set(c.text, now)
+      const old = codes.filter(stays)
+      const next = !stays(aim) && !old.some((c) => aim.off > c.off * CLEARLY_CLOSER)
+      for (const c of old) view.done.get(c.text)!.at = view.now
       if (next) {
-        await validate('qr', next)
+        await validate('qr', aim.text)
         return
       }
-      setRepeated('qr')
-      window.clearTimeout(repeatedTimerRef.current)
-      repeatedTimerRef.current = window.setTimeout(() => setRepeated(null), 900)
+      if (openRef.current) return // el verde se ve entero; si después sigue ahí, sale la franja
+      setAgain(view.done.get(old[0].text)!.shown) // (es siempre el mismo objeto: no se redibuja en cada cuadro)
+      window.clearTimeout(againTimerRef.current)
+      againTimerRef.current = window.setTimeout(() => setAgain(null), AGAIN_MS)
     },
     [validate],
   )
@@ -571,9 +627,9 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
       const at = seenRef.current.get(uid) ?? 0
       if (now < readyAtRef.current) return
       if (at === Infinity || now - at < CARD_DEDUPE_MS) {
-        setRepeated('nfc')
-        window.clearTimeout(repeatedTimerRef.current)
-        repeatedTimerRef.current = window.setTimeout(() => setRepeated(null), 2500)
+        setCardAgain(true)
+        window.clearTimeout(againTimerRef.current)
+        againTimerRef.current = window.setTimeout(() => setCardAgain(false), 2500)
         return
       }
       void validate('nfc', uid)
@@ -606,7 +662,7 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
     if (!video || scannerRef.current) return
     setOpening(true)
     const scanner = new Scanner(video, {
-      onCodes: (codes) => onCodesRef.current(codes),
+      onCodes: (codes, watched) => onCodesRef.current(codes, watched),
       active: () => !sheetRef.current && Date.now() >= readyAtRef.current,
       onState: (s) => {
         setTorch(s.torch)
@@ -664,8 +720,9 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
       setNfcOn(false)
       void keepAwake(false)
       hide()
-      window.clearTimeout(repeatedTimerRef.current)
-      setRepeated(null)
+      window.clearTimeout(againTimerRef.current)
+      setAgain(null)
+      setCardAgain(false)
     }
   }, [stopCamera, keepAwake, hide])
 
@@ -679,6 +736,7 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
     setChosen(id)
     setLog([])
     seenRef.current.clear()
+    viewRef.current.done.clear()
     lostDeliveriesRef.current.clear()
     try {
       localStorage.setItem(EVENT_KEY, id)
@@ -702,8 +760,10 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
     if (!engine || !entry.scan) return
     if (!confirm(`¿Deshacer el ingreso de ${entry.name ?? 'esta persona'}? Su QR vuelve a valer.`)) return
     const r = await engine.undo(entry.scan.id, entry.scan.ticketId)
-    if (r === 'ok') setLog((prev) => prev.map((l) => (l.key === entry.key ? { ...l, undone: true } : l)))
-    else
+    if (r === 'ok') {
+      passedRef.current.delete(entry.scan.ticketId)
+      setLog((prev) => prev.map((l) => (l.key === entry.key ? { ...l, undone: true } : l)))
+    } else
       setNotice(
         {
           sin_conexion: 'Para deshacer hace falta conexión. Probá en un momento.',
@@ -767,11 +827,11 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
       <DoorTop staffName={staffName} isOrganizer={isOrganizer} pending={pending} online={snap.online} />
 
       <label className="door-event">
-        <span className="label">Fecha</span>
+        <span className="label">Fecha{event?.is_test && <span className="door-test">Prueba</span>}</span>
         <select className="input" value={eventId} onChange={(e) => onEventChange(e.target.value)}>
           {events.map((e) => (
             <option key={e.id} value={e.id}>
-              {formatShortNight(e.starts_at)} · {e.name}
+              {e.is_test ? 'Prueba · ' : ''}{formatShortNight(e.starts_at)} · {e.name}
             </option>
           ))}
         </select>
@@ -800,9 +860,8 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
               {status}
               {alerts}
             </div>
-            {(busy || opening || recovering || repeated === 'qr') && (
-              <span className="door-busy">{opening || recovering ? 'Abriendo la cámara…' : busy ? 'Validando…' : 'Ese QR ya se leyó'}</span>
-            )}
+            {(busy || opening || recovering) && <span className="door-busy">{opening || recovering ? 'Abriendo la cámara…' : 'Validando…'}</span>}
+            {again && !busy && <Again shown={again} />}
             <div className="door-camera-bar">
               {torch !== null && (
                 <button type="button" className="btn btn-secondary" aria-pressed={torch} onClick={() => void scannerRef.current?.toggleTorch()}>
@@ -836,7 +895,7 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
       </div>
       {nfcOn && (
         <p className="door-hint" role="status">
-          {repeated === 'nfc' ? 'Esa tarjeta se leyó recién. Esperá unos segundos y apoyala de nuevo.' : 'Apoyá la tarjeta en el dorso del celular. Queda escuchando: una tras otra.'}
+          {cardAgain ? 'Esa tarjeta se leyó recién. Esperá unos segundos y apoyala de nuevo.' : 'Apoyá la tarjeta en el dorso del celular. Queda escuchando: una tras otra.'}
         </p>
       )}
       {notice && <p className="door-notice" role="status">{notice}</p>}
@@ -946,22 +1005,51 @@ function Duplicates({ items, onDismiss }: { items: Duplicate[]; onDismiss: (id: 
   )
 }
 
-/** Resultado a pantalla completa. Se cierra solo o con un toque. */
-function ResultScreen({ shown, onClose }: { shown: Shown; onClose: () => void }) {
+/** Algo que ya se atendió sigue delante de la cámara: se avisa grande, sin tapar ni frenar. */
+function Again({ shown }: { shown: Shown }) {
+  const passed = isIn(shown.tone)
   return (
-    <div className={`door-result is-${shown.tone}`} role="alert" onClick={onClose}>
+    <div className={`door-again is-${passed ? 'in' : shown.tone}`} role="status">
+      <strong>{passed ? 'Ya validado' : shown.tone === 'prize' ? 'Ya entregado' : shown.title}</strong>
+      {shown.name && <span>{shown.name}</span>}
+    </div>
+  )
+}
+
+const ICONS: Record<Icon | 'no' | 'si' | 'premio', string> = {
+  si: 'M11 25l8.5 8.5L37 15',
+  no: 'M15 15l18 18M33 15L15 33',
+  premio: 'M9 23v16h30V23M6 15h36v8H6zM24 15v24M24 15c-3-8-13-8-11-2 .6 1.8 5 2 11 2zM24 15c3-8 13-8 11-2-.6 1.8-5 2-11 2z',
+  anulado: 'M24 7a17 17 0 1 0 0 34 17 17 0 0 0 0-34zM12 12l24 24',
+  fecha: 'M8 12h32v28H8zM8 21h32M16 7v9M32 7v9M19 26l10 9M29 26l-10 9',
+  nada: 'M17 18a7 7 0 1 1 10.5 6c-2.4 1.4-3.5 2.8-3.5 5.5M24 37v.5',
+}
+
+/** Resultado a pantalla completa. Se cierra solo o con un toque; "Ya validado", solo con un toque. */
+function ResultScreen({ shown, onClose }: { shown: Shown; onClose: () => void }) {
+  const { used, ms } = shown
+  const since = useRef(0)
+  const next = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    since.current = Date.now()
+    next.current?.focus({ preventScroll: true })
+  }, [shown.key])
+  const icon = shown.prize ? 'premio' : isIn(shown.tone) || shown.tone === 'test' ? 'si' : (shown.icon ?? 'no')
+
+  return (
+    <div
+      className={`door-result is-${shown.tone}`}
+      role="alert"
+      onClick={() => {
+        if (ms !== null || Date.now() - since.current > TOUCH_MS) onClose()
+      }}
+    >
       <Logo className="door-result-logo" />
       <div className="door-result-inner" key={shown.key}>
         <div className="door-result-icon" aria-hidden="true">
-          {shown.prize ? (
-            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 23v16h30V23M6 15h36v8H6zM24 15v24M24 15c-3-8-13-8-11-2 .6 1.8 5 2 11 2zM24 15c3-8 13-8 11-2-.6 1.8-5 2-11 2z" /></svg>
-          ) : isIn(shown.tone) || shown.tone === 'test' ? (
-            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M11 25l8.5 8.5L37 15" /></svg>
-          ) : (
-            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"><path d="M15 15l18 18M33 15L15 33" /></svg>
-          )}
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth={shown.prize || shown.icon ? 3.5 : 4} strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[icon]} /></svg>
         </div>
-        <p className="door-result-title">{shown.title}</p>
+        <p className={`door-result-title${used ? ' is-used' : ''}`}>{shown.title}</p>
         {shown.prize && <p className="door-result-prize">{shown.prize}</p>}
         {shown.name && (
           <p className="door-result-name">
@@ -970,13 +1058,23 @@ function ResultScreen({ shown, onClose }: { shown: Shown; onClose: () => void })
           </p>
         )}
         {shown.sector && <p className="door-result-sector">{shown.sector}</p>}
+        {used?.when && <p className="door-result-when">{used.when}</p>}
+        {used?.by && <p className={`door-result-by${used.here ? ' is-here' : ''}`}>{used.by}</p>}
         {shown.detail && <p className="door-result-detail">{shown.detail}</p>}
         {shown.points ? <p className="door-result-points">+{formatPoints(shown.points)}</p> : null}
       </div>
-      <div className="door-result-progress">
-        <span key={shown.key} style={{ animationDuration: `${shown.ms}ms` }} />
-      </div>
-      <p className="door-result-hint">{shown.prize ? 'Tocá cuando se lo diste' : 'Tocá para seguir'}</p>
+      {ms !== null && (
+        <div className="door-result-progress">
+          <span key={shown.key} style={{ animationDuration: `${ms}ms` }} />
+        </div>
+      )}
+      {ms === null || shown.tone === 'bad' ? (
+        <button ref={next} type="button" className="door-result-next">
+          Seguir
+        </button>
+      ) : (
+        <p className="door-result-hint">{shown.prize ? 'Tocá cuando se lo diste' : 'Tocá para seguir'}</p>
+      )}
     </div>
   )
 }

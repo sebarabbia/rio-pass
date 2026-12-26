@@ -40,7 +40,7 @@ type Props = {
   seasons: Season[]
   /** Al crear: la temporada elegida de entrada ('' = sin temporada). Si falta, la actual. */
   defaultSeasonId?: string
-  /** Al crear: sectores que se ofrecen para tildar. */
+  /** Al crear: tickets que se ofrecen para tildar. */
   sectorOptions?: string[]
   cancelHref: string
 }
@@ -292,13 +292,13 @@ export function EventForm({ initial, seasons, defaultSeasonId, sectorOptions = s
       <div className="pn-ev-form-side">
         <section className="pn-panel" aria-labelledby="ef-entradas">
           <h2 id="ef-entradas" className="pn-panel-title">
-            Sectores y RRPP
+            Tickets y RRPP
           </h2>
           {initial ? (
             <p>
-              Los precios y cupos se cambian en{' '}
+              Los precios se cambian en{' '}
               <Link href={`/panel/eventos/${initial.id}/entradas`} className="pn-link">
-                Sectores
+                Tickets
               </Link>
               .
             </p>

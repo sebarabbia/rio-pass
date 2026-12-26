@@ -33,7 +33,7 @@ async function EventHead({ params }: { params: LayoutProps<'/panel/eventos/[id]'
   const supabase = await createClient()
   const { data: event } = await supabase
     .from('events')
-    .select('id, slug, name, starts_at, ends_at, status, flyer_path, flyer_square_path, is_locked, venue, secret:event_secrets(name, flyer_path, flyer_square_path)')
+    .select('id, slug, name, starts_at, ends_at, status, flyer_path, flyer_square_path, is_locked, is_test, venue, secret:event_secrets(name, flyer_path, flyer_square_path)')
     .eq('id', id)
     .maybeSingle()
   if (!event) notFound()
@@ -60,6 +60,7 @@ async function EventHead({ params }: { params: LayoutProps<'/panel/eventos/[id]'
           </h1>
           <div className="pn-event-meta">
             <span className={`pn-chip ${STATUS_CHIP[event.status]}`}>{STATUS_LABEL[event.status]}</span>
+            {event.is_test && <span className="pn-chip is-warn">Prueba</span>}
             {event.is_locked && (
               <span className="pn-chip is-dark">
                 <LockIcon /> Secreta en la web
@@ -77,7 +78,7 @@ async function EventHead({ params }: { params: LayoutProps<'/panel/eventos/[id]'
           <Link href="/panel/puerta" className="pn-btn is-secondary is-sm">Abrir la puerta</Link>
         </div>
       </header>
-      <EventTabs id={event.id} />
+      <EventTabs id={event.id} isTest={event.is_test} />
     </>
   )
 }

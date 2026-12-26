@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { getCurrentUser, hasRole } from '@/lib/auth'
-import { getTicketOffer, MAX_PER_ORDER, refundOrder, salesErrorMessage, startCheckout, syncOrder, transferTicket } from '@/lib/sales'
+import { getTicketOffer, refundOrder, salesErrorMessage, startCheckout, syncOrder, transferTicket } from '@/lib/sales'
+import { MAX_PER_ORDER } from '@/lib/sales-shared'
 import { createClient } from '@/lib/supabase/server'
 
 const UUID_RE = /^[0-9a-f-]{36}$/
@@ -11,10 +12,23 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export type CheckoutResult = { url?: string; error?: string; needsLogin?: boolean }
 
-/** Reserva las entradas y devuelve el link de pago de Mercado Pago. `price` es el que vio la persona. */
+/** Lo elegido, con lo que vio la persona (precio y porcentajes) para avisarle si cambió. */
+export type WantedTicket = {
+  ticket_type_id: string
+  /** Entradas a precio completo. */
+  quantity: number
+  /** Tickets amigo. */
+  friend: number
+  price: number
+  friend_percent: number | null
+  service_fee_percent: number
+}
+
+/** Reserva las entradas y devuelve el link de pago de Mercado Pago. `total` es el que vio la persona. */
 export async function buyTickets(
   eventId: string,
-  items: { ticket_type_id: string; quantity: number; price: number }[],
+  items: WantedTicket[],
+  total: number,
   redemptionId: string | null = null,
 ): Promise<CheckoutResult> {
   const user = await getCurrentUser()
@@ -22,23 +36,34 @@ export async function buyTickets(
   if (!UUID_RE.test(eventId)) return { error: salesErrorMessage('evento_no_disponible') }
 
   const wanted = items.filter((i) => UUID_RE.test(i.ticket_type_id) && Number.isInteger(i.quantity) && i.quantity > 0)
-  const clean = wanted.map((i) => ({ ticket_type_id: i.ticket_type_id, quantity: i.quantity }))
-  const count = clean.reduce((sum, i) => sum + i.quantity, 0)
+  const clean = wanted.map((i) => ({ ticket_type_id: i.ticket_type_id, quantity: i.quantity, friend: i.friend }))
+  if (clean.some((i) => !Number.isInteger(i.friend) || i.friend < 0 || i.friend > i.quantity)) return { error: salesErrorMessage('amigo_sin_entrada') }
+  const count = clean.reduce((sum, i) => sum + i.quantity + i.friend, 0)
   if (count === 0) return { error: salesErrorMessage('pedido_vacio') }
   if (count > MAX_PER_ORDER) return { error: salesErrorMessage('maximo_por_compra') }
 
+  if (!Number.isFinite(total) || total < 0) return { error: salesErrorMessage('precio_cambio') }
   if (redemptionId !== null && !UUID_RE.test(redemptionId)) return { error: salesErrorMessage('descuento_no_disponible') }
 
   // Si el precio cambió con la página abierta, no se cobra otro total: se avisa y la tabla se actualiza.
   const offer = await getTicketOffer(eventId)
-  const changed = wanted.some((i) => offer.some((o) => o.ticket_type_id === i.ticket_type_id && o.price !== i.price))
+  if (wanted.some((i) => i.friend > 0 && offer.some((o) => o.ticket_type_id === i.ticket_type_id && o.friend_percent === null))) {
+    return { error: salesErrorMessage('amigo_no_disponible') }
+  }
+  const changed = wanted.some((i) => {
+    const now = offer.find((o) => o.ticket_type_id === i.ticket_type_id)
+    if (!now) return false // salió de la venta: lo contesta la base
+    return now.price !== i.price || now.service_fee_percent !== i.service_fee_percent || (i.friend > 0 && now.friend_percent !== i.friend_percent)
+  })
   if (changed) return { error: salesErrorMessage('precio_cambio') }
 
   const supabase = await createClient()
-  const result = await startCheckout(supabase, eventId, clean, redemptionId)
+  const result = await startCheckout(supabase, eventId, clean, total, redemptionId)
   if (!result.ok) return { error: salesErrorMessage(result.error) }
   // La página mostró el total con descuento: si el servidor no lo aplicó, no se manda a pagar el precio entero.
   if (redemptionId && !(Number(result.discount) > 0)) return { error: salesErrorMessage('descuento_no_disponible') }
+  // Fecha de prueba: ya quedó paga, sin pasar por Mercado Pago. Se sigue en este mismo sitio.
+  if (result.is_test) return { url: `/compra/${result.order_id}?pago=1` }
   return { url: result.init_point }
 }
 

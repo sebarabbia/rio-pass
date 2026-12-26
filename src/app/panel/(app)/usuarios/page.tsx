@@ -1,20 +1,19 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { ActionForm } from '@/components/ActionForm'
 import { PanelLoading } from '@/app/panel/_components/PanelLoading'
 import { ROLE_LABELS, type AppRole } from '@/lib/auth'
 import { TIME_ZONE } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { createClient } from '@/lib/supabase/server'
-import { setProfile } from './actions'
-import { SaveProfile } from './SaveProfile'
+import { ProfileCell } from './ProfileCell'
 
 export const metadata: Metadata = { title: 'Usuarios' }
 
 // Cada persona tiene un solo perfil. Todos conservan lo de cliente (QR y puntos).
 const PROFILES: AppRole[] = ['cliente', 'rrpp', 'acreditador', 'organizador']
 const PROFILE_CHIP: Record<AppRole, string> = { cliente: '', rrpp: 'is-ok', acreditador: 'is-warn', organizador: 'is-dark', barra: 'is-warn' }
+const PROFILE_OPTIONS = PROFILES.map((value) => ({ value, label: ROLE_LABELS[value], chip: PROFILE_CHIP[value] }))
 const PROFILE_PLURAL: Record<AppRole, string> = {
   cliente: 'Clientes',
   rrpp: 'RRPP',
@@ -64,6 +63,8 @@ async function Users({ searchParams }: { searchParams: Props['searchParams'] }) 
         : 'id, full_name, email, phone, created_at, user_roles!user_roles_user_id_fkey(role)',
       { count: 'exact' },
     )
+    // Las cuentas de la fecha de prueba no son personas.
+    .eq('is_test', false)
     .order('created_at', { ascending: false })
     .order('id')
     .range(offset, offset + PAGE_SIZE - 1)
@@ -188,27 +189,11 @@ async function Users({ searchParams }: { searchParams: Props['searchParams'] }) 
                         {u.phone || <span className="pn-muted">Sin teléfono</span>}
                       </td>
                       <td className="gn-user-profile">
-                        <div className="gn-profile">
+                        {isMe ? (
                           <span className={`pn-chip ${PROFILE_CHIP[profile]}`}>{ROLE_LABELS[profile]}</span>
-                          {!isMe && (
-                            <details className="gn-inline-details">
-                              <summary>
-                                Cambiar<span className="gn-sr"> el perfil de {name}</span>
-                              </summary>
-                              <ActionForm action={setProfile} success={`Perfil de ${name} guardado`} error="No se pudo cambiar el perfil." className="gn-inline-form">
-                                <input type="hidden" name="userId" value={u.id} />
-                                <select name="profile" defaultValue={profile} aria-label={`Perfil de ${name}`}>
-                                  {PROFILES.map((r) => (
-                                    <option key={r} value={r}>
-                                      {ROLE_LABELS[r]}
-                                    </option>
-                                  ))}
-                                </select>
-                                <SaveProfile name={name} />
-                              </ActionForm>
-                            </details>
-                          )}
-                        </div>
+                        ) : (
+                          <ProfileCell userId={u.id} name={name} profile={profile} options={PROFILE_OPTIONS} />
+                        )}
                       </td>
                       <td className="gn-nowrap gn-none">
                         <time dateTime={u.created_at}>{shortDate(u.created_at)}</time>

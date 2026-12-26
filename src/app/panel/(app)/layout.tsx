@@ -5,6 +5,7 @@ import { Logo } from '@/components/Logo'
 import { RiverLine } from '@/components/RiverLine'
 import { getCurrentUser } from '@/lib/auth'
 import { panelAccess } from '@/lib/panel'
+import { siteUrl } from '@/lib/site'
 import { PanelNav } from '../_components/PanelNav'
 
 // Estructura del panel: barra lateral fija (en el celular, barra de arriba) y el contenido.
@@ -25,7 +26,8 @@ export default function PanelAppLayout({ children }: { children: React.ReactNode
           <RiverLine className="pn-side-river" />
           <div className="pn-side-links">
             <Link href="/panel/puerta">Puerta</Link>
-            <Link href="/" className="pn-hide-sm">Ver la web</Link>
+            {/* Con la dirección completa: en admin.<dominio>, «/» es el panel. */}
+            <a href={process.env.ADMIN_HOST ? siteUrl() : '/'} className="pn-hide-sm">Ver la web</a>
           </div>
           <Suspense fallback={<div className="pn-me" aria-hidden="true" />}>
             <Me />

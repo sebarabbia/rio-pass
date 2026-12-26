@@ -1,5 +1,6 @@
 import 'server-only'
 import { cache } from 'react'
+import { MAX_PER_ORDER } from '@/lib/sales-shared'
 import { SUPABASE_URL } from '@/lib/supabase/config'
 import { createPublicClient } from '@/lib/supabase/public'
 import type { createClient } from '@/lib/supabase/server'
@@ -10,8 +11,6 @@ import type { createClient } from '@/lib/supabase/server'
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
 
-export const MAX_PER_ORDER = 6
-
 export type OfferItem = {
   ticket_type_id: string
   name: string
@@ -19,12 +18,15 @@ export type OfferItem = {
   price: number
   available: number | null
   on_sale: boolean
+  /** Descuento del ticket amigo, o null si este tipo no tiene. */
+  friend_percent: number | null
+  service_fee_percent: number
 }
 
 /** Sectores a la venta de una fecha, con disponibilidad al momento (una consulta por request). */
 export const getTicketOffer = cache(async (eventId: string): Promise<OfferItem[]> => {
   const { data } = await createPublicClient().rpc('event_ticket_offer', { _event_id: eventId })
-  return (data ?? []).map((o) => ({ ...o, price: Number(o.price) }))
+  return (data ?? []).map((o) => ({ ...o, price: Number(o.price), service_fee_percent: Number(o.service_fee_percent ?? 0) }))
 })
 
 // Mensajes de los errores que devuelven la función y la base.
@@ -33,12 +35,14 @@ const ERRORS: Record<string, string> = {
   demasiados_intentos: 'Hiciste varios intentos de compra seguidos. Esperá un rato y probá de nuevo.',
   mp_no_configurado: 'La venta online todavía no está habilitada. Probá más tarde.',
   evento_no_disponible: 'Esta fecha ya no está a la venta.',
-  sector_no_disponible: 'Ese sector no está a la venta en este momento.',
-  sin_cupo: 'No quedan suficientes entradas en ese sector. Probá con menos o con otro sector.',
+  sector_no_disponible: 'Esa entrada no está a la venta en este momento.',
+  sin_cupo: 'No quedan suficientes entradas de ese tipo. Probá con menos o con otra.',
   maximo_por_compra: `Podés comprar hasta ${MAX_PER_ORDER} entradas por compra.`,
   cantidad_invalida: 'Elegí cuántas entradas querés.',
   precio_cambio: 'El precio cambió mientras elegías. Revisá el total y volvé a tocar pagar.',
   compra_reemplazada: 'Abriste otra compra al mismo tiempo. Seguí con esa o volvé a tocar pagar.',
+  amigo_sin_entrada: 'Por cada ticket amigo tenés que llevar una entrada a precio completo.',
+  amigo_no_disponible: 'El ticket amigo ya no está disponible. Revisá el total y volvé a tocar pagar.',
   pedido_vacio: 'Elegí al menos una entrada.',
   descuento_no_disponible: 'Ese descuento ya se usó o no está disponible. Probá sin él.',
   descuento_en_uso: 'Ese descuento está reservado en otra compra sin terminar. Esperá 15 minutos o comprá sin él.',
@@ -81,17 +85,23 @@ async function callPagos<T>(supabase: Supabase, body: Record<string, unknown>): 
   return { ok: true, ...(data as T) }
 }
 
-/** redemptionId: un canje de descuento de RIO REWARDS para aplicar a esta compra (opcional). */
+/**
+ * items: quantity son las entradas a precio completo y friend, los tickets amigo.
+ * expectedTotal: el total que vio la persona; si la base calcula otro, no se cobra.
+ * redemptionId: un canje de descuento de RIO REWARDS para aplicar a esta compra (opcional).
+ */
 export function startCheckout(
   supabase: Supabase,
   eventId: string,
-  items: { ticket_type_id: string; quantity: number }[],
+  items: { ticket_type_id: string; quantity: number; friend: number }[],
+  expectedTotal: number,
   redemptionId: string | null = null,
 ) {
-  return callPagos<{ order_id: string; init_point: string; discount?: number }>(supabase, {
+  return callPagos<{ order_id: string; init_point: string; discount?: number; is_test?: boolean }>(supabase, {
     action: 'checkout',
     event_id: eventId,
     items,
+    expected_total: expectedTotal,
     redemption_id: redemptionId,
   })
 }

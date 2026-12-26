@@ -11,7 +11,7 @@ import { Buffer } from 'node:buffer'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6.9.16'
 import QRCode from 'npm:qrcode@1.5.4'
-import { purchaseMail, refundMail, transferMail, voidedMail, type EventView, type Mail, type TicketView } from './render.ts'
+import { purchaseMail, refundMail, transferMail, voidedMail, type EventView, type Mail, type OrderView, type TicketView } from './render.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_KEY =
@@ -83,12 +83,26 @@ function must<T>(result: { data: T; error: { message: string } | null }): T {
   return result.data
 }
 
+type OrderRow = { id: string; number: string; total: number; service_fee?: number; order_items: { name: string; quantity: number; unit_price: number }[] }
+
+function orderView(o: OrderRow, count: number): OrderView {
+  return {
+    id: o.id,
+    number: o.number,
+    total: Number(o.total),
+    count,
+    fee: Number(o.service_fee ?? 0),
+    lines: o.order_items.map((i) => ({ name: i.name, quantity: i.quantity, unit_price: Number(i.unit_price) })),
+  }
+}
+
 const isPast = (e: EventView) => new Date(e.starts_at).getTime() < Date.now() - 12 * 60 * 60 * 1000
 
 /** Arma el mail, o devuelve null si ya no corresponde mandarlo (se devolvió, se pasó, ya fue la fecha). */
 async function build(row: Row): Promise<Built | null> {
   const order = must(
-    await admin.from('orders').select('id, number, status, total, user_id, events(name, starts_at, venue, status)').eq('id', row.order_id!).maybeSingle(),
+    // Con «*» anda también con una base que todavía no tenga service_fee.
+    await admin.from('orders').select('*, order_items(name, quantity, unit_price), events(name, starts_at, venue, status)').eq('id', row.order_id!).maybeSingle(),
   )
   const event = order?.events as unknown as (EventView & { status: string }) | null
   if (!order || !event) return null
@@ -102,7 +116,7 @@ async function build(row: Row): Promise<Built | null> {
     const tickets = all.filter((t) => t.user_id === order.user_id && t.status === 'valido').map(view)
     if (!tickets.length) return null
     return {
-      mail: purchaseMail(SITE_URL, event, { id: order.id, number: order.number, total: Number(order.total), count: all.length }, tickets),
+      mail: purchaseMail(SITE_URL, event, orderView(order, all.length), tickets),
       tickets,
     }
   }
@@ -110,7 +124,7 @@ async function build(row: Row): Promise<Built | null> {
   if (row.kind === 'devolucion') {
     if (order.status !== 'reembolsado') return null
     const payment = must(await admin.from('payments').select('method:raw->>payment_type_id').eq('order_id', order.id).eq('status', 'reembolsado').limit(1).maybeSingle())
-    return { mail: refundMail(event, { id: order.id, number: order.number, total: Number(order.total), count: 0 }, (payment as { method?: string } | null)?.method ?? null), tickets: [] }
+    return { mail: refundMail(event, orderView(order, 0), (payment as { method?: string } | null)?.method ?? null), tickets: [] }
   }
 
   const ticket = must(await admin.from('tickets').select(TICKET).eq('id', row.ticket_id!).maybeSingle())

@@ -41,7 +41,7 @@ async function EditEvent({ params, searchParams }: PageProps<'/panel/eventos/[id
   const [{ data: event }, { data: seasons }] = await Promise.all([
     supabase
       .from('events')
-      .select('id, name, description, venue, starts_at, ends_at, status, flyer_path, flyer_square_path, is_locked, hint, rrpp_invite_quota, rrpp_total_cap, capacity, season_id, updated_at, secret:event_secrets(name, description, flyer_path, flyer_square_path)')
+      .select('id, name, description, venue, starts_at, ends_at, status, flyer_path, flyer_square_path, is_locked, is_test, hint, rrpp_invite_quota, rrpp_total_cap, capacity, season_id, updated_at, secret:event_secrets(name, description, flyer_path, flyer_square_path)')
       .eq('id', id)
       .maybeSingle(),
     supabase.from('seasons').select('id, name, is_current').order('starts_on', { ascending: false }),
@@ -106,7 +106,8 @@ async function EditEvent({ params, searchParams }: PageProps<'/panel/eventos/[id
         }}
       />
 
-      <section className="pn-panel pn-ev-danger" aria-labelledby="ev-eliminar">
+      {/* La de prueba tiene compras inventadas: se borra desde su pestaña. */}
+      {!event.is_test && <section className="pn-panel pn-ev-danger" aria-labelledby="ev-eliminar">
         <div className="pn-ev-danger-text">
           <h2 id="ev-eliminar" className="pn-panel-title">
             Eliminar fecha
@@ -116,7 +117,7 @@ async function EditEvent({ params, searchParams }: PageProps<'/panel/eventos/[id
           </p>
         </div>
         <DeleteEventButton id={event.id} name={name} />
-      </section>
+      </section>}
     </div>
   )
 }

@@ -43,7 +43,7 @@ const ATTENTION: Record<string, string> = {
   contracargo: 'Hubo un contracargo: se anularon los QR sin usar.',
   reembolso_parcial: 'Mercado Pago registra una devolución parcial: revisá qué entradas anular.',
   descuento_repetido: 'Se pagó con un descuento que ya se había usado en otra compra o estaba cancelado: decidí si la devolvés.',
-  sin_sector: 'El sector de esta compra ya no existe: no se emitieron QR. Devolvé el pago.',
+  sin_sector: 'El ticket de esta compra ya no existe: no se emitieron QR. Devolvé el pago.',
 }
 
 // De dónde salió cada QR: compra (order_id), pase propio de un RRPP (kind 'rrpp'), entrada
@@ -120,7 +120,7 @@ async function Sold({ params, searchParams }: Props) {
 
   const supabase = await createClient()
   const [{ data: event }, dash, { data: summary }, { data: alerts }] = await Promise.all([
-    supabase.from('events').select('id, name, starts_at').eq('id', id).maybeSingle(),
+    supabase.from('events').select('id, name, starts_at, is_test').eq('id', id).maybeSingle(),
     // Si falla, la página igual muestra las listas (los números quedan en "—").
     getEventDashboard(id).catch(() => null),
     supabase.rpc('event_sales_summary', { _event_id: id }),
@@ -136,10 +136,12 @@ async function Sold({ params, searchParams }: Props) {
   if (!event) notFound()
 
   const reserved = (summary ?? []).reduce((sum, s) => sum + s.reserved, 0)
+  const friends = (summary ?? []).reduce((sum, s) => sum + s.friends, 0)
   const figure = (n: number | undefined) => (n === undefined ? '—' : n.toLocaleString('es-AR'))
   const qrHref = (changes: Partial<Filters>) => link({ vista: 'qr', origen: null, estado: null, rrpp: null, q: null, ...changes })
   // Lo que está en cero no se muestra: la plata y las vendidas, siempre.
   const extras = [
+    { label: 'Tickets amigo', n: friends, href: undefined },
     { label: 'Reservadas ahora', n: reserved, href: undefined },
     { label: 'Cortesías del panel', n: dash?.by_origin.organizador, href: qrHref({ origen: 'organizadores' }) },
     { label: 'Invitados de RRPP', n: dash?.by_origin.rrpp, href: qrHref({ origen: 'rrpp' }) },
@@ -150,7 +152,7 @@ async function Sold({ params, searchParams }: Props) {
   return (
     <>
       <ul className="pn-panel fe-strip" aria-label="Números de la fecha">
-        <Stat label="Recaudado" value={dash ? formatMoney(dash.revenue.total) : '—'} sub={dash ? (dash.revenue.orders === 1 ? '1 compra' : `${dash.revenue.orders} compras`) : undefined} href={link({ vista: 'compras', q: null })} />
+        <Stat label="Recaudado" value={dash ? formatMoney(dash.revenue.total) : '—'} sub={dash ? [dash.revenue.orders === 1 ? '1 compra' : `${dash.revenue.orders} compras`, dash.revenue.fee > 0 && `${formatMoney(dash.revenue.fee)} de cargo por servicio`].filter(Boolean).join(' · ') : undefined} href={link({ vista: 'compras', q: null })} />
         <Stat label="Vendidas" value={figure(dash?.by_origin.compra)} href={qrHref({ origen: 'compras' })} />
         {extras.map(({ label, n, href }) => (n ? <Stat key={label} label={label} value={figure(n)} href={href} /> : null))}
       </ul>
@@ -182,7 +184,7 @@ async function Sold({ params, searchParams }: Props) {
 
       <Suspense fallback={<PanelLoading label={view === 'compras' ? 'Cargando compras…' : 'Cargando QR…'} />}>
         {view === 'compras' ? (
-          <Orders eventId={event.id} base={base} q={q} rawQ={rawQ} showAll={showAll} toggleHref={link({ vista: 'compras', ver: showAll ? null : 'todos' })} />
+          <Orders eventId={event.id} isTest={event.is_test} base={base} q={q} rawQ={rawQ} showAll={showAll} toggleHref={link({ vista: 'compras', ver: showAll ? null : 'todos' })} />
         ) : (
           <Tickets
             event={event}
@@ -225,7 +227,7 @@ function Stat({ label, value, sub, href }: { label: string; value: string; sub?:
 }
 
 /** Compras por la web (Mercado Pago), con devolución y revisión del pago. */
-async function Orders({ eventId, base, q, rawQ, showAll, toggleHref }: { eventId: string; base: string; q: string; rawQ: string; showAll: boolean; toggleHref: string }) {
+async function Orders({ eventId, isTest, base, q, rawQ, showAll, toggleHref }: { eventId: string; isTest: boolean; base: string; q: string; rawQ: string; showAll: boolean; toggleHref: string }) {
   const supabase = await createClient()
   // Al buscar se mira todo (también canceladas y vencidas) y se filtra en la base, no solo en las últimas.
   const all = showAll || Boolean(q)
@@ -283,8 +285,8 @@ async function Orders({ eventId, base, q, rawQ, showAll, toggleHref }: { eventId
         </div>
       ) : visible.length === 0 ? (
         <div className="pn-empty">
-          <p>Todavía no hay compras. Revisá que los sectores tengan precio.</p>
-          <Link href={`/panel/eventos/${eventId}/entradas`} className="pn-btn is-secondary is-sm">Ir a Sectores</Link>
+          <p>Todavía no hay compras. Revisá que los tickets tengan precio.</p>
+          <Link href={`/panel/eventos/${eventId}/entradas`} className="pn-btn is-secondary is-sm">Ir a Tickets</Link>
         </div>
       ) : (
         <div className="pn-table-wrap">
@@ -338,7 +340,7 @@ async function Orders({ eventId, base, q, rawQ, showAll, toggleHref }: { eventId
                     </td>
                     <td className="fe-actions-cell">
                       <div className="fe-row-actions">
-                        {o.status === 'pagado' && (
+                        {o.status === 'pagado' && !isTest && (
                           <ActionForm action={resendTickets} success="Mail en camino">
                             <input type="hidden" name="orderId" value={o.id} />
                             <input type="hidden" name="eventId" value={eventId} />
@@ -353,7 +355,7 @@ async function Orders({ eventId, base, q, rawQ, showAll, toggleHref }: { eventId
                           </ActionForm>
                         )}
                         {o.status === 'pagado' && (
-                          <ActionForm action={refundPurchase} success="Devolución pedida a Mercado Pago" error="No se pudo devolver. Revisalo en Mercado Pago.">
+                          <ActionForm action={refundPurchase} success={isTest ? 'Devolución simulada' : 'Devolución pedida a Mercado Pago'} error="No se pudo devolver. Revisalo en Mercado Pago.">
                             <input type="hidden" name="orderId" value={o.id} />
                             <input type="hidden" name="eventId" value={eventId} />
                             <ConfirmSubmit message={`¿Devolver ${formatMoney(o.total)} a ${buyer}? Sus QR sin usar se anulan y se le descuentan los puntos que sumaron.`} className="pn-btn is-danger is-sm">
@@ -515,7 +517,7 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
             <thead>
               <tr>
                 <th scope="col">Titular</th>
-                <th scope="col">Sector</th>
+                <th scope="col">Ticket</th>
                 <th scope="col">Origen</th>
                 <th scope="col">Emitido por</th>
                 <th scope="col">Estado</th>
@@ -539,7 +541,7 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
                       {t.holder_email && <span className="pn-cell-sub">{t.holder_email}</span>}
                       {t.holder_phone && <span className="pn-cell-sub">{t.holder_phone}</span>}
                     </td>
-                    <td className="fe-meta">{t.ticket_types?.name ?? <span className="pn-muted">Sin sector</span>}</td>
+                    <td className="fe-meta">{t.ticket_types?.name ?? <span className="pn-muted">Sin ticket</span>}</td>
                     <td className="fe-meta">{ORIGIN_LABEL[from]}</td>
                     <td className={issuer ? 'fe-meta' : 'fe-meta fe-none'}>{issuer || <span className="pn-muted">—</span>}</td>
                     <td className="fe-state">

@@ -312,3 +312,55 @@
 .pn .pn-rs-clash ul { margin: 4px 0 0; padding: 0; list-style: none; color: var(--pn-ink); }
 .pn .pn-rs-phone { min-width: 150px; font-weight: 600; overflow-wrap: break-word; }
 .pn .pn-rs-pending { margin-left: 8px; color: var(--pn-warn); font-weight: 600; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- La puerta en vivo */
+.pn .pn-live { gap: 18px; border-color: var(--pn-night); background: var(--pn-night); color: #fff; }
+.pn .pn-live-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 24px; }
+.pn .pn-live-head h2 { display: inline-flex; align-items: center; gap: 9px; font-size: 1rem; font-weight: 600; }
+.pn .pn-live-head h2::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--pn-side-muted); }
+.pn .pn-live.is-live .pn-live-head h2::before { background: #35c27a; animation: pn-live 2s ease-in-out infinite; }
+.pn .pn-live.is-lost .pn-live-head h2::before { background: #f0a43a; }
+@keyframes pn-live { 50% { box-shadow: 0 0 0 5px rgba(53, 194, 122, 0.22); } }
+.pn .pn-live-head p { color: var(--pn-side-text); font-size: 0.875rem; }
+.pn .pn-live.is-lost .pn-live-head p { color: #ffd08a; font-weight: 600; }
+/* Sin conexión los números son de antes: se apagan. */
+.pn .pn-live-body { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px 36px; transition: opacity 0.2s; }
+.pn .pn-live.is-lost .pn-live-body { opacity: 0.45; }
+.pn .pn-live-main { display: grid; align-content: start; gap: 10px; }
+.pn .pn-live-inside { display: grid; gap: 4px; color: var(--pn-side-text); font-size: 1rem; }
+.pn .pn-live-inside strong { color: #fff; font-size: clamp(4rem, 9vw, 5.75rem); font-weight: 600; line-height: 0.95; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.pn .pn-live-rate { color: var(--pn-side-text); }
+.pn .pn-live :is(dd, .pn-live-rate) strong { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pn .pn-live-rate strong { font-size: 1.25rem; }
+.pn .pn-live-groups { display: grid; align-content: start; gap: 12px; margin: 0; }
+.pn .pn-live-groups > div:not(.pn-live-pair) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 5px 12px; }
+.pn .pn-live dt { color: var(--pn-side-text); font-size: 0.875rem; }
+.pn .pn-live dd { margin: 0; color: var(--pn-side-muted); font-variant-numeric: tabular-nums; }
+.pn .pn-live dd strong { font-size: 1.125rem; }
+.pn .pn-live-bar { grid-column: 1 / -1; height: 6px; overflow: hidden; border-radius: 3px; background: rgba(255, 255, 255, 0.13); }
+.pn .pn-live-bar span { display: block; height: 100%; background: var(--pn-sand); transform-origin: left; transition: transform 0.4s ease-out; }
+.pn .pn-live-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.pn .pn-live-pair dd strong { font-size: 1.5rem; line-height: 1.2; }
+.pn .pn-live-last { min-width: 0; }
+.pn .pn-live-last h3 { margin-bottom: 6px; color: var(--pn-side-text); font-size: 0.875rem; font-weight: 400; }
+.pn .pn-live-last > p { color: var(--pn-side-muted); }
+.pn .pn-live-last ol { display: grid; margin: 0; padding: 0; list-style: none; }
+.pn .pn-live-last li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; animation: pn-live-in 0.5s ease-out; }
+.pn .pn-live-last li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.pn .pn-live-last time { flex: none; color: var(--pn-side-muted); font-variant-numeric: tabular-nums; }
+@keyframes pn-live-in { from { opacity: 0; } }
+@media (max-width: 1100px) {
+  .pn .pn-live-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pn .pn-live-last { grid-column: 1 / -1; }
+}
+@media (max-width: 719px) {
+  .pn .pn-live-body { grid-template-columns: minmax(0, 1fr); }
+  .pn .pn-live-main { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .pn .pn-live-rate { text-align: right; }
+  .pn .pn-live-rate strong { display: block; }
+  .pn .pn-live-last li:nth-child(n + 6) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pn .pn-live-last li { animation: none; }
+  .pn .pn-live.is-live .pn-live-head h2::before { animation: none; }
+}

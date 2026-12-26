@@ -40,14 +40,18 @@ async function Door() {
   // Sin sesión va al ingreso del panel; sin rol de puerta ni de organizador, a "sin acceso".
   const user = await requireStaff('/panel/puerta', 'puerta')
 
+  const isOrganizer = hasRole(user, 'organizador')
   const supabase = await createClient()
-  const { data: events, error } = await supabase
+  let query = supabase
     .from('events')
-    .select('id, name, starts_at, ends_at, venue')
+    .select('id, name, starts_at, ends_at, venue, is_test')
     .eq('status', 'publicado')
     .gte('starts_at', upcomingSince())
     .order('starts_at', { ascending: true })
     .limit(12)
+  // La cuenta de prueba ve solo la fecha de prueba, y los acreditadores solo las de verdad.
+  if (!isOrganizer) query = query.eq('is_test', user.isTest)
+  const { data: events, error } = await query
 
   // Sin la marca de la puerta (data-puerta): esta respuesta no reemplaza a la copia guardada en el celular.
   if (error) {
@@ -61,5 +65,5 @@ async function Door() {
     )
   }
 
-  return <DoorApp events={events} staffName={firstName(user.fullName)} isOrganizer={hasRole(user, 'organizador')} builtAt={serverNow()} />
+  return <DoorApp events={events} staffName={firstName(user.fullName)} isOrganizer={isOrganizer} builtAt={serverNow()} />
 }

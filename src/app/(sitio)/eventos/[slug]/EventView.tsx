@@ -31,6 +31,7 @@ export function EventView({ event, flyer, flyerSquare, shareUrl, goingMin, ticke
 
       <div className="ev-body">
         <header className="ev-head">
+          {event.is_test && <p className="ev-test">Prueba</p>}
           <h1 className="ev-title">
             <EventName name={event.name} />
           </h1>

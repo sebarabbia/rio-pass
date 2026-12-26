@@ -41,7 +41,7 @@ async function Order({ params, searchParams }: Props) {
   const load = () =>
     supabase
       .from('orders')
-      .select('id, number, user_id, status, total, discount, expires_at, created_at, paid_at, events(name, slug, starts_at, venue), order_items(name, quantity, unit_price), payments(status, created_at, provider_payment_id)')
+      .select('id, number, user_id, status, total, discount, service_fee, expires_at, created_at, paid_at, events(name, slug, starts_at, venue), order_items(name, quantity, unit_price), payments(status, created_at, provider_payment_id)')
       .eq('id', orderId)
       .maybeSingle()
   let { data: order } = await load()
@@ -81,7 +81,9 @@ async function Order({ params, searchParams }: Props) {
   const event = order.events
   const lastPayment = [...(order.payments ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
   const paidWith = (order.payments ?? []).find((p) => p.status === 'aprobado' || p.status === 'reembolsado')?.provider_payment_id
-  const canResend = cards.some((t) => t.svg) && !!event && event.starts_at >= upcomingSince()
+  const mpOperation = paidWith?.startsWith('prueba-') ? null : paidWith // en la fecha de prueba el pago es simulado
+  // A las cuentas de prueba no se les manda ningún mail.
+  const canResend = !user.isTest && cards.some((t) => t.svg) && !!event && event.starts_at >= upcomingSince()
   const paidButReview = lastPayment?.status === 'aprobado' && order.status !== 'pagado' && order.status !== 'reembolsado'
   const rejected = lastPayment?.status === 'rechazado' || (!lastPayment && mpStatus === 'rejected')
   // Reservó y no pagó (cerró Mercado Pago o tocó "Volver al sitio").
@@ -206,6 +208,12 @@ async function Order({ params, searchParams }: Props) {
               <span>{formatMoney(Number(item.unit_price) * item.quantity)}</span>
             </li>
           ))}
+          {Number(order.service_fee) > 0 && (
+            <li>
+              <span>Cargo por servicio</span>
+              <span>{formatMoney(order.service_fee)}</span>
+            </li>
+          )}
         </ul>
         <p className="order-total">
           <span>Total</span>
@@ -222,10 +230,10 @@ async function Order({ params, searchParams }: Props) {
               <dd>{formatMoment(order.paid_at)}</dd>
             </div>
           )}
-          {paidWith && (
+          {mpOperation && (
             <div>
               <dt>Operación de Mercado Pago</dt>
-              <dd>{paidWith}</dd>
+              <dd>{mpOperation}</dd>
             </div>
           )}
         </dl>

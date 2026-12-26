@@ -7,7 +7,7 @@ type Option = { name: string; added: boolean }
 type Message = { text: string; isError: boolean }
 
 /**
- * Sectores de una fecha nueva: se tildan los que van y se agregan otros a mano. Cada uno
+ * Tickets de una fecha nueva (en la puerta, sectores): se tildan los que van y se agregan otros a mano. Cada uno
  * viaja como un campo "sector" del formulario.
  */
 export function SectorPicker({ suggestions }: { suggestions: string[] }) {
@@ -26,14 +26,14 @@ export function SectorPicker({ suggestions }: { suggestions: string[] }) {
   function add() {
     input.current?.focus()
     const name = cleanSectorName(draft)
-    if (chars(name) < 2) return setMessage({ text: 'Escribí el nombre del sector.', isError: true })
+    if (chars(name) < 2) return setMessage({ text: 'Escribí el nombre del ticket.', isError: true })
     // Si ya está en la lista se tilda ese, no se repite.
     const known = options.find((o) => sameSector(o.name, name))?.name
     if (known && selected.includes(known)) {
       setDraft('')
       return setMessage({ text: `«${known}» ya está elegido.`, isError: false })
     }
-    if (full) return setMessage({ text: `Son hasta ${MAX_SECTORS} sectores: destildá alguno para agregar otro.`, isError: true })
+    if (full) return setMessage({ text: `Son hasta ${MAX_SECTORS} tickets: destildá alguno para agregar otro.`, isError: true })
     if (!known) setOptions((prev) => [...prev, { name, added: true }])
     setSelected((prev) => [...prev, known ?? name])
     setDraft('')
@@ -49,7 +49,7 @@ export function SectorPicker({ suggestions }: { suggestions: string[] }) {
 
   return (
     <fieldset className="pn-sectors" aria-describedby="sectors-help">
-      <legend className="pn-label">Sectores</legend>
+      <legend className="pn-label">Tickets</legend>
       <ul className="pn-sector-list">
         {options.map(({ name, added }) => {
           const checked = selected.includes(name)
@@ -91,14 +91,14 @@ export function SectorPicker({ suggestions }: { suggestions: string[] }) {
             value={draft}
             maxLength={SECTOR_NAME_MAX}
             autoComplete="off"
-            placeholder="Ej.: Terraza"
+            placeholder="Ej.: Preventa"
             onChange={(e) => {
               setDraft(e.target.value)
               setMessage(null)
             }}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-              e.preventDefault() // agrega el sector en vez de enviar el formulario
+              e.preventDefault() // agrega el ticket en vez de enviar el formulario
               add()
             }}
           />
@@ -112,7 +112,7 @@ export function SectorPicker({ suggestions }: { suggestions: string[] }) {
       </div>
 
       <p id="sectors-help" className="pn-hint">
-        Los precios y cupos se cargan después, en Sectores.
+        Los precios se cargan después, en Tickets.
       </p>
     </fieldset>
   )

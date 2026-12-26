@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef } from 'react'
 
 /** Pestañas de una fecha del panel. La activa se marca por la URL. */
-export function EventTabs({ id }: { id: string }) {
+export function EventTabs({ id, isTest = false }: { id: string; isTest?: boolean }) {
   const pathname = usePathname()
   const nav = useRef<HTMLElement>(null)
   const base = `/panel/eventos/${id}`
@@ -14,8 +14,9 @@ export function EventTabs({ id }: { id: string }) {
     { href: `${base}/vendidas`, label: 'Ventas' },
     { href: `${base}/cortesias`, label: 'Cortesías' },
     { href: `${base}/rrpp`, label: 'RRPP' },
-    { href: `${base}/entradas`, label: 'Sectores' },
+    { href: `${base}/entradas`, label: 'Tickets' },
     { href: `${base}/editar`, label: 'Editar' },
+    ...(isTest ? [{ href: `${base}/prueba`, label: 'Prueba' }] : []), // solo en la fecha de prueba
   ]
 
   // En el celular entran las seis; con la letra agrandada se deslizan, y la activa tiene que quedar a la vista.

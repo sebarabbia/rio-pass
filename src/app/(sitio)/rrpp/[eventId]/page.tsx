@@ -33,6 +33,7 @@ async function RrppEvent({ params }: { params: PageProps<'/rrpp/[eventId]'>['par
       .select('id, name, starts_at, ticket_types(id, name, sort_order, is_active)')
       .eq('id', eventId)
       .eq('status', 'publicado')
+      .eq('is_test', user.isTest)
       .maybeSingle(),
     supabase.rpc('rrpp_event_status'),
     supabase

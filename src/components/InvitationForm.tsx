@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from 'react'
 import { issueInvitation, type InvitationFormState } from '@/actions/invitations'
+import { GuestNameInput, type GuestSuggestion } from '@/components/GuestNameInput'
 import { ShareInvitation } from '@/components/ShareInvitation'
 import { SubmitButton } from '@/components/SubmitButton'
 
@@ -16,9 +17,11 @@ type Props = {
   disabledReason?: string
   /** QR anulados: si se anula el que se acaba de generar, no se ofrece mandarlo. */
   voidedCodes?: string[]
+  /** A quiénes sugerir al escribir el nombre (los RRPP). Solo desde el panel: un RRPP no tiene que recibir los datos de los demás. */
+  people?: GuestSuggestion[]
 }
 
-export function InvitationForm({ eventId, eventName, when, origin, sectors, disabled, disabledReason, voidedCodes }: Props) {
+export function InvitationForm({ eventId, eventName, when, origin, sectors, disabled, disabledReason, voidedCodes, people }: Props) {
   const [state, formAction] = useActionState<InvitationFormState, FormData>(issueInvitation, {})
   const successRef = useRef<HTMLDivElement>(null)
 
@@ -56,7 +59,11 @@ export function InvitationForm({ eventId, eventName, when, origin, sectors, disa
           <p className="card-title">Nueva invitación</p>
           <div className="field">
             <label htmlFor="inv-name">Nombre del invitado</label>
-            <input id="inv-name" name="name" className="input" autoComplete="off" autoCapitalize="words" maxLength={80} defaultValue={state.fields?.name} required />
+            {people?.length ? (
+              <GuestNameInput id="inv-name" className="input" maxLength={80} defaultValue={state.fields?.name} people={people} />
+            ) : (
+              <input id="inv-name" name="name" className="input" autoComplete="off" autoCapitalize="words" maxLength={80} defaultValue={state.fields?.name} required />
+            )}
           </div>
           <div className="field">
             <label htmlFor="inv-email">Email</label>
@@ -70,7 +77,7 @@ export function InvitationForm({ eventId, eventName, when, origin, sectors, disa
           </div>
           {sectors.length > 0 && (
             <div className="field">
-              <label htmlFor="inv-sector">Sector</label>
+              <label htmlFor="inv-sector">Ticket</label>
               {/* La key lo vuelve a montar: React no cambia el defaultValue de un select ya puesto, y después de un
                   error volvía solo al primer sector. */}
               <select

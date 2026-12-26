@@ -9,8 +9,11 @@ import { formatShortNight, formatTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
 import { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/lib/database.types'
+import { SubmitButton } from '@/components/SubmitButton'
 import { PanelLoading } from '../../_components/PanelLoading'
 import { STATUS_CHIP, STATUS_LABEL } from '../../_components/event-status'
+import '../../styles/prueba.css'
+import { createTestEvent } from './[id]/prueba/actions'
 import { revealEvent, setEventStatus } from './actions'
 import { SeasonPicker } from './SeasonPicker'
 import { setCurrentSeason } from './season-actions'
@@ -61,9 +64,11 @@ async function Events({ searchParams }: { searchParams: PageProps<'/panel/evento
   const [query] = await Promise.all([searchParams, requireStaff('/panel/eventos')])
   const supabase = await createClient()
 
-  const [{ data: seasonRows }, { count: withoutSeason }] = await Promise.all([
+  // La fecha de prueba va aparte: no es de ninguna temporada ni suma en los totales.
+  const [{ data: seasonRows }, { count: withoutSeason }, { data: testEvent, error: testError }] = await Promise.all([
     supabase.from('seasons').select('id, name, starts_on, ends_on, is_current').order('starts_on', { ascending: false }),
-    supabase.from('events').select('id', { count: 'exact', head: true }).is('season_id', null),
+    supabase.from('events').select('id', { count: 'exact', head: true }).is('season_id', null).eq('is_test', false),
+    supabase.from('events').select('id, name, starts_at').eq('is_test', true).maybeSingle(),
   ])
   const seasons = seasonRows ?? []
 
@@ -75,6 +80,7 @@ async function Events({ searchParams }: { searchParams: PageProps<'/panel/evento
   const eventsQuery = supabase
     .from('events')
     .select('id, name, starts_at, status, flyer_path, flyer_square_path, is_locked, secret:event_secrets(name, flyer_path, flyer_square_path)')
+    .eq('is_test', false)
     .order('starts_at', { ascending: true })
   const [{ data, error }, { data: numberRows, error: numbersError }] = await Promise.all([
     season ? eventsQuery.eq('season_id', season.id) : eventsQuery.is('season_id', null),
@@ -100,6 +106,24 @@ async function Events({ searchParams }: { searchParams: PageProps<'/panel/evento
       }
     },
     { issued: 0, sold: 0, courtesies: 0, entries: 0 },
+  )
+
+  const test = testEvent ? (
+    <section className="pn-panel pn-test-card" aria-labelledby="fecha-prueba">
+      <span className="pn-chip is-warn">Prueba</span>
+      <h2 id="fecha-prueba" className="pn-panel-title">
+        {testEvent.name}, {formatShortNight(testEvent.starts_at)}
+      </h2>
+      <Link href={`/panel/eventos/${testEvent.id}/prueba`} className="pn-btn is-secondary">
+        Abrir
+      </Link>
+    </section>
+  ) : testError ? null : (
+    <ActionForm action={createTestEvent} success="Fecha de prueba creada">
+      <SubmitButton className="pn-btn is-secondary" pendingText="Creando…">
+        Crear fecha de prueba
+      </SubmitButton>
+    </ActionForm>
   )
 
   return (
@@ -150,6 +174,8 @@ async function Events({ searchParams }: { searchParams: PageProps<'/panel/evento
         </section>
       )}
 
+      {events.length === 0 && test}
+
       {events.length > 0 && (
         <>
           <section className="pn-panel pn-ev-totals" aria-label={season ? `Números de ${season.name}` : 'Números de las fechas sin temporada'}>
@@ -178,6 +204,7 @@ async function Events({ searchParams }: { searchParams: PageProps<'/panel/evento
               </div>
             </section>
           )}
+          {test}
           {past.length > 0 && <EventsTable title="Fechas anteriores" events={past} numbers={numbers} past />}
         </>
       )}

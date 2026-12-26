@@ -43,7 +43,7 @@ async function NewEvent({ searchParams }: { searchParams: PageProps<'/panel/even
   const supabase = await createClient()
   const [{ data }, { data: used }] = await Promise.all([
     supabase.from('seasons').select('id, name, is_current').order('starts_on', { ascending: false }),
-    // Sectores de las últimas fechas, para ofrecerlos con un toque.
+    // Tickets de las últimas fechas, para ofrecerlos con un toque.
     supabase.from('ticket_types').select('name').order('created_at', { ascending: false }).limit(200),
   ])
   const seasons = data ?? []

@@ -27,3 +27,14 @@ export async function bulkCreateRrpp(supabase: Supabase, people: Person[], manag
   if (error || !data) throw new Error('No se pudieron cargar los RRPP')
   return data.results
 }
+
+export type TestRole = 'rrpp' | 'puerta' | 'cliente'
+
+/** Código de ingreso de un solo uso para una cuenta de la fecha de prueba (solo organizadores). */
+export async function createTestLink(supabase: Supabase, role: TestRole) {
+  const { data, error } = await supabase.functions.invoke<{ token_hash: string }>('cuentas', {
+    body: { action: 'test_link', role },
+  })
+  if (error || !data?.token_hash) throw new Error('No se pudo armar el link')
+  return data.token_hash
+}

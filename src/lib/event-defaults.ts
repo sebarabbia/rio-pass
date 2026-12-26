@@ -41,9 +41,9 @@ export function sectorSuggestions(used: string[], max = 12) {
 /** Sectores elegidos al crear una fecha (varios campos "sector"), validados. */
 export function readSectorNames(values: FormDataEntryValue[]): { names: string[] } | { error: string } {
   const names = uniqueSectors(values.map(String))
-  if (names.length === 0) return { error: 'Elegí al menos un sector para la fecha.' }
-  if (names.length > MAX_SECTORS) return { error: `Elegí hasta ${MAX_SECTORS} sectores.` }
+  if (names.length === 0) return { error: 'Elegí al menos un ticket para la fecha.' }
+  if (names.length > MAX_SECTORS) return { error: `Elegí hasta ${MAX_SECTORS} tickets.` }
   const wrong = names.find((name) => chars(name) < 2 || chars(name) > SECTOR_NAME_MAX)
-  if (wrong) return { error: `El nombre de cada sector tiene que tener entre 2 y ${SECTOR_NAME_MAX} letras. Revisá «${wrong}».` }
+  if (wrong) return { error: `El nombre de cada ticket tiene que tener entre 2 y ${SECTOR_NAME_MAX} letras. Revisá «${wrong}».` }
   return { names }
 }

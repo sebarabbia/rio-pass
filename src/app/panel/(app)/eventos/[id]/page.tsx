@@ -5,6 +5,7 @@ import { Suspense } from 'react'
 import { freeQrUsed, getEventDashboard, type EventDashboard, type OriginCounts } from '@/lib/dashboard'
 import { formatMoney } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
+import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../_components/PanelLoading'
 import { BarList, hasDrawnMarker, type BarRow } from '../../../_components/charts/BarList'
 import { ColumnChart, type Column } from '../../../_components/charts/ColumnChart'
@@ -15,6 +16,8 @@ import { DAY_ORIGINS, ORIGIN_LABEL, ORIGINS } from '../../../_components/charts/
 import { TableView } from '../../../_components/charts/TableView'
 import type { TipRow } from '../../../_components/charts/tip'
 import { DoorPhones } from './DoorPhones'
+import { LIVE_FN, type Live } from './live'
+import { LiveNumbers } from './LiveNumbers'
 
 export const metadata: Metadata = { title: 'Resumen' }
 
@@ -24,7 +27,7 @@ type DashBase = Dash & { base: string }
 
 const UUID_RE = /^[0-9a-f-]{36}$/
 
-// Resumen de una fecha: primero la plata y las vendidas; después de dónde salieron los QR, la puerta y los RRPP.
+// Resumen de una fecha: durante la noche, la puerta en vivo arriba de todo; después la plata y las vendidas; después de dónde salieron los QR, la puerta y los RRPP.
 // El encabezado (nombre, estado) y las pestañas los pone el layout de la fecha.
 export default function EventSummaryPage(props: Props) {
   return (
@@ -39,8 +42,11 @@ async function Summary({ params }: Props) {
   if (!UUID_RE.test(id)) notFound()
   await requireStaff(`/panel/eventos/${id}`)
 
-  const dash = await getEventDashboard(id)
+  const supabase = await createClient()
+  // Si los números en vivo fallan acá, los pide el navegador.
+  const [dash, { data }] = await Promise.all([getEventDashboard(id), supabase.rpc(LIVE_FN, { _event_id: id })])
   if (!dash) notFound()
+  const live = data as Live | null
 
   const base = `/panel/eventos/${id}`
   const empty = dash.tickets.issued === 0
@@ -49,7 +55,8 @@ async function Summary({ params }: Props) {
 
   return (
     <>
-      {(!empty || moved) && <Figures dash={dash} />}
+      <LiveNumbers eventId={id} startsAt={dash.starts_at} endsAt={dash.ends_at} initial={live} />
+      {(!empty || moved) && <Figures dash={dash} live={!!live?.live} />}
       <Hero dash={dash} base={base} />
       {!empty && (
         <>
@@ -118,22 +125,25 @@ function hasRewards({ rewards }: EventDashboard) {
   return rewards.redeemed > 0 || rewards.delivered > 0
 }
 
-function Figures({ dash }: Dash) {
+/** Con la puerta en vivo arriba, acá no se repiten sus números (estos quedan fijos desde que se abrió la página). */
+function Figures({ dash, live }: Dash & { live: boolean }) {
   const { issued } = dash.tickets
   const { allowed, rejected } = dash.door
   const reads = allowed + rejected
   const items = [
-    { key: 'recaudado', label: 'Recaudado', value: formatMoney(dash.revenue.total), sub: plural(dash.revenue.orders, 'compra', 'compras') },
+    { key: 'recaudado', label: 'Recaudado', value: formatMoney(dash.revenue.total), sub: plural(dash.revenue.orders, 'compra', 'compras') + (dash.revenue.fee > 0 ? ` · ${formatMoney(dash.revenue.fee)} de cargo por servicio` : '') },
     { key: 'vendidas', label: 'Vendidas', value: formatCount(dash.by_origin.compra), sub: null },
-    {
+  ]
+  if (!live) {
+    items.push({
       key: 'ingresaron',
       label: 'Ingresaron',
       value: formatCount(allowed),
       sub: issued > 0 ? `de ${formatCount(issued)} (${formatShare(allowed, issued)})` : null,
-    },
-  ]
-  if (rejected > 0) items.push({ key: 'rechazos', label: 'Rechazos en la puerta', value: formatCount(rejected), sub: `de ${plural(reads, 'lectura', 'lecturas')}` })
-  if (hasRewards(dash)) {
+    })
+  }
+  if (!live && rejected > 0) items.push({ key: 'rechazos', label: 'Rechazos en la puerta', value: formatCount(rejected), sub: `de ${plural(reads, 'lectura', 'lecturas')}` })
+  if (!live && hasRewards(dash)) {
     const { redeemed, delivered } = dash.rewards
     items.push({
       key: 'premios',
@@ -210,7 +220,7 @@ function BySector({ dash }: Dash) {
     sectors.push({
       ...loose,
       key: 'sin-sector',
-      name: 'Sin sector',
+      name: 'Sin ticket',
       active: true,
       quantity: null,
       used: Math.max(0, dash.tickets.used - sum(dash.by_sector.map((s) => s.used))),
@@ -242,18 +252,18 @@ function BySector({ dash }: Dash) {
   return (
     <section className="pn-panel" aria-labelledby="rs-sector">
       <div className="pn-panel-head">
-        <h2 id="rs-sector" className="pn-panel-title">Por sector</h2>
+        <h2 id="rs-sector" className="pn-panel-title">Por ticket</h2>
       </div>
       {rows.length === 0 ? (
-        <p className="pn-muted">Esta fecha todavía no tiene sectores.</p>
+        <p className="pn-muted">Esta fecha todavía no tiene tickets.</p>
       ) : (
         <>
           {/* Los colores son los de «QR emitidos», arriba: acá solo hace falta explicar la marca del cupo. */}
           {hasDrawnMarker(rows) && <Legend items={[{ key: 'cupo', label: 'Cupo de venta', tick: true }]} />}
-          <BarList label="QR por sector, por origen" rows={rows} />
+          <BarList label="QR por ticket, por origen" rows={rows} />
           <TableView
-            caption="QR por sector"
-            head={['Sector', ...ORIGINS.map((o) => ORIGIN_LABEL[o]), 'Ya entraron', 'Cupo de venta']}
+            caption="QR por ticket"
+            head={['Ticket', ...ORIGINS.map((o) => ORIGIN_LABEL[o]), 'Ya entraron', 'Cupo de venta']}
             rows={sectors.map((s) => ({
               key: s.key,
               cells: [

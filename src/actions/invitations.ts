@@ -25,7 +25,7 @@ const ERRORS: Record<string, string> = {
   evento_inexistente: 'Esa fecha ya no existe.',
   evento_no_disponible: 'Esta fecha ya no admite invitaciones.',
   cupo_agotado: 'Ya usaste todos tus QR para esta fecha.',
-  sector_invalido: 'Elegí un sector válido.',
+  sector_invalido: 'Elegí un ticket válido.',
   qr_inexistente: 'Ese QR ya no existe.',
   qr_no_anulable: 'Solo se pueden anular QR que no se usaron.',
 }

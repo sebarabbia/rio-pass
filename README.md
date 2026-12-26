@@ -15,6 +15,7 @@ Plataforma web del boliche Rio (Paraná): eventos, cuentas, invitaciones QR, tar
 docs/                        Demo NFC original (HTML estático, GitHub Pages)
 supabase/migrations/         Esquema completo en SQL (ya aplicado al proyecto)
 src/proxy.ts                 Refresca la sesión y protege /cuenta, /rrpp, /compra y /panel
+src/lib/admin-host.ts        Panel en admin.<dominio> (opcional, ver Deploy)
 next.config.ts               Redirige las direcciones viejas (/organizador/*, /puerta) al panel
 src/lib/                     Clientes Supabase, auth (usuario + roles), eventos, RIO REWARDS, fechas, QR, WhatsApp, NFC, imágenes
 src/components/              Logo, header, tarjetas, formularios e invitaciones (compartidos)
@@ -240,6 +241,8 @@ Producción: **https://rio-pass.vercel.app** (proyecto `rio-pass` en Vercel, fun
 1. En [vercel.com/new](https://vercel.com/new), importar el repo `sebarabbia/rio-pass` (rama `main`) y tocar **Deploy**. No hace falta cargar variables: la URL y la publishable key de Supabase son públicas y están en `src/lib/supabase/config.ts` (se pueden pisar con `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 2. Opcional: `NEXT_PUBLIC_SITE_URL` con la URL final, si se usa un dominio propio para los links de los QR.
 3. En Supabase → Authentication → URL Configuration: Site URL = la URL de Vercel, y agregar `<url>/auth/confirm` a Redirect URLs.
+
+**Panel en su propia dirección (opcional):** con `ADMIN_HOST=admin.<dominio>` y `NEXT_PUBLIC_SITE_URL=https://<dominio>`, el panel y la puerta viven en `admin.<dominio>/panel/...` (`src/lib/admin-host.ts`). Ahí, `/` abre el panel, `/puerta` la puerta y cualquier otra dirección va al sitio; `/panel` en el sitio lleva a admin. En las demás direcciones (`rio-pass.vercel.app`, localhost) `/panel` sigue andando, como respaldo. Sin `ADMIN_HOST` no cambia nada. Para activarlo: agregar `admin.<dominio>` al mismo proyecto de Vercel, cargar las dos variables, volver a publicar y sumar `https://admin.<dominio>/auth/confirm` a las Redirect URLs de Supabase. En admin se ingresa aparte, y la app de la puerta se instala de nuevo desde ahí.
 
 Cada push a `main` se publica solo. La demo NFC sigue en GitHub Pages, servida desde `docs/`.
 

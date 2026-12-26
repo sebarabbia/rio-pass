@@ -5,6 +5,7 @@ import './styles/eventos.css'
 import './styles/resumen.css'
 import './styles/fecha.css'
 import './styles/gente.css'
+import './styles/tickets.css'
 
 // /panel: el área de trabajo de organizadores y de la puerta, aparte del sitio público
 // (sin su menú ni su pie). Nada de esto se indexa.
