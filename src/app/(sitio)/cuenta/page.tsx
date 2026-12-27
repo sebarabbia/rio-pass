@@ -6,7 +6,7 @@ import { Dots } from '@/components/Dots'
 import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
 import { hasRole, requireUser } from '@/lib/auth'
-import { upcomingSince } from '@/lib/events'
+import { getTestEvent, upcomingSince } from '@/lib/events'
 import { firstName, formatLongWhen, formatMoney, formatShortNight, formatTime } from '@/lib/format'
 import { getMyRewards } from '@/lib/rewards'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
@@ -107,6 +107,9 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   const together = sameNight.length > 1 && !!orders?.some((o) => o.id === nextTicket.order_id) && sameNight.every((t) => t.order_id === nextTicket.order_id)
   const nextQr = nextTicket ? await qrSvg(ticketUrl(origin, nextTicket.code)) : null
 
+  // Una cuenta de prueba va directo a la fecha de prueba: las reales no son para ella.
+  const testEvent = user.isTest && !nextTicket ? await getTestEvent().catch(() => null) : null
+
   const name = firstName(user.fullName)
 
   return (
@@ -177,8 +180,17 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         {otherTickets.length > 0 && <TicketList tickets={otherTickets} />}
         {!nextTicket && (
           <div className="empty">
-            <p className="empty-title">No tenés entradas para las próximas fechas</p>
-            <Link href="/#eventos" className="btn btn-primary">Ver las fechas</Link>
+            {testEvent ? (
+              <>
+                <p className="empty-title">No tenés entradas para {testEvent.name}</p>
+                <Link href={`/eventos/${testEvent.slug}`} className="btn btn-primary">Comprar entradas</Link>
+              </>
+            ) : (
+              <>
+                <p className="empty-title">No tenés entradas para las próximas fechas</p>
+                <Link href="/#eventos" className="btn btn-primary">Ver las fechas</Link>
+              </>
+            )}
           </div>
         )}
         {pastTickets.length > 0 && (
@@ -189,7 +201,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         )}
       </section>
 
-      <MyRedemptions redemptions={redemptions ?? []} windows={windows ?? []} entryEvents={entryEvents} />
+      <MyRedemptions redemptions={redemptions ?? []} windows={user.isTest ? [] : (windows ?? [])} entryEvents={entryEvents} />
 
       {/* ---------------- Mis compras (solo si tiene) ---------------- */}
       {orders && orders.length > 0 && (

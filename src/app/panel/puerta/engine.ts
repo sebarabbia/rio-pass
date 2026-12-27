@@ -71,8 +71,11 @@ export type QueuedScan = {
   hash?: string | null
 }
 
-/** Un QR que pasó de más sin conexión. `old`: era el QR viejo de una entrada que se pasó a otra persona. */
-export type Duplicate = { id: string; holder: string | null; at: string; previousAt: string | null; old?: boolean }
+/**
+ * Un QR que pasó de más sin conexión. `old`: era el QR viejo de una entrada que se pasó a otra persona.
+ * `gone`: esa entrada ya no existe en la base (la borraron). Sin hora anterior ni nada de eso: estaba anulada.
+ */
+export type Duplicate = { id: string; holder: string | null; at: string; previousAt: string | null; old?: boolean; gone?: boolean }
 
 /** La base lo aprobó, pero la respuesta llegó cuando ya se estaba atendiendo a otra persona. */
 export type Late = { id: string; result: Checked }
@@ -869,7 +872,7 @@ export class DoorEngine {
     if (mine) this.settle(mine.key)
     const clash = old || (r.reason === 'duplicado' && !mine) || (r.result === 'rechazado' && r.reason !== 'deshecho')
     if (clash && !this.duplicates.some((d) => d.id === q.id)) {
-      this.duplicates = [{ id: q.id, holder: old ? q.holder : (r.holder ?? q.holder), at: q.at, previousAt: r.previous_at, old }, ...this.duplicates]
+      this.duplicates = [{ id: q.id, holder: old ? q.holder : (r.holder ?? q.holder), at: q.at, previousAt: r.previous_at, old, gone: r.reason === 'no_registrado' }, ...this.duplicates]
     }
   }
 

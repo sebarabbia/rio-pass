@@ -9,7 +9,7 @@ import { RewardEarn } from '@/components/RewardEarn'
 import { RiverLine } from '@/components/RiverLine'
 import { SealedArt } from '@/components/SealedArt'
 import { getCurrentUser } from '@/lib/auth'
-import { anyFlyerUrl, getUpcomingEvents, GOING_MIN, type PublicEvent } from '@/lib/events'
+import { anyFlyerUrl, getTestEvent, getUpcomingEvents, GOING_MIN, type PublicEvent } from '@/lib/events'
 import { dateParts, firstName, formatLongNight, formatShortNight, formatTime } from '@/lib/format'
 import { getPointsRules, getPublicPodium } from '@/lib/rewards'
 import { earnRules } from '@/lib/rewards-shared'
@@ -35,6 +35,9 @@ export default function HomePage() {
         </header>
         <Suspense fallback={<AgendaSkeleton />}>
           <Agenda />
+        </Suspense>
+        <Suspense fallback={null}>
+          <TestAgenda />
         </Suspense>
       </section>
 
@@ -66,6 +69,9 @@ async function Hero() {
         </div>
       </div>
       {next && <NextPoster event={next} />}
+      <Suspense fallback={null}>
+        <TestPoster />
+      </Suspense>
       <RiverLine className="hero2-river" />
     </section>
   )
@@ -85,11 +91,11 @@ function HeroShell() {
 }
 
 /** La próxima fecha como afiche impreso (marco de papel y epígrafe), apenas inclinado. */
-function NextPoster({ event }: { event: PublicEvent }) {
+function NextPoster({ event, test = false }: { event: PublicEvent; test?: boolean }) {
   const flyer = anyFlyerUrl(event)
   const { day, month, weekday } = dateParts(event.starts_at)
   return (
-    <Link href={`/eventos/${event.slug}`} className="poster hero2-in" style={{ '--i': 2 } as React.CSSProperties}>
+    <Link href={`/eventos/${event.slug}`} className={`poster hero2-in${test ? ' is-test' : ''}`} style={{ '--i': 2 } as React.CSSProperties}>
       <span className="poster-paper">
         <span className="poster-image">
           {event.is_locked ? (
@@ -102,7 +108,7 @@ function NextPoster({ event }: { event: PublicEvent }) {
           )}
         </span>
         <span className="poster-caption">
-          <span className="poster-label">Próxima fecha</span>
+          <span className="poster-label">{test ? 'Prueba' : 'Próxima fecha'}</span>
           <span className="poster-date">
             <span className="poster-day">{day}</span>
             <span className="poster-month">
@@ -124,14 +130,17 @@ function NextPoster({ event }: { event: PublicEvent }) {
 }
 
 /** Lo primero es la próxima fecha. Con sesión, además, sus QR a mano. */
-async function HeroActions({ next }: { next?: PublicEvent }) {
-  const [user, onSale] = await Promise.all([getCurrentUser(), next ? isOnSale(next.id) : false])
+async function HeroActions({ next: upcoming }: { next?: PublicEvent }) {
+  const [user, upcomingOnSale] = await Promise.all([getCurrentUser(), upcoming ? isOnSale(upcoming.id) : false])
+  const test = user?.isTest ? await getTestEvent() : null
+  const next = test ?? upcoming
+  const onSale = test ? await isOnSale(test.id) : upcomingOnSale
   const name = user && firstName(user.fullName)
   return (
     <>
       <p className="hero2-sub">
         {name && `Hola, ${name}. `}
-        {onSale ? 'Comprá tu entrada y te llega el QR por mail.' : next && `La próxima es el ${formatLongNight(next.starts_at).replace(/ de \d{4}$/, '').toLowerCase()}.`}
+        {onSale ? (test ? 'Comprá tu entrada: no se cobra nada.' : 'Comprá tu entrada y te llega el QR por mail.') : next && `La próxima es el ${formatLongNight(next.starts_at).replace(/ de \d{4}$/, '').toLowerCase()}.`}
       </p>
       <div className="hero-actions">
         {next && (
@@ -175,6 +184,10 @@ async function Agenda() {
       </div>
     )
   }
+  return <EventList events={events} />
+}
+
+function EventList({ events }: { events: PublicEvent[] }) {
   // Si todas son en el mismo lugar, se dice una sola vez.
   const sameVenue = events.every((e) => e.venue === events[0].venue)
   return (
@@ -221,6 +234,37 @@ async function Agenda() {
         })}
       </ol>
     </>
+  )
+}
+
+// ---------------------------------------------------------------- Cuentas de prueba
+
+// La portada es la misma copia guardada para todos. A una cuenta de prueba se le suma la fecha de prueba,
+// en un pedazo aparte que para cualquier otra persona viene vacío, y recién ahí se tapan las reales.
+const ONLY_TEST = `
+.hero2:has(> .is-test) > .poster:not(.is-test),
+.marquee:has(~ .agenda > .is-test),
+.agenda:has(> .is-test) > :not(.section-head, .is-test) { display: none; }`
+
+async function getMyTestEvent() {
+  const user = await getCurrentUser()
+  return user?.isTest ? getTestEvent() : null
+}
+
+async function TestPoster() {
+  const event = await getMyTestEvent()
+  return event && <NextPoster event={event} test />
+}
+
+async function TestAgenda() {
+  const event = await getMyTestEvent()
+  return (
+    event && (
+      <div className="is-test">
+        <style>{ONLY_TEST}</style>
+        <EventList events={[event]} />
+      </div>
+    )
   )
 }
 

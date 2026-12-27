@@ -326,13 +326,17 @@
 /* Sin la flecha dibujada del sitio: el select vuelve a ser el del panel. */
 .pn .fe-inv select.input { appearance: auto; padding-right: 12px; background-image: none; }
 
-/* RRPP que coinciden con el nombre que se escribe. */
+/* Desplegable de RRPP en el nombre del invitado: se abre al tocarlo y escribir filtra. */
 .pn .guest-combo { position: relative; }
+.pn .guest-combo > input:not([type='checkbox']):not([type='radio']):not([type='file']) { min-height: 44px; padding-right: 44px; }
+.pn .guest-combo-open { position: absolute; inset: 0 0 auto auto; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--pn-gray); cursor: pointer; }
+.pn .guest-combo-open:hover { color: var(--pn-ink); }
+.pn .guest-combo > input[aria-expanded='true'] + .guest-combo-open svg { transform: rotate(180deg); }
 .pn .guest-combo > ul {
   position: absolute;
   z-index: 20;
   inset: calc(100% + 4px) 0 auto;
-  max-height: 264px;
+  max-height: 290px; /* cinco personas y media: se nota que sigue */
   margin: 0;
   padding: 4px;
   overflow-y: auto;
@@ -344,6 +348,7 @@
   list-style: none;
 }
 .pn .guest-combo > ul[hidden] { display: none; }
+@media (max-width: 719px) { .pn .guest-combo > ul { max-height: 186px; } } /* deja a la vista lo que sigue, con el teclado abierto */
 .pn .guest-combo li { display: grid; align-content: center; min-height: 44px; padding: 5px 10px; border-radius: 7px; cursor: pointer; }
 .pn .guest-combo li:hover { background: var(--pn-hover); }
 .pn .guest-combo li[aria-selected='true'] { background: var(--pn-line-soft); box-shadow: inset 0 0 0 1px var(--pn-slate); }

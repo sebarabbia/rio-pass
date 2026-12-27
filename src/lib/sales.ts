@@ -18,6 +18,8 @@ export type OfferItem = {
   price: number
   available: number | null
   on_sale: boolean
+  /** Cuándo empieza a venderse; null si ya empezó o no tiene fecha. */
+  sales_start_at: string | null
   /** Descuento del ticket amigo, o null si este tipo no tiene. */
   friend_percent: number | null
   service_fee_percent: number
@@ -26,7 +28,12 @@ export type OfferItem = {
 /** Sectores a la venta de una fecha, con disponibilidad al momento (una consulta por request). */
 export const getTicketOffer = cache(async (eventId: string): Promise<OfferItem[]> => {
   const { data } = await createPublicClient().rpc('event_ticket_offer', { _event_id: eventId })
-  return (data ?? []).map((o) => ({ ...o, price: Number(o.price), service_fee_percent: Number(o.service_fee_percent ?? 0) }))
+  return (data ?? []).map((o) => ({
+    ...o,
+    price: Number(o.price),
+    service_fee_percent: Number(o.service_fee_percent ?? 0),
+    sales_start_at: o.sales_start_at && !hasExpired(o.sales_start_at) ? o.sales_start_at : null,
+  }))
 })
 
 // Mensajes de los errores que devuelven la función y la base.

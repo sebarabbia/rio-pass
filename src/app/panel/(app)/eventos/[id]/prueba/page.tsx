@@ -41,10 +41,14 @@ async function Test({ params }: Props) {
   ])
   if (!event?.is_test) notFound()
   const live = data as Live | null
+  // La venta cierra sola a las 4 horas de empezar (event_ticket_offer), y ahí el cliente ya no puede comprar.
+  const saleOver = !!live && Date.parse(live.now) >= Date.parse(event.starts_at) + 4 * 60 * 60_000
 
   return (
     <>
-      {live && !live.live && <p className="pn-notice">Esta noche ya pasó. Tocá «Volver a empezar» para usarla hoy.</p>}
+      {live && (!live.live || saleOver) && (
+        <p className="pn-notice">{live.live ? 'La venta ya cerró' : 'Esta noche ya pasó'}. Tocá «Volver a empezar» para usarla {live.live ? 'de nuevo' : 'hoy'}.</p>
+      )}
 
       <section className="pn-panel pn-test-line" aria-labelledby="pr-qr">
         <h2 id="pr-qr" className="pn-panel-title">QR para escanear</h2>

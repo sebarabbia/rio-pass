@@ -72,6 +72,28 @@ export async function getUpcomingEvents(): Promise<PublicEvent[]> {
   return data.map((e) => withSectors(e, going.get(e.id) ?? 0))
 }
 
+/**
+ * La fecha de prueba, o null. Llamarla solo si quien mira es una cuenta de prueba (user.isTest): es lo que
+ * ve en la portada en lugar de las fechas reales. A nadie más se le muestra.
+ */
+export async function getTestEvent(): Promise<PublicEvent | null> {
+  'use cache'
+  cacheLife('minutes')
+  cacheTag(EVENTS_TAG)
+
+  const { data, error } = await createPublicClient()
+    .from('events')
+    .select(PUBLIC_EVENT_COLUMNS)
+    .eq('status', 'publicado')
+    .eq('is_test', true)
+    .maybeSingle()
+
+  if (error) throw new Error(`No se pudo cargar la fecha de prueba: ${error.message}`)
+  if (!data) return null
+  const going = await goingCounts([data.id])
+  return withSectors(data, going.get(data.id) ?? 0)
+}
+
 /** Un evento publicado por su slug, o null. */
 export async function getPublicEvent(slug: string): Promise<PublicEvent | null> {
   'use cache'

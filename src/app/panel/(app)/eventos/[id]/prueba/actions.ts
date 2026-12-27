@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { revalidatePath, updateTag } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { isTestRole } from '@/app/auth/prueba/roles'
 import { createTestLink, type TestRole } from '@/lib/accounts'
 import { EVENTS_TAG } from '@/lib/events'
 import { requireOrganizer } from '@/lib/organizer'
@@ -17,7 +18,6 @@ export type TestQrKind = 'valido' | 'usado' | 'anulado' | 'inventado'
 export type TestQr = { id: string; name: string | null; sector: string | null; svg: string }
 
 const UUID_RE = /^[0-9a-f-]{36}$/
-const NEXT: Record<TestRole, string> = { rrpp: '/rrpp', puerta: '/panel/puerta', cliente: '/cuenta' }
 const BATCH = 12
 
 const eventIdOf = (data: FormData) => {
@@ -66,12 +66,12 @@ export async function letIn(eventId: string, count: number): Promise<number | nu
 /** Link de un solo uso para entrar como una de las cuentas de prueba, con su QR. */
 export async function enterAs(role: TestRole): Promise<{ url: string; svg: string } | null> {
   const supabase = await requireOrganizer()
-  if (!Object.hasOwn(NEXT, role)) return null
+  if (!isTestRole(role)) return null
   try {
     const token = await createTestLink(supabase, role)
     // La puerta se abre en la misma dirección que el panel, que puede no ser la del sitio.
     const origin = role === 'puerta' ? await panelOrigin() : await getOrigin()
-    const url = `${origin}/auth/confirm?${new URLSearchParams({ token_hash: token, type: 'magiclink', next: NEXT[role] })}`
+    const url = `${origin}/auth/prueba?${new URLSearchParams({ rol: role, c: token })}`
     return { url, svg: await qrSvg(url) }
   } catch {
     return null

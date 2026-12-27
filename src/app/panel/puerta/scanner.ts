@@ -15,13 +15,18 @@ import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
  */
 
 type DetectedBarcode = { rawValue: string; boundingBox?: DOMRectReadOnly }
-/** Un QR a la vista. `off`: qué tan lejos del centro está (0 en el medio, 1 en el borde). */
-export type Sighting = { text: string; off: number }
+/** Un QR en el cuadro: su centro y su lado. */
+type Found = { text: string; x: number; y: number; side: number }
+/**
+ * Un QR a la vista. `off`: qué tan lejos del centro está (0 en el medio, 1 en el borde). `glow`: cuánta
+ * de la luz del cuadro pone él (0 a 255, como `light`): lo que se apaga cuando ese celular se va.
+ */
+export type Sighting = { text: string; off: number; glow: number }
 type BarcodeDetectorCtor = {
   new (options: { formats: string[] }): { detect(source: CanvasImageSource): Promise<DetectedBarcode[]> }
   getSupportedFormats?: () => Promise<string[]>
 }
-type Decode = (canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) => Promise<Sighting[]>
+type Decode = (canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) => Promise<Found[]>
 /** Lo que TypeScript todavía no conoce de las cámaras de los celulares. */
 type TorchCaps = MediaTrackCapabilities & { torch?: boolean; focusMode?: string[] }
 
@@ -34,7 +39,58 @@ const HUNG_MS = 1500 // un lector que no contesta en este tiempo se deja de usar
 const REOPEN_MS = [0, 400, 1200] // reintentos al reabrir la cámara
 const STEP_MS = 400 // lo máximo que cuenta un cuadro como tiempo mirando: si tardó más, el lector estaba trabado
 
-const offCenter = (canvas: HTMLCanvasElement, x: number, y: number) => Math.hypot(x - canvas.width / 2, y - canvas.height / 2) / (canvas.width / 2)
+const GRID = 32 // para medir la luz alcanza con una miniatura
+
+/** El centro y el lado de un QR a partir de sus esquinas. */
+function boxOf(text: string, corners: { x: number; y: number }[]): Found {
+  const xs = corners.map((c) => c.x)
+  const ys = corners.map((c) => c.y)
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length
+  return { text, x: mean(xs), y: mean(ys), side: Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) }
+}
+
+/** Mide la luz del cuadro: un celular que se movió la deja casi igual aunque no se lea; uno que se fue, no. */
+class LightMeter {
+  private ctx: CanvasRenderingContext2D | null
+  private cells = new Uint8ClampedArray()
+  /** La del último cuadro (0 a 255). */
+  light = 0
+
+  constructor() {
+    const c = document.createElement('canvas')
+    c.width = c.height = GRID
+    this.ctx = c.getContext('2d', { willReadFrequently: true, alpha: false })
+    if (this.ctx) this.ctx.imageSmoothingQuality = 'medium'
+  }
+
+  take(frame: HTMLCanvasElement) {
+    if (!this.ctx) return
+    this.ctx.drawImage(frame, 0, 0, GRID, GRID)
+    this.cells = this.ctx.getImageData(0, 0, GRID, GRID).data
+    this.light = this.sum(() => true).total / (GRID * GRID)
+  }
+
+  private sum(inside: (x: number, y: number) => boolean) {
+    let total = 0
+    let n = 0
+    for (let i = 0; i < this.cells.length; i += 4) {
+      const cell = i / 4
+      if (!inside(cell % GRID, Math.floor(cell / GRID))) continue
+      total += (this.cells[i] * 3 + this.cells[i + 1] * 6 + this.cells[i + 2]) / 10
+      n++
+    }
+    return { total, n }
+  }
+
+  /** Cuánto más oscuro quedaría el cuadro si en lugar del QR estuviera lo que hay alrededor. */
+  glow(f: Found, side: number) {
+    const k = GRID / side
+    const inQr = (x: number, y: number) => Math.abs(x + 0.5 - f.x * k) <= (f.side * k) / 2 && Math.abs(y + 0.5 - f.y * k) <= (f.side * k) / 2
+    const qr = this.sum(inQr)
+    const rest = this.sum((x, y) => !inQr(x, y))
+    return qr.n && rest.n ? Math.max(0, qr.total - (rest.total / rest.n) * qr.n) / (GRID * GRID) : 0
+  }
+}
 
 let zxing: Promise<Decode> | null = null
 
@@ -47,10 +103,7 @@ export function warmUpReader(): Promise<Decode> {
       const found = await readBarcodes(image, { formats: ['QRCode'], tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: 4 })
       return found
         .filter((f) => f.isValid && f.text)
-        .map(({ text, position: p }) => ({
-          text,
-          off: offCenter(canvas, (p.topLeft.x + p.topRight.x + p.bottomLeft.x + p.bottomRight.x) / 4, (p.topLeft.y + p.topRight.y + p.bottomLeft.y + p.bottomRight.y) / 4),
-        }))
+        .map(({ text, position: p }) => boxOf(text, [p.topLeft, p.topRight, p.bottomRight, p.bottomLeft]))
     }
     return decode
   })().catch((e) => {
@@ -64,7 +117,9 @@ export function warmUpReader(): Promise<Decode> {
 const spareReader: Decode = async (canvas, ctx) => {
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const found = jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' })
-  return found?.data ? [{ text: found.data, off: 0 }] : []
+  if (!found?.data) return []
+  const l = found.location
+  return [boxOf(found.data, [l.topLeftCorner, l.topRightCorner, l.bottomRightCorner, l.bottomLeftCorner])]
 }
 
 async function nativeReader(): Promise<Decode | null> {
@@ -76,7 +131,7 @@ async function nativeReader(): Promise<Decode | null> {
     return async (canvas) =>
       (await detector.detect(canvas))
         .filter((d) => d.rawValue)
-        .map(({ rawValue, boundingBox: b }) => ({ text: rawValue, off: b ? offCenter(canvas, b.x + b.width / 2, b.y + b.height / 2) : 0 }))
+        .map(({ rawValue, boundingBox: b }) => (b ? { text: rawValue, x: b.x + b.width / 2, y: b.y + b.height / 2, side: Math.max(b.width, b.height) } : { text: rawValue, x: canvas.width / 2, y: canvas.height / 2, side: 0 }))
   } catch {
     return null
   }
@@ -86,9 +141,10 @@ export type ScannerEvents = {
   /**
    * Los QR que se ven en este cuadro, el más centrado primero (o ninguno). Mientras no termina, no se
    * analiza el siguiente. `watched`: cuánto pasó desde el cuadro anterior con la cámara mirando (0 si
-   * venía en pausa): así se sabe cuánto hace que un QR no está, y no cuánto hace que no se mira.
+   * venía en pausa; lo que se tarda en validar tampoco cuenta): así se sabe cuánto hace que un QR no
+   * está, y no cuánto hace que no se mira. `light`: la luz de este cuadro (0 a 255).
    */
-  onCodes(codes: Sighting[], watched: number): Promise<void> | void
+  onCodes(codes: Sighting[], watched: number, light: number): Promise<void> | void
   /** Mientras devuelve false no se analiza la imagen (hay un cartel que atender). */
   active(): boolean
   onState(state: { torch: boolean | null; recovering: boolean }): void
@@ -235,9 +291,9 @@ export class Scanner {
   }
 
   /** El lector del celular se puede quedar colgado sin avisar: la fila no puede esperarlo. */
-  private async inTime(found: Promise<Sighting[]>, onHung: () => void): Promise<Sighting[]> {
+  private async inTime(found: Promise<Found[]>, onHung: () => void): Promise<Found[]> {
     let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<Sighting[]>((ok) => {
+    const late = new Promise<Found[]>((ok) => {
       timer = setTimeout(() => {
         onHung()
         ok([])
@@ -256,6 +312,7 @@ export class Scanner {
     const canvas = document.createElement('canvas')
     const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: false })
     if (!ctx) return
+    const meter = new LightMeter()
     let turn = 0
     let last = 0 // cuándo se tomó el cuadro anterior; 0: venía en pausa
     while (session === this.session) {
@@ -270,14 +327,20 @@ export class Scanner {
           const out = Math.min(SIDE, side)
           if (canvas.width !== out) canvas.width = canvas.height = out
           ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, out, out)
+          meter.take(canvas)
           // Un lector por cuadro, por turnos: el de Android a veces devuelve vacío sin avisar que no anda
           // (y si el propio todavía no bajó, el de repuesto).
           const { own, native } = this.readers
           const decode = native && turn++ % 2 === 0 ? native : (own ?? spareReader)
-          const codes = await this.inTime(decode(canvas, ctx), () => {
+          const found = await this.inTime(decode(canvas, ctx), () => {
             if (decode === native) this.readers.native = null
           })
-          if (session === this.session) await this.on.onCodes(codes.sort((a, b) => a.off - b.off), watched)
+          if (session === this.session) {
+            const read = performance.now()
+            const codes = found.map((f) => ({ text: f.text, off: Math.hypot(f.x - out / 2, f.y - out / 2) / (out / 2), glow: meter.glow(f, out) }))
+            await this.on.onCodes(codes.sort((a, b) => a.off - b.off), watched, meter.light)
+            last += performance.now() - read
+          }
         } catch {
           /* cuadro ilegible: se sigue */
         }

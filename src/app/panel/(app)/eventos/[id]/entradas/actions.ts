@@ -1,15 +1,17 @@
 'use server'
 
-import { revalidatePath, updateTag } from 'next/cache'
+import { refresh, revalidatePath, updateTag } from 'next/cache'
 import { chars, cleanSectorName, SECTOR_DESCRIPTION_MAX, SECTOR_NAME_MAX } from '@/lib/event-defaults'
 import { EVENTS_TAG } from '@/lib/events'
-import { formatMoney, fromLocalDateTime } from '@/lib/format'
+import { formatMoney, fromLocalDateTime, toLocalDateTime } from '@/lib/format'
 import { requireOrganizer } from '@/lib/organizer'
-import { FEE_MAX, FRIEND_MAX, parsePercent, parsePrice } from './ticket-math'
+import { at, FEE_MAX, formatPercent, FRIEND_MAX, parsePercent, parsePrice, type TicketSeen } from './ticket-math'
 
 type Supabase = Awaited<ReturnType<typeof requireOrganizer>>
 /** `field` es el campo del formulario que hay que corregir (ver TicketForm). */
 type Failure = { error: string; field?: string }
+/** Otra persona cambió lo mismo mientras tanto: `now` es lo que hay ahora, que pasa a ser lo ya visto. */
+type Clash = Failure & { now: Partial<TicketSeen> }
 /** `live`: la web ya lo está vendiendo con lo que se acaba de guardar. */
 type Saved = { error?: undefined; live: boolean }
 
@@ -47,11 +49,13 @@ function readMoment(raw: string) {
   }
 }
 
+const cleanDescription = (raw: string) => raw.trim().replace(/\s+/g, ' ') || null
+
 /** Todos los datos de un ticket, validados. */
 function readTicket(formData: FormData): Failure | { fields: TicketFields } {
   const get = (key: string) => String(formData.get(key) ?? '').trim()
   const name = cleanSectorName(get('name'))
-  const description = get('description').replace(/\s+/g, ' ') || null
+  const description = cleanDescription(get('description'))
   const price = parsePrice(get('price'))
   const quantity = get('quantity') === '' ? null : Number(get('quantity'))
   const salesStart = readMoment(get('salesStart'))
@@ -67,12 +71,15 @@ function readTicket(formData: FormData): Failure | { fields: TicketFields } {
   if (description && chars(description) > SECTOR_DESCRIPTION_MAX) return { error: `La descripción puede tener hasta ${SECTOR_DESCRIPTION_MAX} caracteres.`, field: 'description' }
   if (salesStart === undefined) return { error: 'Revisá cuándo empieza la venta.', field: 'salesStart' }
   if (salesEnd === undefined) return { error: 'Revisá cuándo termina la venta.', field: 'salesEnd' }
-  if (salesStart && salesEnd && salesEnd <= salesStart) return { error: 'La venta tiene que terminar después de empezar.', field: 'salesEnd' }
   if (friend !== null && (!Number.isInteger(friend) || friend < 1 || friend > FRIEND_MAX)) {
     return { error: `El descuento del ticket amigo va de 1 a ${FRIEND_MAX}.`, field: 'friendPercent' }
   }
 
   return { fields: { name, description, price, quantity, sales_start_at: salesStart, sales_end_at: salesEnd, friend_percent: friend } }
+}
+
+function datesProblem({ sales_start_at: start, sales_end_at: end }: TicketFields): Failure | null {
+  return start && end && end <= start ? { error: 'La venta tiene que terminar después de empezar.', field: 'salesEnd' } : null
 }
 
 /** Los nombres no se repiten en una fecha (sin importar mayúsculas), ni con los quitados. */
@@ -110,8 +117,91 @@ async function isLive(supabase: Supabase, eventId: string, ticketId: string) {
   return Boolean(row?.on_sale && row.available !== 0)
 }
 
+/** Dice qué hay ahora y cómo seguir. */
+const clashText = (now: string[]) => `Esto cambió recién: ${now.join(', ')}. Si guardás de nuevo, queda lo tuyo.`
+
+/** Cada dato de un ticket: su campo del formulario y cómo se cuenta lo que tiene. */
+const FIELDS: { [K in keyof TicketFields]: { seen: keyof TicketSeen; input: string; show: (value: TicketFields[K]) => string } } = {
+  name: { seen: 'name', input: 'name', show: (v) => `nombre «${v}»` },
+  description: { seen: 'description', input: 'description', show: (v) => (v ? `descripción «${v}»` : 'sin descripción') },
+  price: { seen: 'price', input: 'price', show: (v) => (v > 0 ? `precio ${formatMoney(v)}` : 'sin precio') },
+  quantity: { seen: 'quantity', input: 'quantity', show: (v) => (v === null ? 'cantidad sin tope' : `cantidad ${v}`) },
+  sales_start_at: { seen: 'salesStart', input: 'salesStart', show: (v) => (v ? `empieza el ${at(v)}` : 'sin fecha de inicio') },
+  sales_end_at: { seen: 'salesEnd', input: 'salesEnd', show: (v) => (v ? `termina el ${at(v)}` : 'sin fecha de fin') },
+  friend_percent: { seen: 'friendPercent', input: 'friendPercent', show: (v) => (v === null ? 'sin ticket amigo' : `ticket amigo ${v} %`) },
+}
+const KEYS = Object.keys(FIELDS) as (keyof TicketFields)[]
+
+/** Lo que mostraba el panel, en los mismos términos que lo que se guarda, para poder compararlos. */
+function fromSeen(seen: TicketSeen): TicketFields {
+  return {
+    name: cleanSectorName(String(seen.name)),
+    description: cleanDescription(String(seen.description)),
+    price: Number(seen.price),
+    quantity: seen.quantity,
+    sales_start_at: readMoment(String(seen.salesStart)) ?? null,
+    sales_end_at: readMoment(String(seen.salesEnd)) ?? null,
+    friend_percent: seen.friendPercent,
+  }
+}
+
+/**
+ * Guarda solo lo que la persona cambió: `seen` es lo que tenía a la vista. Si justo eso lo cambió otra
+ * persona (u otra pestaña) mientras tanto, no se pisa: se avisa qué hay ahora, y guardar de nuevo lo confirma.
+ */
+async function saveChanges(supabase: Supabase, eventId: string, id: string, seen: Partial<TicketSeen>, wanted: Partial<TicketFields>): Promise<Failure | Clash | Saved> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { data: row, error } = await supabase
+      .from('ticket_types')
+      .select('name, description, price, quantity, sales_start_at, sales_end_at, friend_percent, updated_at')
+      .eq('id', id)
+      .eq('event_id', eventId)
+      .maybeSingle()
+    if (error) return NOT_SAVED
+    if (!row) return GONE
+    const nowSeen: TicketSeen = {
+      name: row.name,
+      description: row.description ?? '',
+      price: Number(row.price),
+      quantity: row.quantity,
+      salesStart: toLocalDateTime(row.sales_start_at),
+      salesEnd: toLocalDateTime(row.sales_end_at),
+      friendPercent: row.friend_percent,
+    }
+    const now = fromSeen(nowSeen)
+    const before = fromSeen({ ...nowSeen, ...seen })
+    const changed = KEYS.filter((key) => key in wanted && wanted[key] !== before[key])
+
+    const clash = changed.filter((key) => now[key] !== before[key] && now[key] !== wanted[key])
+    if (clash.length > 0) {
+      refresh()
+      const show = <K extends keyof TicketFields>(key: K) => FIELDS[key].show(now[key])
+      return {
+        error: clashText(clash.map(show)),
+        field: FIELDS[clash[0]].input,
+        now: Object.fromEntries(clash.map((key) => [FIELDS[key].seen, nowSeen[FIELDS[key].seen]])),
+      }
+    }
+
+    const fields: Partial<TicketFields> = Object.fromEntries(changed.map((key) => [key, wanted[key]]))
+    if ('sales_start_at' in fields || 'sales_end_at' in fields) {
+      const wrong = datesProblem({ ...now, ...fields })
+      if (wrong) return wrong
+    }
+    if (changed.length > 0) {
+      // Solo si nadie tocó el ticket desde que se leyó; si no, se vuelve a mirar.
+      const saved = await supabase.from('ticket_types').update(fields).eq('id', id).eq('event_id', eventId).eq('updated_at', row.updated_at).select('id')
+      if (saved.error) return NOT_SAVED
+      if (saved.data.length === 0) continue
+    }
+    revalidate(eventId)
+    return { live: await isLive(supabase, eventId, id) }
+  }
+  return NOT_SAVED
+}
+
 /** Cambia lo que se le pase a un ticket y avisa si ya se ve en la web. */
-async function patchTicket(supabase: Supabase, eventId: string, id: string, fields: Partial<TicketFields> & { sale_paused?: boolean }): Promise<Failure | Saved> {
+async function patchTicket(supabase: Supabase, eventId: string, id: string, fields: { sale_paused: boolean }): Promise<Failure | Saved> {
   const { data, error } = await supabase.from('ticket_types').update(fields).eq('id', id).eq('event_id', eventId).select('id')
   if (error) return NOT_SAVED
   if (data.length === 0) return GONE
@@ -119,28 +209,32 @@ async function patchTicket(supabase: Supabase, eventId: string, id: string, fiel
   return { live: await isLive(supabase, eventId, id) }
 }
 
-/** Solo el precio, desde la lista. */
-export async function savePrice(eventId: string, id: string, raw: string): Promise<Failure | Saved> {
+/** Solo el precio, desde la lista. `seen` es el que se veía al tocarlo. */
+export async function savePrice(eventId: string, id: string, raw: string, seen: number): Promise<Failure | Clash | Saved> {
   const supabase = await requireOrganizer()
   if (!validIds(eventId, id)) return INVALID
   const price = parsePrice(String(raw))
   const problem = price === 0 ? 'Escribí el precio.' : priceProblem(price)
   if (problem) return { error: problem }
-  return patchTicket(supabase, eventId, id, { price })
+  return saveChanges(supabase, eventId, id, { price: seen }, { price })
 }
 
-/** Crea un ticket (sin `id`, al final de la lista) o guarda todos sus datos. */
-export async function saveTicket(formData: FormData): Promise<Failure | Saved> {
+/** Crea un ticket (sin `id`, al final de la lista) o guarda lo que cambió de uno (`seen`: como estaba al abrirlo). */
+export async function saveTicket(formData: FormData, seen: TicketSeen | null): Promise<Failure | Clash | Saved> {
   const supabase = await requireOrganizer()
   const eventId = String(formData.get('eventId') ?? '')
   const id = String(formData.get('id') ?? '')
-  if (!validIds(eventId) || (id && !validIds(id))) return INVALID
+  if (!validIds(eventId) || (id && (!validIds(id) || !seen))) return INVALID
 
   const read = readTicket(formData)
   if ('error' in read) return read
-  const taken = await nameProblem(supabase, eventId, read.fields.name, id || undefined)
-  if (taken) return { error: taken, field: 'name' }
-  if (id) return patchTicket(supabase, eventId, id, read.fields)
+  if (!seen || read.fields.name !== cleanSectorName(String(seen.name))) {
+    const taken = await nameProblem(supabase, eventId, read.fields.name, id || undefined)
+    if (taken) return { error: taken, field: 'name' }
+  }
+  if (id && seen) return saveChanges(supabase, eventId, id, seen, read.fields)
+  const wrong = datesProblem(read.fields)
+  if (wrong) return wrong
 
   const { data, error } = await supabase
     .from('ticket_types')
@@ -236,13 +330,25 @@ export async function moveTicket(eventId: string, id: string, direction: 'up' | 
   revalidate(eventId)
 }
 
-/** Cargo por servicio de la fecha: se suma a todas sus entradas. */
-export async function saveFee(eventId: string, raw: string): Promise<Failure | void> {
+/** Cargo por servicio de la fecha: se suma a todas sus entradas. `seen` es el que se veía al tocarlo. */
+export async function saveFee(eventId: string, raw: string, seen: number): Promise<(Failure & { now?: number }) | void> {
   const supabase = await requireOrganizer()
   if (!validIds(eventId)) return INVALID
   const percent = parsePercent(String(raw))
   if (!(percent >= 0 && percent <= FEE_MAX)) return { error: `El cargo va de 0 a ${FEE_MAX} %.` }
-  const { data, error } = await supabase.from('events').update({ service_fee_percent: percent }).eq('id', eventId).select('id')
+  const { data: event } = await supabase.from('events').select('service_fee_percent').eq('id', eventId).maybeSingle()
+  if (!event) return NOT_SAVED
+  const now = Number(event.service_fee_percent)
+  if (now !== seen && now !== percent) {
+    refresh()
+    return { error: clashText([`cargo ${formatPercent(now)} %`]), now }
+  }
+  const { data, error } = await supabase
+    .from('events')
+    .update({ service_fee_percent: percent })
+    .eq('id', eventId)
+    .eq('service_fee_percent', now)
+    .select('id')
   if (error || data.length === 0) return NOT_SAVED
   revalidate(eventId)
 }

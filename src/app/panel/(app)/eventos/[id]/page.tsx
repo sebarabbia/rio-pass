@@ -55,7 +55,7 @@ async function Summary({ params }: Props) {
 
   return (
     <>
-      <LiveNumbers eventId={id} startsAt={dash.starts_at} endsAt={dash.ends_at} initial={live} />
+      <LiveNumbers eventId={id} startsAt={dash.starts_at} endsAt={dash.ends_at} initial={live} tables />
       {(!empty || moved) && <Figures dash={dash} live={!!live?.live} />}
       <Hero dash={dash} base={base} />
       {!empty && (

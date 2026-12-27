@@ -1,21 +1,18 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { TEST_ROLES } from '@/app/auth/prueba/roles'
 import { toast } from '@/components/Toast'
 import type { TestRole } from '@/lib/accounts'
 import { enterAs } from './actions'
 
-const ROLES: { role: TestRole; label: string }[] = [
-  { role: 'rrpp', label: 'RRPP' },
-  { role: 'puerta', label: 'Acreditador' },
-  { role: 'cliente', label: 'Cliente' },
-]
+const ROLES: TestRole[] = ['rrpp', 'puerta', 'cliente']
 
 export function EnterAs() {
   return (
     <ul className="pn-test-roles">
-      {ROLES.map((r) => (
-        <RoleCard key={r.role} {...r} />
+      {ROLES.map((role) => (
+        <RoleCard key={role} role={role} label={TEST_ROLES[role].label} />
       ))}
     </ul>
   )

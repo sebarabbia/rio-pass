@@ -51,7 +51,8 @@
 
 /* ---------------------------------------------------------------- Lista */
 .pn .tt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
-.pn .tt-add { min-height: 44px; }
+.pn .tt-add { min-height: 44px; border-color: var(--pn-ok); background: var(--pn-ok); }
+.pn .tt-add:hover { border-color: #175437; background: #175437; }
 /* Con algo abierto, el botón protagonista es «Guardar». */
 .pn .tt-board:has(form) .tt-add { border-color: var(--pn-input); background: var(--pn-paper); color: var(--pn-ink); }
 
@@ -66,6 +67,8 @@
 .pn .tt-order button[aria-disabled='true'] { background: none; opacity: 0.3; cursor: default; }
 .pn .tt-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .pn .tt-actions { display: flex; gap: 8px; }
+/* Trabajando: se lee «Pausando…» sin apagarse como los demás. */
+.pn .tt-board button[aria-busy='true'] { opacity: 1; cursor: progress; }
 
 /* El precio se toca y se cambia ahí mismo. */
 .pn .tt-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
@@ -133,17 +136,24 @@
 
 /* ---------------------------------------------------------------- Celular */
 @media (max-width: 959px) {
-  /* Debajo de la barra del panel, que también queda fija (dos filas de 40 px y sus márgenes). */
-  .pn .tt-which { top: calc(98px + env(safe-area-inset-top)); }
-  .pn .tt-main [id], .pn .tt :is(input, textarea, button) { scroll-margin-top: 190px; }
+  /* Pegada a la barra del panel (92 px: dos filas de 40 y sus márgenes) y de lado a lado, sin rendija. */
+  .pn .tt-which {
+    top: calc(92px + env(safe-area-inset-top));
+    margin-inline: -16px;
+    padding: 2px 8px 2px 16px;
+    min-height: 48px;
+    border-radius: 0;
+    box-shadow: 0 -1px 0 var(--pn-night), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 14px rgba(27, 38, 41, 0.14);
+  }
+  .pn .tt-main [id], .pn .tt :is(input, textarea, button) { scroll-margin-top: 156px; }
 }
 @media (max-width: 719px) {
-  .pn .tt-which { gap: 10px; padding: 7px 7px 7px 14px; }
-  .pn .tt-which-text { flex: 1; gap: 0 4px; }
-  .pn .tt-which-text strong { flex: 1 0 100%; margin: 0; font-size: 1rem; }
-  .pn .tt-which-day { font-size: 0.875rem; }
-  .pn .tt-which-text .pn-chip { padding: 0 8px; }
-  .pn .tt-which-web { min-height: 44px; padding: 0 11px; }
+  /* Solo qué fecha es: el estado ya está en el encabezado. */
+  .pn .tt-which-text { flex: 1; }
+  .pn .tt-which-text strong { flex: 1 0 100%; margin: 0; font-size: 0.9375rem; line-height: 1.3; }
+  .pn .tt-which-day { font-size: 0.8125rem; line-height: 1.3; }
+  .pn .tt-which-text .pn-chip { display: none; }
+  .pn .tt-which-web { min-height: 44px; padding: 0 8px; border: 0; }
   .pn .tt-card { padding: 16px; }
   .pn .tt-actions .pn-btn, .pn .tt-form .pn-btn, .pn .tt-removed .pn-btn { min-height: 44px; }
   .pn .tt-form input:not([type='checkbox']):not([type='radio']):not([type='file']) { min-height: 44px; }

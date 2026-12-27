@@ -81,7 +81,8 @@ async function TicketSales({ event }: { event: PublicEvent }) {
           (rules) => rules.compra,
           () => 0,
         ),
-    user ? getMyDiscounts(event.id) : [],
+    // Un descuento de verdad no se gasta en la prueba (ni al revés): la base tampoco lo acepta.
+    user && user.isTest === event.is_test ? getMyDiscounts(event.id) : [],
     user ? withMyReservation(offer, event.id, user.id) : offer,
   ])
   return (
@@ -123,5 +124,5 @@ async function HowToEnterWithSales({ event }: { event: PublicEvent }) {
   await connection() // isPast mira la hora: tiene que correr en cada visita
   const offer = await getTicketOffer(event.id)
   const onSale = !isPast(event) && offer.some((o) => o.on_sale && o.available !== 0)
-  return onSale ? <HowToEnter /> : null
+  return onSale ? <HowToEnter byMail={!event.is_test} /> : null
 }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Link } from '@/components/Link'
 import { cache, Suspense } from 'react'
 import { PageLoading } from '@/components/PageStates'
+import { getCurrentUser } from '@/lib/auth'
 import { formatShortDay, formatTime } from '@/lib/format'
 import { getRedemptionByCode } from '@/lib/rewards'
 import { formatWindow } from '@/lib/rewards-shared'
@@ -38,7 +39,7 @@ async function RedemptionDetail({ params }: { params: PageProps<'/canje/[code]'>
   // Solo los premios de retiro se muestran en la puerta: el resto se usa en otro lado.
   if (redemption.kind !== 'retiro') return <UsedElsewhere redemption={redemption} />
 
-  const svg = await qrSvg(canjeUrl(await getOrigin(), code))
+  const [svg, user] = await Promise.all([getOrigin().then((origin) => qrSvg(canjeUrl(origin, code))), getCurrentUser()])
   const valid = redemption.status === 'pendiente'
   const window = formatWindow(redemption.window_start, redemption.window_end)
 
@@ -62,10 +63,13 @@ async function RedemptionDetail({ params }: { params: PageProps<'/canje/[code]'>
               <dt>Se retira</dt>
               <dd>En la puerta</dd>
             </div>
-            <div>
-              <dt>Horario</dt>
-              <dd>{window ? `De ${window}` : 'Toda la noche'}</dd>
-            </div>
+            {/* En la fecha de prueba se entrega a cualquier hora. */}
+            {!user?.isTest && (
+              <div>
+                <dt>Horario</dt>
+                <dd>{window ? `De ${window}` : 'Toda la noche'}</dd>
+              </div>
+            )}
           </dl>
         </div>
       </article>

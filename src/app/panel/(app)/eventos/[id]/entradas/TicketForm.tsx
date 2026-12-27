@@ -7,12 +7,14 @@ import { formatMoney } from '@/lib/format'
 import { friendPrice as friendPriceOf } from '@/lib/sales-shared'
 import { isNextControlFlow } from '../../../../_components/next-flow'
 import { saveTicket } from './actions'
-import { FRIEND_DEFAULT, FRIEND_MAX, parsePercent, parsePrice, priceInput, type TicketView } from './ticket-math'
+import { FRIEND_DEFAULT, FRIEND_MAX, parsePercent, parsePrice, priceInput, type TicketSeen, type TicketView } from './ticket-math'
 
 type Props = {
   eventId: string
   /** Sin ticket es el formulario de uno nuevo. */
   ticket?: TicketView
+  /** Precio que ya se había empezado a escribir en la lista. */
+  draftPrice?: string
   /** Al crear: nombres para poner con un toque. */
   shortcuts?: string[]
   onDirty: () => void
@@ -23,13 +25,16 @@ type Props = {
 }
 
 /** Todos los datos de un ticket. Con un error conserva lo escrito y lleva el foco al campo. */
-export function TicketForm({ eventId, ticket, shortcuts = [], onDirty, onClose, onSaved, extra }: Props) {
+export function TicketForm({ eventId, ticket: current, draftPrice, shortcuts = [], onDirty, onClose, onSaved, extra }: Props) {
   const key = useId()
   const form = useRef<HTMLFormElement>(null)
   const [problem, setProblem] = useState<{ error: string; field?: string } | null>(null)
   const [pending, startTransition] = useTransition()
+  // Como estaba al abrirlo: si la página se actualiza por detrás, lo que no se tocó no cuenta como cambiado.
+  const [ticket] = useState(current)
+  const [seen, setSeen] = useState<TicketSeen | null>(current ?? null)
   const [name, setName] = useState(ticket?.name ?? '')
-  const [price, setPrice] = useState(ticket ? priceInput(ticket.price) : '')
+  const [price, setPrice] = useState(draftPrice ?? (ticket ? priceInput(ticket.price) : ''))
   const [friend, setFriend] = useState(ticket ? ticket.friendPercent !== null : false)
   const [friendPercent, setFriendPercent] = useState(String(ticket?.friendPercent ?? FRIEND_DEFAULT))
 
@@ -67,10 +72,12 @@ export function TicketForm({ eventId, ticket, shortcuts = [], onDirty, onClose, 
     setProblem(null)
     startTransition(async () => {
       try {
-        const result = await saveTicket(formData)
+        const result = await saveTicket(formData, seen)
         startTransition(() => {
-          if (result.error !== undefined) setProblem(result)
-          else onSaved(cleanSectorName(name), result.live)
+          if (result.error === undefined) return onSaved(cleanSectorName(name), result.live)
+          setProblem(result)
+          // Ya se le mostró lo que hay ahora: si guarda de nuevo, es a propósito.
+          if ('now' in result) setSeen((before) => before && { ...before, ...result.now })
         })
       } catch (err) {
         if (isNextControlFlow(err)) throw err

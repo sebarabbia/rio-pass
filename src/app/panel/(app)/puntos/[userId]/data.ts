@@ -53,7 +53,8 @@ export async function getPersonTotals(userId: string, season: Season, seasons: S
   const [ledger, { data: attendances }] = await Promise.all([
     getLedger(userId),
     // De la puerta y no de los movimientos: con la regla en 0, una asistencia no deja movimiento.
-    supabase.from('attendances').select('events(season_id, starts_at)').eq('user_id', userId),
+    // Haber entrado a la fecha de prueba no es una asistencia.
+    supabase.from('attendances').select('events!inner(season_id, starts_at)').eq('events.is_test', false).eq('user_id', userId),
   ])
   if (!ledger || !attendances) return null
 

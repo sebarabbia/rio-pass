@@ -157,13 +157,13 @@ export function NoTickets({ past }: { past: boolean }) {
 }
 
 /** Solo con entradas a la venta: sin venta, cómo conseguir el QR ya lo dice la caja de arriba. */
-export function HowToEnter() {
+export function HowToEnter({ byMail }: { byMail: boolean }) {
   return (
     <section className="ev-steps" aria-labelledby="como-entro">
       <h2 id="como-entro">Cómo entro</h2>
       <ol>
         <li>
-          Te llega el QR por mail y queda en <Link href="/cuenta">Mi cuenta</Link>.
+          {byMail ? 'Te llega el QR por mail y queda' : 'El QR queda'} en <Link href="/cuenta">Mi cuenta</Link>.
         </li>
         <li>Mostralo en la puerta. Sacale una captura antes: en la playa a veces no hay señal.</li>
       </ol>

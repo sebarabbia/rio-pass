@@ -8,7 +8,7 @@ import { isNextControlFlow } from '../../../../_components/next-flow'
 import { moveTicket, removeTicket, saveFee, savePrice, setPaused } from './actions'
 import { InlineNumber } from './InlineNumber'
 import { savedToast, TicketForm } from './TicketForm'
-import { formatPercent, parsePrice, priceInput, type TicketView } from './ticket-math'
+import { formatPercent, parsePercent, parsePrice, priceInput, type TicketView } from './ticket-math'
 
 type Props = {
   eventId: string
@@ -20,11 +20,26 @@ type Props = {
 }
 
 const NEW = 'nuevo'
+const TIMEOUT_MS = 12_000
+
+/** Si la conexión quedó colgada, se corta la espera (el pedido puede llegar igual). */
+function answered<T>(action: Promise<T>) {
+  let timer: ReturnType<typeof setTimeout>
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Sin respuesta')), TIMEOUT_MS)
+  })
+  return Promise.race([action, late]).finally(() => clearTimeout(timer))
+}
 
 /** La lista de tickets de la fecha: precio a mano, edición de a uno y alta. */
 export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercent }: Props) {
   const [open, setOpen] = useState<string | null>(tickets.length === 0 ? NEW : null)
-  const [pending, startTransition] = useTransition()
+  /** El botón que está trabajando («pausar:<id>»): de a uno por vez. */
+  const [busy, setBusy] = useState<string | null>(null)
+  const pending = busy !== null
+  const [, startTransition] = useTransition()
+  const [draftPrice, setDraftPrice] = useState<string>()
+  const drafts = useRef(new Map<string, string>())
   const dirty = useRef(false)
   const board = useRef<HTMLDivElement>(null)
   const lastOpen = useRef<string | null>(null)
@@ -40,7 +55,11 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
 
   function show(next: string | null) {
     if (dirty.current && !confirm('¿Descartar lo que cambiaste?')) return
-    dirty.current = false
+    // Un precio a medio escribir en la lista sigue en el formulario de ese ticket.
+    const draft = next === null ? undefined : drafts.current.get(next)
+    if (next !== null) drafts.current.delete(next)
+    dirty.current = draft !== undefined
+    setDraftPrice(draft)
     setOpen(next)
   }
 
@@ -51,24 +70,33 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
   }
 
   /** Corre una acción de un toque y avisa cómo salió. */
-  function run<T extends { error?: string } | void>(action: () => Promise<T>, done: (result: T) => string, after?: () => void) {
+  async function run<T extends { error?: string } | void>(button: string, action: () => Promise<T>, done: (result: T) => string, after?: () => void) {
     if (pending) return
-    startTransition(async () => {
-      try {
-        const result = await action()
-        if (result && result.error) return toast(result.error, 'error')
-        toast(done(result))
-        startTransition(() => after?.())
-      } catch (err) {
-        if (isNextControlFlow(err)) throw err
-        toast('No se pudo guardar. Revisá tu conexión y probá de nuevo.', 'error')
+    setBusy(button)
+    try {
+      const result = await answered(action())
+      if (result && result.error) toast(result.error, 'error')
+      else toast(done(result))
+      // Junto con la lista ya actualizada: el botón pasa de «Pausando…» a «Reanudar», sin parpadeo.
+      startTransition(() => {
+        setBusy(null)
+        if (!result?.error) after?.()
+      })
+    } catch (err) {
+      setBusy(null)
+      if (isNextControlFlow(err)) {
+        return startTransition(() => {
+          throw err // en la transición, para que lo atienda Next
+        })
       }
-    })
+      toast('No se pudo guardar. Revisá tu conexión y probá de nuevo.', 'error')
+    }
   }
 
   function remove(t: TicketView) {
     if (!confirm(`¿Quitar ${t.name} de ${eventName}? Deja de venderse. Los QR ya entregados siguen valiendo.`)) return
     run(
+      `quitar:${t.id}`,
       () => removeTicket(eventId, t.id),
       (result) => (result.error === undefined && result.deleted ? `${t.name} borrado` : `${t.name} quitado de la venta`),
       () => {
@@ -114,14 +142,16 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
                   <div className="tt-order">
                     {(['up', 'down'] as const).map((direction) => {
                       const edge = direction === 'up' ? index === 0 : index === tickets.length - 1
+                      const button = `${direction}:${t.id}`
                       return (
                         // aria-disabled (y no disabled) para no perder el foco al llegar a la punta.
                         <button
                           key={direction}
                           type="button"
                           aria-disabled={edge || pending}
+                          aria-busy={busy === button}
                           aria-label={`${direction === 'up' ? 'Subir' : 'Bajar'} ${t.name}`}
-                          onClick={() => !edge && run(() => moveTicket(eventId, t.id, direction), () => 'Orden guardado')}
+                          onClick={() => !edge && run(button, () => moveTicket(eventId, t.id, direction), () => 'Orden guardado')}
                         >
                           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
                             <path d={direction === 'up' ? 'M3.5 10 8 5.5 12.5 10' : 'M3.5 6 8 10.5 12.5 6'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -137,10 +167,12 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
                 <TicketForm
                   {...form}
                   ticket={t}
+                  draftPrice={draftPrice}
                   extra={
                     tickets.length > 1 && (
-                      <button type="button" className="pn-btn is-ghost tt-remove" disabled={pending} onClick={() => remove(t)}>
-                        Quitar<span className="fe-sr"> {t.name}</span>
+                      <button type="button" className="pn-btn is-ghost tt-remove" disabled={pending} aria-busy={busy === `quitar:${t.id}`} onClick={() => remove(t)}>
+                        {busy === `quitar:${t.id}` ? 'Quitando…' : 'Quitar'}
+                        <span className="fe-sr"> {t.name}</span>
                       </button>
                     )
                   }
@@ -157,7 +189,11 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
                     hint={(typed) => <Fee price={parsePrice(typed)} percent={feePercent} />}
                     // El estado sale de la base: si después se pausa, deja de decirlo.
                     savedText={t.state.tone === 'is-ok' ? 'Ya se ve en la web' : 'Guardado'}
-                    save={(typed) => savePrice(eventId, t.id, typed)}
+                    save={async (typed, seen) => {
+                      const result = await savePrice(eventId, t.id, typed, parsePrice(seen))
+                      return 'now' in result && result.now.price !== undefined ? { error: result.error, now: priceInput(result.now.price) } : { error: result.error }
+                    }}
+                    onDraft={(typed) => void (typed === null ? drafts.current.delete(t.id) : drafts.current.set(t.id, typed))}
                   />
                   {t.friendPercent !== null && t.price > 0 && (
                     <p className="pn-num">
@@ -174,14 +210,16 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
                         type="button"
                         className="pn-btn is-ghost"
                         aria-disabled={pending}
+                        aria-busy={busy === `pausar:${t.id}`}
                         onClick={() =>
                           run(
+                            `pausar:${t.id}`,
                             () => setPaused(eventId, t.id, !t.paused),
                             (result) => (!t.paused ? `${t.name} pausado` : result.error === undefined && result.live ? `${t.name} ya está en la web` : `${t.name} reanudado`),
                           )
                         }
                       >
-                        {t.paused ? 'Reanudar' : 'Pausar'}
+                        {busy === `pausar:${t.id}` ? (t.paused ? 'Reanudando…' : 'Pausando…') : t.paused ? 'Reanudar' : 'Pausar'}
                         <span className="fe-sr"> {t.name}</span>
                       </button>
                     )}
@@ -202,7 +240,10 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
           initial={formatPercent(feePercent)}
           suffix="%"
           savedText="Guardado"
-          save={(typed) => saveFee(eventId, typed)}
+          save={async (typed, seen) => {
+            const result = await saveFee(eventId, typed, parsePercent(seen))
+            return result && { error: result.error, now: result.now === undefined ? undefined : formatPercent(result.now) }
+          }}
         />
       </div>
     </div>

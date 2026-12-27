@@ -11,6 +11,7 @@ const EVERY_MS = 4000
 const TIMEOUT_MS = 5000
 const OLD_MS = 10_000 // más viejo que esto ya no es "ahora"
 const IDLE_EVERY_MS = 60_000 // la fecha todavía no empezó: se mira cada tanto si arrancó
+const PAGE_EVERY_MS = 30_000 // cada cuánto se pueden volver a pedir las tablas de la página
 const HOUR = 60 * 60_000
 
 /** 'wait': todavía no contestó la base. 'lost': no contesta, lo que se ve es de antes. */
@@ -20,8 +21,9 @@ type State = 'wait' | 'live' | 'lost'
  * La puerta en vivo: le pregunta a la base cada pocos segundos, directo desde el navegador (sin volver
  * a pedir la página). Con la pestaña oculta no pregunta, y si la base no contesta lo dice en vez de
  * mostrar números viejos como si fueran de ahora.
+ * Con `tables`, la página tiene además tablas con ingresos: se vuelven a pedir si entró gente.
  */
-export function LiveNumbers({ eventId, startsAt, endsAt, initial }: { eventId: string; startsAt: string; endsAt: string | null; initial: Live | null }) {
+export function LiveNumbers({ eventId, startsAt, endsAt, initial, tables = false }: { eventId: string; startsAt: string; endsAt: string | null; initial: Live | null; tables?: boolean }) {
   const router = useRouter()
   const [data, setData] = useState(initial)
   const [state, setState] = useState<State>('wait')
@@ -31,6 +33,8 @@ export function LiveNumbers({ eventId, startsAt, endsAt, initial }: { eventId: s
     const start = Date.parse(startsAt)
     const close = (endsAt ? Date.parse(endsAt) : start + 10 * HOUR) + HOUR
     let wasLive = initial?.live ?? false
+    let drawnInside = initial?.inside // con cuántos adentro se dibujó la página
+    let drawnAt = Date.now()
     let okAt = 0
     let fails = 0
     let timer: number | undefined
@@ -54,8 +58,14 @@ export function LiveNumbers({ eventId, startsAt, endsAt, initial }: { eventId: s
         fails = 0
         setData(next)
         setState('live')
-        // Arrancó o terminó: el resto de la página cambia una sola vez.
-        if (next.live !== wasLive) router.refresh()
+        drawnInside ??= next.inside
+        const moved = tables && next.inside !== drawnInside && Date.now() - drawnAt >= PAGE_EVERY_MS
+        // Arrancó o terminó: el resto de la página cambia entero.
+        if (next.live !== wasLive || moved) {
+          router.refresh()
+          drawnInside = next.inside
+          drawnAt = Date.now()
+        }
         wasLive = next.live
       } else {
         fails += 1
@@ -85,7 +95,7 @@ export function LiveNumbers({ eventId, startsAt, endsAt, initial }: { eventId: s
     }
     // `initial` cambia al volver a dibujar la página: no tiene que cortar lo que ya está corriendo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventId, startsAt, endsAt, router])
+  }, [eventId, startsAt, endsAt, tables, router])
 
   if (!data?.live) return null
   const total = data.paid.total + data.free.total + data.rrpp.total

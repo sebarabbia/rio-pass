@@ -8,9 +8,8 @@ export const FEE_MAX = 30
 
 export type TicketState = { label: string; tone: '' | 'is-ok' | 'is-warn' | 'is-bad'; note?: string }
 
-/** Un ticket tal como lo muestra el panel. */
-export type TicketView = {
-  id: string
+/** Los datos que se editan de un ticket, tal como los muestra el panel. */
+export type TicketSeen = {
   name: string
   description: string
   price: number
@@ -18,6 +17,10 @@ export type TicketView = {
   salesStart: string
   salesEnd: string
   friendPercent: number | null
+}
+
+export type TicketView = TicketSeen & {
+  id: string
   paused: boolean
   sold: number
   reserved: number
@@ -52,7 +55,7 @@ export function priceInput(price: number) {
 export const formatPercent = (percent: number) => String(percent).replace('.', ',')
 
 /** "vie 9 ene, 20:00" */
-function at(iso: string) {
+export function at(iso: string) {
   const day = formatShortDay(iso)
   return `${day.charAt(0).toLowerCase()}${day.slice(1)}, ${formatTime(iso)}`
 }

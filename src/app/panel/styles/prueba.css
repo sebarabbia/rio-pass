@@ -33,6 +33,7 @@
 .pn .pn-test-card .pn-panel-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 719px) {
+  .pn :is(.pn-test-line, .pn-test-role, .pn-test-end) .pn-btn { min-height: 44px; }
   .pn .pn-test-roles { grid-template-columns: minmax(0, 1fr); }
   .pn .pn-test-role { grid-template-columns: minmax(0, 1fr) auto; justify-items: start; align-items: center; padding: 12px 14px; }
   .pn .pn-test-role .pn-test-qr { grid-column: 1 / -1; justify-self: center; order: 1; }

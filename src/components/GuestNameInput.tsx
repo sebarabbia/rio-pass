@@ -4,8 +4,6 @@ import { useId, useMemo, useRef, useState } from 'react'
 
 export type GuestSuggestion = { id: string; name: string; email: string; phone: string | null }
 
-const MAX = 8
-
 /** "Tomás Giménez" -> "tomas gimenez": se busca sin importar tildes ni mayúsculas. */
 const plain = (text: string) =>
   text
@@ -15,8 +13,8 @@ const plain = (text: string) =>
 
 const words = (text: string) => plain(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 
-/** Cada palabra escrita es el comienzo de alguna del nombre, en cualquier orden. */
-const matches = (name: string[], typed: string[]) => typed.length > 0 && typed.every((t) => name.some((n) => n.startsWith(t)))
+/** Cada palabra escrita es el comienzo de alguna del nombre, en cualquier orden. Sin escribir nada, van todos. */
+const matches = (name: string[], typed: string[]) => typed.every((t) => name.some((n) => n.startsWith(t)))
 
 type Props = {
   people: GuestSuggestion[]
@@ -27,8 +25,9 @@ type Props = {
 }
 
 /**
- * «Nombre del invitado» que además sugiere gente conocida (los RRPP): al elegir a alguien completa
- * también el email y el celular del mismo formulario. Escribir cualquier otro nombre anda como siempre.
+ * «Nombre del invitado» que además es un desplegable de gente conocida (los RRPP): se abre al tocar el
+ * campo vacío o la flechita, y escribir filtra. Al elegir a alguien completa también el email y el
+ * celular del mismo formulario. Escribir cualquier otro nombre anda como siempre.
  */
 export function GuestNameInput({ people, id, className, maxLength, defaultValue }: Props) {
   const [query, setQuery] = useState('')
@@ -42,13 +41,25 @@ export function GuestNameInput({ people, id, className, maxLength, defaultValue 
 
   const index = useMemo(() => people.map((person) => ({ person, words: words(person.name) })), [people])
   const typed = words(query)
-  const found = open ? index.filter((p) => matches(p.words, typed)).slice(0, MAX) : []
+  const found = open ? index.filter((p) => matches(p.words, typed)) : []
   const shown = found.length > 0
   const optionId = (i: number) => `${listId}-${i}`
 
   function field(name: string) {
     const el = input.current?.form?.elements.namedItem(name)
     return el instanceof HTMLInputElement ? el : null
+  }
+
+  /** Abre la lista filtrada por `text` (vacío: todos). */
+  function show(text: string) {
+    setQuery(text)
+    setOpen(true)
+    setActive(-1)
+  }
+
+  function close() {
+    setOpen(false)
+    setActive(-1)
   }
 
   function pick(person: GuestSuggestion) {
@@ -59,19 +70,17 @@ export function GuestNameInput({ people, id, className, maxLength, defaultValue 
     if (email) email.value = person.email
     if (phone) phone.value = person.phone ?? ''
     picked.current = person
-    setOpen(false)
-    setActive(-1)
+    close()
     // Con el dedo, se baja el teclado para ver lo que se completó.
     if (touch.current) input.current?.blur()
   }
 
   function onChange(value: string) {
-    setQuery(value)
-    setOpen(true)
-    setActive(-1)
+    show(value)
     // Se eligió a alguien y ahora se escribe otro nombre: sus datos no pueden quedar para otra persona.
     const last = picked.current
-    if (!last || matches(words(last.name), words(value))) return
+    const typed = words(value)
+    if (!last || (typed.length > 0 && matches(words(last.name), typed))) return
     picked.current = null
     const email = field('email')
     const phone = field('phone')
@@ -87,12 +96,8 @@ export function GuestNameInput({ people, id, className, maxLength, defaultValue 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.nativeEvent.isComposing) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      if (!shown) {
-        setQuery(e.currentTarget.value)
-        setOpen(true)
-        return
-      }
       e.preventDefault()
+      if (!shown) return show(e.currentTarget.value)
       const step = e.key === 'ArrowDown' ? 1 : -1
       move(active < 0 && step < 0 ? found.length - 1 : (active + step + found.length) % found.length)
     } else if (e.key === 'Enter' && shown && active >= 0) {
@@ -101,8 +106,7 @@ export function GuestNameInput({ people, id, className, maxLength, defaultValue 
       pick(found[active].person)
     } else if (e.key === 'Escape' && shown) {
       e.preventDefault()
-      setOpen(false)
-      setActive(-1)
+      close()
     }
   }
 
@@ -126,10 +130,28 @@ export function GuestNameInput({ people, id, className, maxLength, defaultValue 
         aria-activedescendant={shown && active >= 0 ? optionId(active) : undefined}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
-        onBlur={() => setOpen(false)}
+        onClick={(e) => !shown && !e.currentTarget.value.trim() && show('')}
+        onBlur={close}
       />
+      {/* Para el dedo y el mouse; con el teclado se abre con la flecha abajo. */}
+      <button
+        type="button"
+        className="guest-combo-open"
+        tabIndex={-1}
+        aria-label="Ver los RRPP"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          input.current?.focus()
+          if (shown) close()
+          else show('')
+        }}
+      >
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+          <path d="M3.5 6 8 10.5 12.5 6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
       {/* mousedown no le saca el foco al campo: si no, la lista se cierra antes del clic. */}
-      <ul ref={list} id={listId} role="listbox" aria-label="RRPP que coinciden" hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
+      <ul ref={list} id={listId} role="listbox" aria-label="RRPP" hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
         {found.map(({ person }, i) => (
           <li
             key={person.id}
@@ -145,7 +167,7 @@ export function GuestNameInput({ people, id, className, maxLength, defaultValue 
         ))}
       </ul>
       <span className="guest-combo-count" role="status">
-        {shown ? `${found.length} ${found.length === 1 ? 'RRPP coincide' : 'RRPP coinciden'}` : ''}
+        {shown ? `${found.length} RRPP` : ''}
       </span>
     </div>
   )

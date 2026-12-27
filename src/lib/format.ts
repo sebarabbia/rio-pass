@@ -62,6 +62,12 @@ export const formatLongWhen = (iso: string) => `${formatLongNight(iso)} · ${for
 /** Un momento puntual (un pago): "Sáb 20 dic · 23:30 h" */
 export const formatMoment = (iso: string) => `${formatShortDay(iso)} · ${formatTime(iso)}\u00a0h`
 
+/** Desde cuándo se vende un ticket: "mié 30, 20:00" (el día no se separa del número). */
+export function formatSaleStart(iso: string) {
+  const parts = Object.fromEntries(dayFormat.formatToParts(new Date(iso)).map((p) => [p.type, p.value]))
+  return `${parts.weekday.replace('.', '')}\u00a0${parts.day}, ${formatTime(iso)}`
+}
+
 /** "23:30" */
 export function formatTime(iso: string) {
   return timeFormat.format(new Date(iso))
@@ -103,11 +109,12 @@ export function dateParts(iso: string) {
   return { day: clean(parts.day), month: clean(parts.month), weekday: clean(parts.weekday) }
 }
 
-const moneyFormat = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2, minimumFractionDigits: 0 })
+const moneyFormats = [0, 2].map((digits) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: digits, maximumFractionDigits: digits }))
 
-/** 5000 -> "$ 5.000" (pesos argentinos). */
+/** 5000 -> "$ 5.000" (pesos argentinos); con centavos, siempre los dos: 9999.5 -> "$ 9.999,50". */
 export function formatMoney(amount: number | string) {
-  return moneyFormat.format(Number(amount))
+  const cents = Math.round(Number(amount) * 100)
+  return moneyFormats[cents % 100 === 0 ? 0 : 1].format(cents / 100)
 }
 
 /** "2027-01-15T23:30" (input datetime-local, hora argentina) -> ISO, o null si está vacío. */

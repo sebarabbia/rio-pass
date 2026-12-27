@@ -90,7 +90,9 @@ async function Catalog() {
   const { user, me } = await loadMe()
   const loaded = user && !me ? null : await Promise.all([getCatalog(), user ? getEntryOptions(user.id) : []]).catch(logged)
   if (!loaded) return <Unavailable title="No pudimos cargar los premios" text="Probá de nuevo en un rato." />
-  const [rewards, entryEvents] = loaded
+  const [catalog, entryEvents] = loaded
+  // En la fecha de prueba los premios se entregan a cualquier hora: el horario confundiría.
+  const rewards = user?.isTest ? catalog.map((r) => ({ ...r, window_start: null, window_end: null })) : catalog
   return <RewardCatalog rewards={rewards} balance={me?.balance ?? null} entryEvents={entryEvents} />
 }
 

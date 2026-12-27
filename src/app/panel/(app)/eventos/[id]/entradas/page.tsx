@@ -4,9 +4,10 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { ActionForm } from '@/components/ActionForm'
 import { LockIcon } from '@/components/SealedArt'
+import { sameSector } from '@/lib/event-defaults'
 import { formatLongNight, formatMoney, formatShortWhen, toLocalDateTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
-import { nowIso, paymentsStatus } from '@/lib/sales'
+import { hasExpired, nowIso, paymentsStatus } from '@/lib/sales'
 import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
 import { STATUS_CHIP, STATUS_LABEL } from '../../../../_components/event-status'
@@ -21,9 +22,6 @@ type Props = PageProps<'/panel/eventos/[id]/entradas'>
 
 const UUID_RE = /^[0-9a-f-]{36}$/
 const SHORTCUTS = ['VIP +25', 'Preventa', 'General']
-
-/** "Sector General" y "General" son el mismo ticket: el atajo no se ofrece si ya está. */
-const plainName = (name: string) => name.toLowerCase().replace(/^sector\s+/, '')
 
 export default function TicketsPage(props: Props) {
   return (
@@ -94,7 +92,7 @@ async function Tickets({ params }: Props) {
       }
     })
   const removed = (types ?? []).filter((t) => !t.is_active)
-  const shortcuts = SHORTCUTS.filter((name) => !(types ?? []).some((t) => plainName(t.name) === plainName(name)))
+  const shortcuts = SHORTCUTS.filter((name) => !(types ?? []).some((t) => sameSector(t.name, name)))
 
   // En una fecha secreta el panel muestra el nombre real; la vista previa, el de la web.
   const name = (event.is_locked && event.secret?.name) || event.name
@@ -162,7 +160,7 @@ async function Tickets({ params }: Props) {
         <WebPreview
           title={event.name}
           when={formatShortWhen(event.starts_at)}
-          offer={isPast ? [] : (offer ?? []).map((o) => ({ ...o, price: Number(o.price) }))}
+          offer={isPast ? [] : (offer ?? []).map((o) => ({ ...o, price: Number(o.price), sales_start_at: hasExpired(o.sales_start_at) ? null : o.sales_start_at }))}
           feePercent={feePercent}
           reasons={
             isPast

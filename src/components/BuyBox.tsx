@@ -4,7 +4,7 @@ import { Link } from '@/components/Link'
 import { useRouter } from 'next/navigation'
 import { Fragment, useEffect, useState, useTransition } from 'react'
 import { buyTickets } from '@/actions/sales'
-import { formatMoney } from '@/lib/format'
+import { formatMoney, formatSaleStart } from '@/lib/format'
 import { formatPoints, type Discount } from '@/lib/rewards-shared'
 import type { OfferItem } from '@/lib/sales'
 import { friendPrice, MAX_PER_ORDER, quote, serviceFee } from '@/lib/sales-shared'
@@ -164,7 +164,7 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
                 <p className="tk-price">{formatMoney(r.price)}</p>
                 {r.limit > 0 && <Fee price={r.price} percent={r.service_fee_percent} />}
                 {r.limit === 0 ? (
-                  <p className="tk-off">{r.available === 0 ? 'Agotado' : 'No disponible ahora'}</p>
+                  <p className="tk-off">{r.available === 0 ? 'Agotado' : r.sales_start_at ? `Desde el ${formatSaleStart(r.sales_start_at)}` : 'Terminó la venta'}</p>
                 ) : (
                   <Stepper
                     label={`Cantidad de ${r.name}`}

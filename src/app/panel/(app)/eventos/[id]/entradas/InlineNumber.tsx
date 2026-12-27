@@ -19,12 +19,16 @@ type Props = {
   hint?: (typed: string) => React.ReactNode
   /** Lo que se lee al lado un rato después de guardar. */
   savedText: string
-  save: (typed: string) => Promise<{ error?: string } | void>
+  /** Recibe lo escrito y lo que se veía al tocarlo; `now` es lo que hay si otra persona lo cambió mientras tanto. */
+  save: (typed: string, seen: string) => Promise<{ error?: string; now?: string } | void>
+  /** Avisa lo que quedó a medio escribir (null: nada). */
+  onDraft?: (typed: string | null) => void
 }
 
 /** Un número que se cambia ahí mismo: se toca, se escribe y se guarda. */
-export function InlineNumber({ label, display, initial, prefix, suffix, placeholder, className = '', hint, savedText, save }: Props) {
+export function InlineNumber({ label, display, initial, prefix, suffix, placeholder, className = '', hint, savedText, save, onDraft }: Props) {
   const [typed, setTyped] = useState<string | null>(null) // null = cerrado
+  const [seen, setSeen] = useState(initial)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [pending, startTransition] = useTransition()
@@ -49,6 +53,7 @@ export function InlineNumber({ label, display, initial, prefix, suffix, placehol
 
   function close() {
     setTyped(null)
+    onDraft?.(null)
     setError(null)
   }
 
@@ -57,10 +62,11 @@ export function InlineNumber({ label, display, initial, prefix, suffix, placehol
     setError(null)
     startTransition(async () => {
       try {
-        const result = await save(typed)
+        const result = await save(typed, seen)
         startTransition(() => {
           if (result?.error) {
             setError(result.error)
+            if (result.now !== undefined) setSeen(result.now) // ya se le mostró: guardar de nuevo lo confirma
             input.current?.focus()
           } else {
             setSaved(true)
@@ -93,7 +99,10 @@ export function InlineNumber({ label, display, initial, prefix, suffix, placehol
             <input
               ref={input}
               value={typed}
-              onChange={(e) => setTyped(e.target.value)}
+              onChange={(e) => {
+                setTyped(e.target.value)
+                onDraft?.(e.target.value === seen ? null : e.target.value)
+              }}
               inputMode="decimal"
               autoComplete="off"
               placeholder={placeholder}
@@ -119,6 +128,7 @@ export function InlineNumber({ label, display, initial, prefix, suffix, placehol
           onClick={() => {
             setSaved(false)
             setTyped(initial)
+            setSeen(initial)
           }}
         >
           <span className="fe-sr">Cambiar {label.charAt(0).toLowerCase() + label.slice(1)}: </span>
