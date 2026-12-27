@@ -28,7 +28,7 @@ src/app/
     (app)/                   Barra lateral fija + contenido:
       eventos/               Fechas por temporada (selector y alta de temporadas), nueva fecha
       eventos/[id]/          Pestañas de cada fecha: Resumen (números y gráficos), Editar,
-                             Entradas, Vendidas y cortesías, Enviar cortesías, RRPP
+                             Tickets, Vendidas y cortesías, Enviar cortesías, RRPP
       rrpp/, usuarios/       Listas de RRPP (alta masiva, responsables) y de usuarios (perfiles)
       puntos/                RIO REWARDS: ranking, premios, canjes, reglas y movimientos por persona
       tarjetas/              Tarjetas NFC (oculto en el menú, por ahora sin uso)
@@ -37,7 +37,7 @@ src/app/
   auth/confirm/              Destino del link de confirmación por mail y de la vuelta de Google
   (sitio)/                   Todo lo que lleva menú y pie:
     page.tsx                 Home pública con próximas fechas
-    eventos/[slug]/          Detalle público (lugar, sectores, cómo entrar)
+    eventos/[slug]/          Detalle público (lugar, tickets, cómo entrar)
     qr/[code]/               Pantalla del QR que recibe el invitado (link de WhatsApp)
     rewards/                 RIO REWARDS: premios para canjear, ranking y cómo se suman puntos
     canje/[code]/            Pantalla del QR de un canje (se muestra en la puerta)
@@ -66,7 +66,7 @@ Otros comandos: `npm run build`, `npm run lint`, `npm run typecheck`, `npm run d
 Las migraciones en `supabase/migrations/` ya están aplicadas al proyecto `rio-pass`. Para otro proyecto: `npx supabase link --project-ref <ref>` y `npx supabase db push` (o pegarlas en orden en el SQL Editor).
 
 - **Roles** (`user_roles`): cliente, rrpp, organizador, acreditador, barra. Un usuario puede tener varios. Todo usuario nuevo nace `cliente`; el organizador asigna el resto desde **Panel → Usuarios**.
-- **Tablas**: `profiles`, `seasons`, `events`, `ticket_types` (sectores), `tickets` (QR), `nfc_cards`, `access_scans`, `attendances`, `points_ledger`, `points_rules`, `rewards`, `reward_redemptions`, `products`, `orders`, `order_items`, `payments`. Todas con RLS.
+- **Tablas**: `profiles`, `seasons`, `events`, `ticket_types` (tickets a la venta), `tickets` (QR), `nfc_cards`, `access_scans`, `attendances`, `points_ledger`, `points_rules`, `rewards`, `reward_redemptions`, `products`, `orders`, `order_items`, `payments`. Todas con RLS.
 - **Funciones** (validan permisos por dentro, por eso el asesor de Supabase las marca como "SECURITY DEFINER ejecutable", es intencional):
   - `issue_invitation`: emite un QR. Organizador sin límite; RRPP solo en fechas publicadas y dentro de su cupo (`events.rrpp_invite_quota`), de forma atómica.
   - `void_ticket`: anula un QR sin usar (el RRPP solo los suyos).
@@ -105,7 +105,8 @@ Cada persona tiene **una sola cuenta y un solo perfil** (se cambia en Panel → 
 Organizadores y personal de puerta trabajan en **/panel**, separado de la web de clientes: tiene su propio ingreso (`/panel/ingresar`), su propia estética (clara, con una barra lateral fija) y no aparece en el menú de la web. La misma cuenta sirve de los dos lados. Un acreditador entra directo a la puerta; una cuenta de cliente o RRPP ve un aviso de que esa cuenta no usa el panel.
 
 - **Eventos:** por defecto las fechas de la temporada actual (2027). El selector de temporada permite cambiar de temporada, crear una nueva y marcarla como actual. Cada fecha muestra QR emitidos, vendidas, cortesías e ingresos.
-- **Cada fecha** tiene pestañas: **Resumen** (QR por origen, vendidas, recaudado, ingresos y gráficos por día, sector y media hora; función `event_dashboard`), **Editar**, **Entradas** (sectores, precios, cupos y ventana de venta), **Vendidas y cortesías** (compras con devolución y todos los QR con filtros), **Enviar cortesías** y **RRPP** (entregar QRs, cupo y tope).
+- **Cada fecha** tiene pestañas: **Resumen** (QR por origen, vendidas, recaudado, ingresos y gráficos por día, sector y media hora; función `event_dashboard`), **Editar**, **Tickets** (nombre, precio, cantidad, fechas de venta, ticket amigo y cargo por servicio), **Vendidas y cortesías** (compras con devolución y todos los QR con filtros), **Enviar cortesías** y **RRPP** (entregar QRs, cupo, tope y control de historias).
+- **Fecha de prueba:** en Eventos, «Crear fecha de prueba» arma la Preapertura con 200 anticipadas y 1000 QR sin cargo inventados. En su pestaña **Prueba** están los links para entrar como RRPP, acreditador o cliente (`/auth/prueba`, de un solo uso), los QR para escanear y «Que entren». No cobra, no manda mails, no cuenta en el ranking y solo la ven los organizadores, las cuentas de prueba y quien tenga su dirección. «Borrar la prueba» la borra entera, con sus cuentas.
 - **RRPP** y **Usuarios** en formato lista. **Puntos** (RIO REWARDS): **Ranking** por temporada, **Premios** (nombre, foto, puntos, horario y stock), **Canjes** y **Reglas** (cuánto suma cada acción).
 - Las direcciones viejas (`/organizador/...`, `/puerta`) redirigen al panel. La app instalada de la puerta sigue funcionando.
 
@@ -162,8 +163,8 @@ Las reglas, los premios y las decisiones tomadas están en [RIO-REWARDS.md](RIO-
 ## Venta de entradas (Mercado Pago)
 
 **Cómo funciona**
-1. **Panel → Eventos → una fecha → Entradas:** cada sector (los del evento) se vende online si tiene precio. Se carga el precio, el cupo online (vacío = sin límite) y, opcional, cuándo empieza y termina la venta (si no, hasta 4 h después de que empieza la fecha).
-2. **En la página de la fecha** aparece "Entradas": el cliente (con cuenta) elige sectores y cantidades (hasta 6), se le **reservan 15 minutos** y paga en Mercado Pago (Checkout Pro: tarjeta o dinero en cuenta; sin efectivo, porque se acredita tarde).
+1. **Panel → Eventos → una fecha → Tickets:** cada ticket se vende online si tiene precio. Encima se suma el cargo por servicio de la fecha (5 %), y el **ticket amigo** suma, por cada entrada, otra con descuento. Se carga el precio, el cupo online (vacío = sin límite) y, opcional, cuándo empieza y termina la venta (si no, hasta 4 h después de que empieza la fecha).
+2. **En la página de la fecha** aparece "Entradas": el cliente (con cuenta) elige tickets y cantidades (hasta 6), se le **reservan 15 minutos** y paga en Mercado Pago (Checkout Pro: tarjeta o dinero en cuenta; sin efectivo, porque se acredita tarde).
 3. Al aprobarse el pago, los QR aparecen en **Mi cuenta** (y en `/compra/<id>`, la pantalla a la que vuelve desde Mercado Pago). Cada entrada se puede **pasar a otra persona** por email (se le crea la cuenta si no tiene; el código del QR cambia).
 4. **Vendidas y cortesías** (y el Resumen) muestran lo recaudado, vendidas por sector y las compras. Desde ahí se puede **devolver** una compra (Mercado Pago devuelve la plata y los QR sin usar se anulan) o volver a consultar un pago.
 

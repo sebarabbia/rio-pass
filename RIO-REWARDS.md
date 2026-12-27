@@ -10,7 +10,7 @@ Cómo funcionan los puntos y los premios. Los valores se cambian en **Panel → 
 | Comprar anticipada | 20 | Por cada entrada, cuando se aprueba el pago. Van a quien paga, aunque después pase la entrada. |
 | Venir a Rio | 5 | Una vez por noche, cuando pasa por la puerta. |
 | 2 / 3 / 4 fechas seguidas | 10 / 20 / 30 | Se suman a los 5 de esa noche. |
-| 5 fechas seguidas o más | 40 | Cada noche que sigue la racha. Si falta a una, arranca de cero. |
+| 5 fechas seguidas o más | 50 | Cada noche que sigue la racha. Si falta a una, arranca de cero. |
 | Asistencia perfecta | 100 | Fue a todas las fechas de la temporada (mínimo 2). Una vez por temporada. |
 | Otro QR de la misma cuenta | 2 | Por cada QR extra que entra la misma noche (entradas compartidas por captura). |
 | Invitado de un RRPP que entra | 2 | Para el RRPP, por cada invitado suyo que pasa por la puerta. |
@@ -79,7 +79,7 @@ En el panel:
 - Precios, horarios, stock y peso de cada premio en la caja.
 
 Hay que tocar código:
-- Las rachas de 6 o más siguen dando 40.
+- Las rachas de 6 o más siguen dando 50.
 - Los puntos no vencen. El ranking cuenta solo lo ganado en la temporada, y canjear no baja el puesto.
 - El personal (organizador, puerta, barra) no compite en el ranking, pero junta puntos y puede canjear. Los RRPP sí compiten.
 - Un solo descuento por compra.
