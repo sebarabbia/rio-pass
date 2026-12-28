@@ -1,0 +1,146 @@
+/* La barra de arriba de la web pública. No la usan ni el panel ni la puerta (que sí usan
+   .brand y .nav-link, de globals.css). */
+
+:root { --topbar-h: calc(64px + env(safe-area-inset-top)); }
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  height: var(--topbar-h);
+  padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+}
+/* Arriba de todo la barra es parte de la página; el fondo aparece recién al bajar. Donde el
+   navegador no sabe atarlo al scroll, el fondo queda siempre puesto. */
+.topbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(27, 38, 41, 0.95);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 1px 0 var(--line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .topbar::before { animation: topbar-in linear both; animation-timeline: scroll(root); animation-range: 0 72px; }
+  }
+}
+@keyframes topbar-in { from { opacity: 0; } }
+
+/* Las portadas con fondo propio pasan por debajo de la barra, para que no se corten en ella. */
+.main:has(> :is(.hero2, .ev, .rw-page):not([style*='display: none'])) { margin-top: calc(-1 * var(--topbar-h)); }
+.main > .hero2 { padding-top: calc(var(--topbar-h) + 26px); }
+.main > .ev { padding-top: var(--topbar-h); }
+.rw-page > .rw-hero { padding-top: calc(var(--topbar-h) + 30px); }
+@media (min-width: 820px) { .main > .ev { padding-top: calc(var(--topbar-h) + 48px); } }
+@media (min-width: 900px) { .main > .hero2 { min-height: min(100svh, 884px); padding-top: calc(var(--topbar-h) + 40px); } }
+@media (min-width: 1024px) { .rw-page > .rw-hero { padding-top: calc(var(--topbar-h) + 56px); } }
+/* "Fechas" cae con el título a la vista, no pegado a la barra. */
+#eventos { scroll-margin-top: calc(var(--topbar-h) - 32px); }
+
+.topbar-inner { display: flex; align-items: center; gap: 22px; max-width: 1120px; height: 64px; margin: 0 auto; }
+.topbar-logo { flex: none; display: flex; align-items: center; height: 44px; }
+/* La cola de la R baja de la línea: se corrige para que las letras queden centradas con el menú. */
+.topbar-logo svg { display: block; width: auto; height: 36px; transform: translateY(2.5px); }
+
+.topbar-nav { display: flex; align-items: center; gap: 20px; }
+.topbar-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-stretch: 86%;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+/* La sección donde estás va subrayada con la línea del río. */
+.topbar-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0.12em;
+  bottom: 5px;
+  height: 5px;
+  background: var(--sand);
+  -webkit-mask: var(--wave) 0 0 / 16px 5px repeat-x;
+  mask: var(--wave) 0 0 / 16px 5px repeat-x;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+  --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 5'%3E%3Cpath d='M-4 2.5Q0 -.5 4 2.5T12 2.5T20 2.5' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E");
+}
+.topbar-link[aria-current] { color: var(--text); }
+.topbar-link[aria-current]::after { clip-path: inset(0); }
+@media (hover: hover) {
+  .topbar-link:hover { color: var(--text); }
+  .topbar-link:hover::after { clip-path: inset(0); }
+}
+
+/* La cuenta va sola a la derecha: cambia según la sesión sin mover el resto. */
+.topbar-account { flex: none; margin-left: auto; }
+.topbar-login {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-stretch: 86%;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+  text-transform: uppercase;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.topbar-me { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--text); font-size: 0.95rem; font-weight: 600; text-decoration: none; }
+.topbar-initial {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--sand);
+  border-radius: 50%;
+  color: var(--sand);
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.topbar-initial svg { width: 20px; height: 20px; }
+.topbar-me[aria-current] .topbar-initial { background: var(--sand); color: var(--bone-ink); }
+@media (hover: hover) {
+  .topbar-login:hover { border-color: var(--text); background: var(--surface-strong); }
+  .topbar-me:hover .topbar-initial { background: var(--sand); color: var(--bone-ink); }
+}
+
+.topbar-skip { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 20px; z-index: 1; padding: 12px 18px; border-radius: 999px; background: var(--text); color: var(--ink); font-weight: 700; text-decoration: none; }
+.topbar-skip:not(:focus) { transform: translateY(-200%); }
+
+#contenido:focus { outline: none; }
+
+@media (min-width: 700px) {
+  .topbar-inner { gap: 44px; }
+  .topbar-nav { gap: 32px; }
+}
+@media (max-width: 699px) {
+  .topbar-me-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 389px) {
+  .topbar-inner { gap: 16px; }
+  .topbar-nav { gap: 14px; }
+  .topbar-link, .topbar-login { font-size: 0.75rem; letter-spacing: 0.08em; }
+  .topbar-login { padding: 0 14px; }
+}
+@media (max-width: 339px) {
+  .topbar { padding-inline: 16px; }
+  .topbar-inner { gap: 12px; }
+  .topbar-nav { gap: 10px; }
+}

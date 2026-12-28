@@ -4,12 +4,6 @@
 /* Solo para lectores de pantalla. */
 .rw-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
-/* ---------------------------------------------------------------- Menú de arriba */
-.topbar .nav-link { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; }
-.topbar .btn-sm, .topbar .brand { min-height: 44px; }
-/* Con el link de RRPP entran los tres desde 372 px; más angosto, Rewards queda solo en el pie. */
-@media (max-width: 371px) { .nav:has(.nav-staff) .nav-rewards { display: none; } }
-
 /* ---------------------------------------------------------------- /rewards */
 /* Cada sección va de borde a borde con su propio fondo, y se encuentran en una orilla ondulada. */
 .main:has(> .rw-page:not([style*='display: none'])) { max-width: none; }
@@ -44,7 +38,7 @@
 .rw-fine { max-width: 52ch; font-size: 0.95rem; }
 
 /* Queda a mano debajo del encabezado del sitio. */
-.rw-subnav { position: sticky; top: calc(64px + env(safe-area-inset-top)); z-index: 5; justify-content: space-between; gap: 0; padding-inline: calc(var(--gutter) - 8px); border-bottom: 0; background: var(--night); }
+.rw-subnav { position: sticky; top: var(--topbar-h); z-index: 5; justify-content: space-between; gap: 0; padding-inline: calc(var(--gutter) - 8px); border-bottom: 0; background: var(--night); }
 .rw-subnav .subnav-link { display: inline-flex; align-items: center; min-height: 48px; padding: 0 8px; color: var(--text-2); }
 @media (min-width: 560px) { .rw-subnav { justify-content: flex-start; gap: 24px; } }
 @media (hover: hover) { .rw-subnav .subnav-link:hover { border-bottom-color: var(--sand); color: var(--text); } }

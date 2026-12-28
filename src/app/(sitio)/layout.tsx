@@ -3,6 +3,7 @@ import { Logo } from '@/components/Logo'
 import { RiverLine } from '@/components/RiverLine'
 import { SiteHeader } from '@/components/SiteHeader'
 import { Toaster } from '@/components/Toast'
+import '../styles/header.css'
 import '../styles/evento.css'
 import '../styles/rewards.css'
 
@@ -10,7 +11,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
   return (
     <>
       <SiteHeader />
-      <main className="main">{children}</main>
+      <main id="contenido" tabIndex={-1} className="main">{children}</main>
       <footer className="footer2">
         <RiverLine className="footer2-river" />
         <div className="footer2-inner">
