@@ -119,7 +119,7 @@ Organizadores y personal de puerta trabajan en **/panel**, separado de la web de
 4. **Regalar un QR:** nombre y **email obligatorios** (una persona, un QR por fecha). Si el email no tiene cuenta, se le crea una y el QR queda ahí; la persona la activa en /activar. Se comparte por WhatsApp u otra app con el link `/qr/<código>`.
 5. **Control:** Panel → Eventos → una fecha → **Vendidas y cortesías**: todos los QR de la fecha, con búsqueda, filtro (compras / cortesías / invitados de RRPP / pases de RRPP / canjeadas con puntos / un RRPP) y anulación.
 
-**Inscripción por link:** Panel → RRPP → *Copiar link* da el link secreto de cada organizador (`/sumate/<código>`, tabla `rrpp_links`). La persona entra o crea su cuenta, completa nombre y celular y queda como RRPP a su cargo, sin QR hasta que se los entreguen. *Cambiar link* anula el anterior.
+**Inscripción por link:** Panel → RRPP → *Copiar link* da el link secreto de cada organizador (`/sumate/<código>`, tabla `rrpp_links`). La persona entra o crea su cuenta, completa nombre, celular e Instagram (`profiles.instagram`) y queda como RRPP a su cargo, sin QR hasta que se los entreguen. *Cambiar link* anula el anterior.
 
 En la web, cada fecha muestra cuántos QR se entregaron ("🔥 N ya tienen su QR", desde 15).
 

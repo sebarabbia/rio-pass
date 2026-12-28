@@ -87,6 +87,7 @@
 .pn .gn-disclosure > :not(summary) { margin-top: 16px; }
 
 /* Link de inscripción de RRPP. */
+.pn .gn-instagram { display: block; width: fit-content; overflow-wrap: anywhere; }
 .pn .gn-join { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .pn .gn-join-text { flex: 1 1 220px; min-width: 0; }
 

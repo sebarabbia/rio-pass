@@ -54,6 +54,24 @@ export function JoinForm({ code, fullName, phone }: { code: string; fullName: st
         />
         {errorFor('phone')}
       </div>
+      <div className="field">
+        <label htmlFor="instagram">Usuario de Instagram</label>
+        <input
+          id="instagram"
+          name="instagram"
+          className="input"
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="@usuario"
+          maxLength={200}
+          defaultValue={state.fields?.instagram}
+          required
+          {...invalid('instagram')}
+        />
+        {errorFor('instagram')}
+      </div>
       {state.error && !state.field && <p className="form-error" role="alert">{state.error}</p>}
       <SubmitButton pendingText="Sumándote…">Sumarme</SubmitButton>
     </form>
