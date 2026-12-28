@@ -41,14 +41,14 @@ const button = (href: string, label: string) =>
 
 // «light only»: sin eso, la app de Gmail en modo oscuro da vuelta los colores. Nada de texto escondido
 // (el típico resumen invisible): a Gmail le parece sospechoso, y a un mail sospechoso le saca las imágenes.
-function layout(title: string, body: string) {
+function layout(title: string, body: string, why = 'Te escribimos por una compra de entradas en nuestra web.') {
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><style>:root{color-scheme:light only;}</style><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:#e9ebe9;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#e9ebe9"><tr><td align="center" style="padding:20px 10px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;">
 <tr><td bgcolor="#2B3A3F" style="padding:20px 28px;${SERIF}font-size:30px;color:#E2C58C;">RIO</td></tr>
 <tr><td style="padding:28px 28px 14px;"><h1 style="margin:0 0 14px;${SERIF}font-size:28px;line-height:1.15;font-weight:normal;color:#1f2b2e;">${esc(title)}</h1>${body}</td></tr>
-<tr><td style="padding:14px 28px 22px;border-top:1px solid #d9dddb;${FONT}font-size:13px;line-height:1.5;color:#5a6466;">Rio, Paraná, Entre Ríos. Te escribimos por una compra de entradas en nuestra web.</td></tr>
+<tr><td style="padding:14px 28px 22px;border-top:1px solid #d9dddb;${FONT}font-size:13px;line-height:1.5;color:#5a6466;">Rio, Paraná, Entre Ríos. ${esc(why)}</td></tr>
 </table></td></tr></table></body></html>`
 }
 
@@ -130,6 +130,21 @@ export function transferMail(site: string, event: EventView, ticket: TicketView,
   )
   const text = `${who} te pasó una entrada para ${event.name}.\n\n${when(event)}\n${event.venue}\n\nTu entrada: ${site}/qr/${ticket.code}\n\n${RULES}`
   return { subject: oneLine(`Te pasaron una entrada para ${event.name}`), html, text }
+}
+
+/** No dice quién invita: la gente no tiene que enterarse de quién es del staff. */
+export function invitationMail(site: string, event: EventView, ticket: TicketView): Mail {
+  const html = layout(
+    'Tenés una invitación',
+    p(`Te invitaron a <strong>${esc(event.name)}</strong>. Este es tu QR para entrar.`) +
+      facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)]]) +
+      ticketBlock({ ...ticket, position: null }, 1, site) +
+      small(RULES) +
+      small(`También la ves en <a href="${esc(site)}/cuenta" style="color:#2B3A3F;">tu cuenta de Rio</a>, entrando con este mismo mail.`),
+    'Te escribimos porque te mandaron una invitación.',
+  )
+  const text = `Te invitaron a ${event.name}. Este es tu QR para entrar.\n\n${when(event)}\n${event.venue}\n\nTu entrada: ${site}/qr/${ticket.code}\n\n${RULES}`
+  return { subject: oneLine(`Tu invitación para ${event.name}`), html, text }
 }
 
 export function refundMail(event: EventView, order: OrderView, method: string | null): Mail {
