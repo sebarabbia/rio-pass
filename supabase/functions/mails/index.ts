@@ -28,7 +28,7 @@ const BACKOFF = [1, 5, 15, 60, 180, 360, 720, 720]
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
 
-type Row = { id: string; kind: 'compra' | 'devolucion' | 'pasada' | 'anulada' | 'invitacion'; order_id: string | null; ticket_id: string | null; to_email: string; requested_by: string | null; attempts: number }
+type Row = { id: string; kind: 'compra' | 'devolucion' | 'pasada' | 'anulada' | 'invitacion'; order_id: string | null; ticket_id: string | null; ticket_ids?: string[] | null; to_email: string; requested_by: string | null; attempts: number }
 type Built = { mail: Mail; tickets: TicketView[] }
 
 // ---------------------------------------------------------------- Envío
@@ -103,7 +103,8 @@ const EVENT = 'events(name, starts_at, venue, status)'
 
 /** Arma el mail, o devuelve null si ya no corresponde mandarlo (se devolvió, se pasó, se anuló, ya fue la fecha). */
 async function build(row: Row): Promise<Built | null> {
-  return row.kind === 'compra' || row.kind === 'devolucion' ? await buildOrder(row) : await buildTicket(row)
+  if (row.kind === 'compra' || row.kind === 'devolucion') return await buildOrder(row)
+  return row.kind === 'invitacion' ? await buildInvitation(row) : await buildTicket(row)
 }
 
 async function buildOrder(row: Row): Promise<Built | null> {
@@ -132,7 +133,16 @@ async function buildOrder(row: Row): Promise<Built | null> {
   return { mail: refundMail(event, orderView(order, 0), (payment as { method?: string } | null)?.method ?? null), tickets: [] }
 }
 
-/** Los de una sola entrada. La fecha sale de la entrada y no del pedido: las invitaciones no tienen pedido. */
+/** Todos los QR que se le mandaron juntos y siguen siendo suyos. */
+async function buildInvitation(row: Row): Promise<Built | null> {
+  const all = must(await admin.from('tickets').select(`${TICKET}, ${EVENT}`).in('id', row.ticket_ids ?? [row.ticket_id!]).order('id')) ?? []
+  const event = all[0]?.events as unknown as EventRow | undefined
+  if (!event || event.status === 'cancelado' || isPast(event)) return null
+  const tickets = all.filter((t) => t.status === 'valido' && t.holder_email?.toLowerCase() === row.to_email.toLowerCase()).map(view)
+  return tickets.length ? { mail: invitationMail(SITE_URL, event, tickets), tickets } : null
+}
+
+/** Los de una sola entrada. La fecha sale de la entrada y no del pedido: una invitación que se pasa no tiene pedido. */
 async function buildTicket(row: Row): Promise<Built | null> {
   const ticket = must(await admin.from('tickets').select(`${TICKET}, ${EVENT}`).eq('id', row.ticket_id!).maybeSingle())
   const event = ticket?.events as unknown as EventRow | null
@@ -140,7 +150,6 @@ async function buildTicket(row: Row): Promise<Built | null> {
   if (row.kind === 'anulada') return ticket.status === 'anulado' ? { mail: voidedMail(event), tickets: [] } : null
   if (ticket.status !== 'valido' || event.status === 'cancelado') return null
   const mine = view(ticket)
-  if (row.kind === 'invitacion') return { mail: invitationMail(SITE_URL, event, mine), tickets: [mine] }
   const sender = row.requested_by ? must(await admin.from('profiles').select('full_name').eq('id', row.requested_by).maybeSingle()) : null
   return { mail: transferMail(SITE_URL, event, mine, sender?.full_name || null), tickets: [mine] }
 }

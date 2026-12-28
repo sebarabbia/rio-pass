@@ -101,7 +101,7 @@ const ERRORS: Record<string, string> = {
   pedido_vacio: 'Elegí al menos una entrada.',
   descuento_no_disponible: 'Ese descuento ya se usó o no está disponible. Probá sin él.',
   descuento_en_uso: 'Ese descuento está reservado en otra compra sin terminar. Esperá 15 minutos o comprá sin él.',
-  entrada_no_transferible: 'Esa entrada no se puede pasar.',
+  entrada_no_transferible: 'Ese QR no se puede transferir.',
   entrada_no_valida: 'Esa entrada ya se usó o fue anulada.',
   evento_pasado: 'La fecha ya pasó.',
   destinatario_sin_cuenta: 'No se pudo crear la cuenta de esa persona. Revisá el email.',

@@ -73,8 +73,11 @@ export async function buyTickets(
 
 export type TransferState = { error?: string; message?: string }
 
-/** Pasa una entrada comprada a otra persona (si no tiene cuenta, se le crea). */
-export async function transferPurchasedTicket(_prev: TransferState, formData: FormData): Promise<TransferState> {
+/** A dónde se vuelve después de transferir: Mi cuenta o la fecha del RRPP. */
+const BACK_RE = /^\/rrpp\/[0-9a-f-]{36}$/
+
+/** Transfiere una entrada comprada o una invitación a otra persona (si no tiene cuenta, se le crea). */
+export async function transferTicketTo(_prev: TransferState, formData: FormData): Promise<TransferState> {
   if (!(await getCurrentUser())) return { error: salesErrorMessage('sin_sesion') }
   const ticketId = String(formData.get('ticketId') ?? '')
   const email = String(formData.get('email') ?? '').trim().toLowerCase()
@@ -86,9 +89,13 @@ export async function transferPurchasedTicket(_prev: TransferState, formData: Fo
   const supabase = await createClient()
   const result = await transferTicket(supabase, ticketId, email, name)
   if (!result.ok) return { error: salesErrorMessage(result.error) }
+  const back = String(formData.get('back') ?? '')
+  const page = BACK_RE.test(back) ? back : '/cuenta'
   revalidatePath('/cuenta')
-  // La entrada sale de la lista (y con ella el formulario): el aviso se muestra arriba de la cuenta.
-  redirect(`/cuenta?pasada=${encodeURIComponent(name)}`)
+  revalidatePath('/rrpp')
+  if (page !== '/cuenta') revalidatePath(page)
+  // La entrada sale de la lista (y con ella el formulario): el aviso se muestra arriba de la página.
+  redirect(`${page}?pasada=${encodeURIComponent(name)}`)
 }
 
 async function requireOrganizerClient() {

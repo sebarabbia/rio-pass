@@ -46,26 +46,23 @@ async function EventRrpp({ params, searchParams }: Props) {
   const q = rawQ.trim().toLowerCase()
 
   const supabase = await createClient()
-  const [{ data: event }, { data: board, error }, organizers, origin, { data: passes }, { count: redeemedCount }] = await Promise.all([
+  const [{ data: event }, { data: board, error }, organizers, origin, { count: redeemedCount }] = await Promise.all([
     supabase.from('events').select('id, name, starts_at, rrpp_invite_quota, rrpp_total_cap').eq('id', id).maybeSingle(),
     supabase.rpc('event_rrpp_board', { _event_id: id }),
     getOrganizers(supabase),
     getOrigin(),
-    // El pase propio de cada RRPP también cuenta en "issued": se separa para mostrar cuántos invitó.
-    supabase.from('tickets').select('rrpp_id, status').eq('event_id', id).eq('kind', 'rrpp').neq('status', 'anulado'),
     // Las entradas canjeadas con puntos comparten el tope con los QR de RRPP.
     supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('event_id', id).eq('kind', 'premio').neq('status', 'anulado'),
   ])
   if (!event) notFound()
 
-  const passOf = new Map((passes ?? []).map((p) => [p.rrpp_id, p.status]))
   const all = board ?? []
   // Se abre en «Mis RRPP»; quien no tiene ninguno a cargo ve todos, y no una lista vacía.
   const view = typeof query.ver === 'string' && query.ver ? query.ver : all.some((r) => r.manager_id === me.id) ? 'mios' : 'todos'
   const issued = all.reduce((sum, r) => sum + r.issued, 0)
   const redeemed = redeemedCount ?? 0
   const capUsed = issued + redeemed
-  const passCount = all.filter((r) => passOf.has(r.rrpp_id)).length
+  const passed = all.reduce((sum, r) => sum + r.passed, 0)
   const enabledCount = all.filter((r) => r.enabled).length
   const rows = all.filter((r) => {
     if (view === 'mios' && r.manager_id !== me.id) return false
@@ -98,12 +95,12 @@ async function EventRrpp({ params, searchParams }: Props) {
           </div>
           <dl className="fe-cap-facts">
             <div>
-              <dt>Pases de RRPP</dt>
-              <dd className="pn-num">{passCount}</dd>
+              <dt>Entregados a RRPP</dt>
+              <dd className="pn-num">{issued}</dd>
             </div>
             <div>
-              <dt>Invitados</dt>
-              <dd className="pn-num">{issued - passCount}</dd>
+              <dt>Ya transferidos</dt>
+              <dd className="pn-num">{passed}</dd>
             </div>
             {redeemed > 0 && (
               <div>
@@ -214,13 +211,11 @@ async function EventRrpp({ params, searchParams }: Props) {
                   {rows.map((r) => {
                     const name = r.full_name || 'Sin nombre'
                     const quota = event.rrpp_invite_quota + r.extra
-                    const hasPass = passOf.has(r.rrpp_id)
-                    const guests = Math.max(0, r.issued - (hasPass ? 1 : 0))
                     const notify = r.phone
                       ? whatsappLink(
                           r.phone,
                           quota > 1
-                            ? `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tus ${quota} QR para ${event.name} (${when}). Entrá a ${origin}/rrpp/${event.id} para regalarlos. Tu QR propio ya está en tu cuenta.`
+                            ? `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tus ${quota} QR para ${event.name} (${when}). Entrá a ${origin}/rrpp/${event.id} para verlos o transferirlos.`
                             : `¡Hola ${firstName(r.full_name) || ''}! Ya tenés tu QR para entrar a ${event.name} (${when}). Está en tu cuenta: ${origin}/cuenta`,
                         )
                       : null
@@ -248,7 +243,7 @@ async function EventRrpp({ params, searchParams }: Props) {
                           )}
                           {r.issued > 0 && (
                             <span className="pn-cell-sub">
-                              {hasPass ? `Su pase y ${plural(guests, 'invitado', 'invitados')}` : plural(guests, 'invitado', 'invitados')}
+                              {plural(r.passed, 'transferido', 'transferidos')}
                             </span>
                           )}
                         </td>
@@ -274,7 +269,7 @@ async function EventRrpp({ params, searchParams }: Props) {
                                   <input type="hidden" name="eventId" value={event.id} />
                                   <input type="hidden" name="id" value={r.rrpp_id} />
                                   <ConfirmSubmit
-                                    message={`¿Quitarle los QRs a ${name}? Se anula su pase si no lo usó y no puede regalar más. Los que ya regaló siguen valiendo (podés anularlos desde sus QR).`}
+                                    message={`¿Quitarle los QRs a ${name}? Se anulan los que no usó ni transfirió. Los que ya transfirió siguen valiendo (podés anularlos desde sus QR).`}
                                     className="pn-btn is-ghost is-sm"
                                   >
                                     Quitar

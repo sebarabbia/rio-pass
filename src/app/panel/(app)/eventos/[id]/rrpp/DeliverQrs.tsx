@@ -112,5 +112,5 @@ export function DeliverQrs({ eventId, ids, name, initial, delivered = false, cla
 }
 
 function split(quantity: number) {
-  return quantity === 1 ? 'Solo su pase para entrar.' : `1 para entrar y ${quantity - 1} para regalar.`
+  return quantity === 1 ? 'Solo el suyo para entrar.' : `Contando el suyo: ${quantity === 2 ? 'el otro lo puede' : `los otros ${quantity - 1} los puede`} transferir.`
 }

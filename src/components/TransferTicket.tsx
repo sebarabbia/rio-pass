@@ -1,17 +1,17 @@
 'use client'
 
 import { useActionState, useState } from 'react'
-import { transferPurchasedTicket, type TransferState } from '@/actions/sales'
+import { transferTicketTo, type TransferState } from '@/actions/sales'
 import { SubmitButton } from '@/components/SubmitButton'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
- * Pasar una entrada comprada a otra persona: le llega por mail y a su cuenta (si no tiene, se le crea).
+ * Transferir una entrada o una invitación a otra persona: le llega por mail y a su cuenta (si no tiene, se le crea).
  * No se puede deshacer: antes de pasarla se muestra a quién va.
  */
-export function TransferTicket({ ticketId }: { ticketId: string }) {
-  const [state, formAction] = useActionState<TransferState, FormData>(transferPurchasedTicket, {})
+export function TransferTicket({ ticketId, back }: { ticketId: string; /** Página a la que se vuelve; si no, Mi cuenta. */ back?: string }) {
+  const [state, formAction] = useActionState<TransferState, FormData>(transferTicketTo, {})
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [checking, setChecking] = useState(false)
@@ -29,18 +29,19 @@ export function TransferTicket({ ticketId }: { ticketId: string }) {
 
   return (
     <details className="transfer">
-      <summary>Pasar a otra persona</summary>
+      <summary>Transferir</summary>
       {checking ? (
         <form action={formAction} className="transfer-form">
           <input type="hidden" name="ticketId" value={ticketId} />
           <input type="hidden" name="name" value={name} />
           <input type="hidden" name="email" value={email} />
+          {back && <input type="hidden" name="back" value={back} />}
           <p role="status">
-            Le pasás esta entrada a <strong>{name.trim()}</strong> ({email.trim()}). Le llega un QR nuevo por mail y el tuyo deja de
+            Le transferís este QR a <strong>{name.trim()}</strong> ({email.trim()}). Le llega un QR nuevo por mail y el tuyo deja de
             servir. No se puede deshacer.
           </p>
           {state.error && state !== corrected && <p className="form-error" role="alert">{state.error}</p>}
-          <SubmitButton className="btn btn-primary btn-block" pendingText="Pasando…">Sí, pasar entrada</SubmitButton>
+          <SubmitButton className="btn btn-primary btn-block" pendingText="Transfiriendo…">Sí, transferir</SubmitButton>
           <button type="button" className="btn btn-secondary btn-block" onClick={() => { setCorrected(state); setChecking(false) }}>Corregir</button>
         </form>
       ) : (

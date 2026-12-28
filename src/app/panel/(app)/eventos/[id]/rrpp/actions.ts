@@ -9,6 +9,7 @@ const UUID_RE = /^[0-9a-f-]{36}$/
 const ERRORS: Record<string, string> = {
   evento_inexistente: 'La fecha ya no existe.',
   cantidad_invalida: 'Poné una cantidad entre 1 y 1000.',
+  tope_alcanzado: 'Con esa cantidad se pasa el tope de la fecha. Entregá menos o subí el tope en Editar.',
   sin_permiso: 'No tenés permiso para entregar QRs.',
 }
 
@@ -37,7 +38,7 @@ export async function deliverRrppQrs(eventId: string, ids: string[], quantity: n
   return { count: data }
 }
 
-/** Le quita la fecha a un RRPP: no puede regalar más y se anula su pase si no lo usó. */
+/** Le quita la fecha a un RRPP: se anulan los QR que no usó ni transfirió. */
 export async function removeRrppAccess(formData: FormData): Promise<{ error?: string } | void> {
   const supabase = await requireOrganizer()
   const eventId = String(formData.get('eventId') ?? '')

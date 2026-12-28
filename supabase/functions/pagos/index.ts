@@ -4,7 +4,7 @@
 //   POST /pagos            acciones de la app, con la sesión del usuario:
 //     checkout  reserva el cupo (create_ticket_order) y crea la preferencia de pago
 //     sync      vuelve a consultar el pago de un pedido (al volver de Mercado Pago)
-//     transfer  pasa una entrada comprada a otra persona (le crea la cuenta si no tiene)
+//     transfer  pasa una entrada comprada o una invitación a otra persona (le crea la cuenta si no tiene)
 //     refund    devuelve el pago completo de un pedido (solo organizador)
 //     status    si Mercado Pago está configurado y en qué modo
 //   POST /pagos/webhook    notificaciones de Mercado Pago (URL cargada en el panel de la app)
@@ -486,15 +486,18 @@ async function transfer(userId: string, ticketId: unknown, emailRaw: unknown, na
     .select('id, user_id, kind, status, order_id, event_id, events(starts_at)')
     .eq('id', ticketId)
     .maybeSingle()
-  if (!ticket || ticket.user_id !== userId || ticket.kind !== 'entrada' || !ticket.order_id) throw new AppError('entrada_no_transferible')
+  const invitation = ticket?.kind === 'invitacion'
+  if (!ticket || ticket.user_id !== userId || !(invitation || (ticket.kind === 'entrada' && ticket.order_id))) throw new AppError('entrada_no_transferible')
   if (ticket.status !== 'valido') throw new AppError('entrada_no_valida')
   const startsAt = (ticket.events as { starts_at?: string } | null)?.starts_at
   if (!startsAt || new Date(startsAt).getTime() < Date.now() - 6 * 60 * 60 * 1000) throw new AppError('evento_pasado')
 
-  // Una entrada de prueba no se le pasa a nadie: le crearía una cuenta y le llegaría un QR que no sirve.
-  if (await isTestEvent(ticket.event_id)) throw new AppError('entrada_no_transferible')
+  // En la fecha de prueba no se crean cuentas ni salen mails: una invitación cambia de nombre y de QR, y
+  // una entrada comprada no se le pasa a nadie.
+  const test = await isTestEvent(ticket.event_id)
+  if (test && !invitation) throw new AppError('entrada_no_transferible')
 
-  await ensureAccount(email)
+  if (!test) await ensureAccount(email)
   const { error } = await admin.rpc('transfer_ticket', { _ticket_id: ticketId, _from: userId, _to_email: email, _to_name: name })
   if (error) throw new AppError(error.message?.match(/^[a-z_]+$/) ? error.message : 'entrada_no_transferible')
   return { ticket_id: ticketId }
