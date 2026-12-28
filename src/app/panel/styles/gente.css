@@ -120,6 +120,8 @@
 .pn .gn-seg a:focus-visible { outline-offset: 0; }
 
 /* ---------------------------------------------------------------- RRPP */
+.pn .gn-bulk-file { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pn .gn-bulk-file select { flex: 0 1 260px; width: auto; min-width: 0; }
 .pn .gn-bulk-manager { max-width: 360px; }
 .pn .gn-bulk-results { display: grid; gap: 8px; }
 .pn .gn-bulk-counts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; }

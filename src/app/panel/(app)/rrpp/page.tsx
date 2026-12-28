@@ -94,7 +94,7 @@ async function RrppDirectory({ searchParams }: Props) {
       <details className="pn-panel gn-disclosure" open={(total ?? 0) === 0}>
         <summary>
           <span className="gn-disclosure-title">Cargar RRPP</span>
-          <span className="pn-muted pn-small">Pegá una lista de Excel o Google Sheets</span>
+          <span className="pn-muted pn-small">Con un Excel o pegando la lista</span>
         </summary>
         <BulkRrppForm organizers={organizers} me={me.id} />
       </details>
