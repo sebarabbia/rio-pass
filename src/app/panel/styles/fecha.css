@@ -1,5 +1,5 @@
 /* Panel · fecha (ver panel.css para los tokens). Todo bajo .pn
-   Pestañas de una fecha: Ventas, Cortesías, RRPP y Sectores. */
+   Pestañas de una fecha: Ventas, Cortesías (RRPP) y Sectores. */
 
 /* ---------------------------------------------------------------- Comunes */
 .pn .fe-sr {
@@ -16,7 +16,6 @@
 .pn .fe-strong { font-weight: 600; overflow-wrap: anywhere; }
 .pn .fe-line { display: block; white-space: nowrap; }
 .pn .fe-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.pn .fe-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 
 /* Avisos con título y detalle (Mercado Pago, compras para revisar). */
 .pn .fe-notice { display: grid; gap: 6px; }
@@ -73,7 +72,6 @@
   /* Con un solo campo, «Buscar» va al lado. */
   .pn .fe-filters.is-one .fe-filter-grow { flex: 1 1 0; }
   .pn .fe-counts a { min-height: 40px; }
-  .pn .fe-links .pn-link { padding: 10px 0; margin: -6px 0; }
 
   /* Compras: quién y cuánto arriba; qué compró y el estado abajo. */
   .pn .fe-orders.is-stack tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(46%); gap: 6px 12px; }
@@ -251,16 +249,35 @@
 .pn .fe-counts a[aria-current='true'] { border-color: var(--pn-slate); background: var(--pn-slate); color: #fff; }
 .pn .fe-counts .pn-num { font-weight: 500; }
 
-/* ---------------------------------------------------------------- RRPP de la fecha */
-.pn .fe-cap { gap: 14px; }
-.pn .fe-cap-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
-.pn .fe-cap-main { display: grid; gap: 4px; }
-.pn .fe-cap-figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.pn .fe-cap-big { font-size: 2.25rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.05; }
-.pn .fe-cap-facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; }
-.pn .fe-cap-facts > div { display: grid; gap: 2px; }
-.pn .fe-cap-facts dt { color: var(--pn-gray); font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; }
-.pn .fe-cap-facts dd { margin: 0; font-size: 1.125rem; font-weight: 600; }
+/* ---------------------------------------------------------------- Cortesías (RRPP): la lista */
+/* Una fila por persona; «Ver QR» abre abajo un renglón por cada uno. */
+.pn .fe-people tr.fe-open > td { border-bottom-color: transparent; }
+.pn .fe-people .fe-detail-row > td { padding-top: 0; white-space: normal; }
+.pn .fe-people .fe-detail-row:hover > td { background: none; }
+.pn .fe-qrs { margin: 0; padding: 0 14px; border-radius: 8px; background: var(--pn-line-soft); list-style: none; }
+.pn .fe-qrs li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; }
+.pn .fe-qrs li + li { border-top: 1px solid var(--pn-line); }
+.pn .fe-qr-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pn .fe-qrs .pn-chip:not(.is-ok) { background: var(--pn-paper); }
+.pn .fe-qr-actions { display: flex; flex: 0 0 150px; justify-content: flex-end; gap: 4px; }
+@media (min-width: 720px) and (max-width: 1400px) {
+  .pn .fe-people:has(.fe-row-actions .share-actions, .fe-control) :is(th, td):not(:first-child, .fe-control) { padding-inline: 8px; }
+  .pn .fe-people .fe-row-actions .pn-btn.is-ghost { padding-inline: 8px; }
+}
+.pn .fe-qrs-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; }
+.pn .fe-qrs-foot > form { margin-left: auto; }
+@media (min-width: 1200px) {
+  .pn .fe-inv .fe-row-actions .share-actions { flex-wrap: nowrap; }
+}
+@media (max-width: 719px) {
+  .pn .fe-people.is-stack tr.fe-open { border-bottom: 0; }
+  .pn .fe-people.is-stack .fe-detail-row > td { flex: 1 0 100%; min-width: 0; }
+  .pn .fe-people.is-stack .fe-detail-row > td::before { content: none; }
+  .pn .fe-qrs li { flex-wrap: wrap; gap: 4px 10px; padding: 10px 0; }
+  .pn .fe-qr-name { flex: 1 0 60%; }
+  .pn .fe-qr-actions { flex: 1 0 100%; justify-content: space-between; margin-left: -12px; }
+  .pn .fe-qr-actions:empty { display: none; }
+}
 
 /* Control de historias: dos botoncitos por RRPP y, en el encabezado, cuántas hay de cada una. */
 .pn .fe-story-pair { display: grid; grid-template-columns: repeat(2, minmax(36px, auto)); justify-content: center; justify-items: center; }
@@ -299,7 +316,7 @@
 }
 
 /* ---------------------------------------------------------------- Cortesías
-   InvitationForm, InvitationList y ShareInvitation son del sitio público (fondo
+   InvitationForm y ShareInvitation son del sitio público (fondo
    noche): acá se los lleva al panel claro solo con CSS, sin tocar su marcado. */
 .pn .fe-inv .stack { display: grid; gap: 16px; }
 .pn .fe-inv .card { padding: 0; border: 0; border-radius: 0; background: none; }
@@ -318,6 +335,11 @@
 
 /* Formulario: el título "Nueva invitación" repite el del panel. */
 .pn .fe-send .form-card { display: grid; gap: 16px; }
+@media (min-width: 960px) {
+  .pn .fe-send .form-card { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
+  .pn .fe-send .form-card :is(.field .input, .btn) { height: 44px; }
+  .pn .fe-send .form-card > .form-error { grid-column: 1 / -1; order: 1; }
+}
 .pn .fe-send .form-card > .card-title { display: none; }
 .pn .fe-inv .field { display: grid; gap: 6px; min-width: 0; }
 .pn .fe-inv .field > label { font-size: 0.8125rem; font-weight: 600; font-stretch: 88%; color: var(--pn-ink); }
@@ -395,68 +417,12 @@
 .pn .fe-inv .btn-ghost:hover { background: var(--pn-line-soft); color: var(--pn-ink); border-color: transparent; }
 .pn .fe-inv .btn-danger { background: none; color: var(--pn-bad); border-color: transparent; }
 .pn .fe-inv .btn-danger:hover { background: var(--pn-bad-soft); }
-/* En la lista, el WhatsApp de cada fila no compite con «Generar QR». */
-.pn .fe-recent .btn-primary { background: var(--pn-paper); color: var(--pn-ink); border-color: var(--pn-input); }
-.pn .fe-recent .btn-primary:hover { background: var(--pn-hover); border-color: var(--pn-gray); }
 .pn .fe-inv .btn-sm { min-height: 32px; padding: 5px 12px; font-size: 0.8125rem; }
 .pn .fe-send .form-card .btn-block { justify-self: start; width: auto; }
 .pn .fe-inv .share-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
-/* Lista de cortesías: filas con filete, no tarjetas. */
-.pn .fe-inv .list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.pn .fe-inv .invitation {
-  display: grid;
-  gap: 10px;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--pn-line-soft);
-}
-.pn .fe-inv .invitation:last-child { border-bottom: 0; }
-.pn .fe-inv .invitation.is-void { opacity: 1; }
-.pn .fe-inv .invitation.is-void .card-title { color: var(--pn-gray); font-weight: 500; }
-.pn .fe-inv .row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.pn .fe-inv .invitation-info { display: grid; gap: 2px; min-width: 0; }
-.pn .fe-inv .invitation-info .card-title { font-size: 0.9375rem; overflow-wrap: anywhere; }
-.pn .fe-inv .invitation-info .muted { overflow-wrap: anywhere; }
-.pn .fe-inv .invitation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-
-/* Estados con la forma de .pn-chip. */
-.pn .fe-inv .pill {
-  flex: none;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--pn-line-soft);
-  color: var(--pn-ink);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: normal;
-  text-transform: none;
-}
-.pn .fe-inv .pill-ok { background: var(--pn-ok-soft); color: var(--pn-ok); }
-.pn .fe-inv .pill-bad { background: var(--pn-bad-soft); color: var(--pn-bad); }
-.pn .fe-inv .pill-muted { background: var(--pn-line-soft); color: var(--pn-ink); }
-
-.pn .fe-inv .empty {
-  display: grid;
-  justify-items: start;
-  gap: 6px;
-  padding: 28px 20px;
-  border: 0;
-  color: var(--pn-gray);
-  text-align: left;
-}
-.pn .fe-inv .empty-title { font-family: var(--sans); font-size: 1rem; color: var(--pn-ink); }
-
-/* Con las dos columnas a la vista, el salto a las enviadas sobra. */
-@media (min-width: 1200px) {
-  .pn .fe-jump { display: none; }
-}
 @media (max-width: 959px) {
   .pn .fe-inv .btn, .pn .fe-inv .btn-sm { min-height: 40px; }
-}
-@media (max-width: 719px) {
-  .pn .fe-inv .invitation { padding: 14px 16px; }
-  .pn .fe-inv .invitation-actions > form:last-child { margin-left: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
