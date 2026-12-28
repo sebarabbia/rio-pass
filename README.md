@@ -177,7 +177,7 @@ Las reglas, los premios y las decisiones tomadas están en [RIO-REWARDS.md](RIO-
 ## Configuración de Auth (una vez, en el dashboard de Supabase)
 
 1. **Registro sin fricción:** Authentication → Sign In / Providers → Email → desactivar *Confirm email*.
-2. **URLs:** Authentication → URL Configuration → Site URL = `https://rio-pass.vercel.app` y en Redirect URLs agregar `https://rio-pass.vercel.app/**` y `http://localhost:3000/**` (los links de los mails vuelven a `/auth/confirm?next=…`).
+2. **URLs:** Authentication → URL Configuration → Site URL = `https://rioviernes.com.ar` y en Redirect URLs agregar `https://rioviernes.com.ar/**`, `https://admin.rioviernes.com.ar/**`, `https://rio-pass.vercel.app/**` y `http://localhost:3000/**` (los links de los mails vuelven a `/auth/confirm?next=…`).
 3. **Mails (obligatorio para "¿Olvidaste tu contraseña?"):** el servidor de mail que trae Supabase solo manda a los miembros del equipo del proyecto y unos pocos por hora, así que a los clientes no les llega. Configurar SMTP propio, por ejemplo con [Resend](https://resend.com) (gratis hasta 3000 mails/mes):
    1. Crear la cuenta en Resend, verificar un dominio (o usar el de prueba) y crear una API key.
    2. Supabase → Authentication → Emails → SMTP Settings → *Enable custom SMTP*: host `smtp.resend.com`, puerto `465`, usuario `resend`, contraseña = la API key, remitente `Rio <no-responder@tu-dominio>`.
@@ -237,13 +237,13 @@ En un par de minutos el botón aparece solo en la web. Google muestra "continuar
 
 ## Deploy (Vercel)
 
-Producción: **https://rio-pass.vercel.app** (proyecto `rio-pass` en Vercel, funciones en São Paulo `gru1` junto a la base de datos, ver `vercel.json`).
+Producción: **https://rioviernes.com.ar** (panel y puerta en **https://admin.rioviernes.com.ar**; `rio-pass.vercel.app` sigue andando por los QR ya mandados) (proyecto `rio-pass` en Vercel, funciones en São Paulo `gru1` junto a la base de datos, ver `vercel.json`).
 
 1. En [vercel.com/new](https://vercel.com/new), importar el repo `sebarabbia/rio-pass` (rama `main`) y tocar **Deploy**. No hace falta cargar variables: la URL y la publishable key de Supabase son públicas y están en `src/lib/supabase/config.ts` (se pueden pisar con `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
-2. Opcional: `NEXT_PUBLIC_SITE_URL` con la URL final, si se usa un dominio propio para los links de los QR.
+2. `NEXT_PUBLIC_SITE_URL=https://rioviernes.com.ar`: la dirección de los links y los QR. Las funciones de Supabase usan la misma en el secreto `SITE_URL`.
 3. En Supabase → Authentication → URL Configuration: Site URL = la URL de Vercel, y agregar `<url>/auth/confirm` a Redirect URLs.
 
-**Panel en su propia dirección (opcional):** con `ADMIN_HOST=admin.<dominio>` y `NEXT_PUBLIC_SITE_URL=https://<dominio>`, el panel y la puerta viven en `admin.<dominio>/panel/...` (`src/lib/admin-host.ts`). Ahí, `/` abre el panel, `/puerta` la puerta y cualquier otra dirección va al sitio; `/panel` en el sitio lleva a admin. En las demás direcciones (`rio-pass.vercel.app`, localhost) `/panel` sigue andando, como respaldo. Sin `ADMIN_HOST` no cambia nada. Para activarlo: agregar `admin.<dominio>` al mismo proyecto de Vercel, cargar las dos variables, volver a publicar y sumar `https://admin.<dominio>/auth/confirm` a las Redirect URLs de Supabase. En admin se ingresa aparte, y la app de la puerta se instala de nuevo desde ahí.
+**Panel en su propia dirección (activo desde el 28/12/2026):** con `ADMIN_HOST=admin.<dominio>` y `NEXT_PUBLIC_SITE_URL=https://<dominio>`, el panel y la puerta viven en `admin.<dominio>/panel/...` (`src/lib/admin-host.ts`). Ahí, `/` abre el panel, `/puerta` la puerta y cualquier otra dirección va al sitio; `/panel` en el sitio lleva a admin. En las demás direcciones (`rio-pass.vercel.app`, localhost) `/panel` sigue andando, como respaldo. Sin `ADMIN_HOST` no cambia nada. Para activarlo: agregar `admin.<dominio>` al mismo proyecto de Vercel, cargar las dos variables, volver a publicar y sumar `https://admin.<dominio>/auth/confirm` a las Redirect URLs de Supabase. En admin se ingresa aparte, y la app de la puerta se instala de nuevo desde ahí.
 
 Cada push a `main` se publica solo. La demo NFC sigue en GitHub Pages, servida desde `docs/`.
 
