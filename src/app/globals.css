@@ -71,30 +71,12 @@ img { max-width: 100%; display: block; }
   text-transform: uppercase;
 }
 
-/* ---------------------------------------------------------------- Header */
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-  background: rgba(27, 38, 41, 0.86);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--line);
-}
-.topbar-inner {
-  max-width: 1120px; /* siempre el mismo: el logo no se corre al pasar de una página a otra */
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
+/* ---------------------------------------------------------------- Marca y links de la puerta */
+/* La barra de la web pública está en styles/header.css. */
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
 .brand-logo { display: block; height: 34px; width: auto; color: var(--text); }
 .brand-sep { width: 1px; height: 22px; background: var(--line-strong); }
 .brand-pass { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.42em; margin-right: -0.42em; }
-.nav { display: flex; align-items: center; gap: 6px; }
 .nav-link {
   padding: 10px 8px;
   color: var(--text-2);
@@ -104,7 +86,6 @@ img { max-width: 100%; display: block; }
   text-transform: uppercase;
   text-decoration: none;
 }
-.nav-placeholder { display: inline-block; width: 104px; height: 40px; }
 
 /* ---------------------------------------------------------------- Layout */
 .main { flex: 1; width: 100%; max-width: var(--max); margin: 0 auto; }

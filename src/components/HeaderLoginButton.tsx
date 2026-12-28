@@ -12,7 +12,7 @@ export function HeaderLoginButton() {
   // Desde una fecha (o un link de amigos o de inscripción) se vuelve ahí. Sin #entradas: no se sabe si está comprando (ver isBuying).
   const href = /^\/(eventos|amigos|sumate)\//.test(pathname) ? `/ingresar?next=${encodeURIComponent(pathname)}` : '/ingresar'
   return (
-    <Link href={href} className="btn btn-secondary btn-sm">
+    <Link href={href} className="topbar-login">
       Ingresar
     </Link>
   )
