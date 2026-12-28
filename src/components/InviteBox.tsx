@@ -17,11 +17,13 @@ type Props = {
   spares: { id: string; code: string }[]
   /** Cuenta de prueba: no salen mails. */
   isTest: boolean
+  /** Viene de «Transferir» en un QR: abre la ventana con ese. */
+  openId?: string | null
 }
 
 /** Los QR que le quedan al RRPP para invitar: transferir uno (y mandarlo por WhatsApp ahí mismo) o verlos. */
-export function InviteBox({ eventId, eventName, when, origin, spares, isTest }: Props) {
-  const [ticketId, setTicketId] = useState<string | null>(null)
+export function InviteBox({ eventId, eventName, when, origin, spares, isTest, openId }: Props) {
+  const [ticketId, setTicketId] = useState<string | null>(() => spares.find((t) => t.id === openId)?.id ?? null)
   const [step, setStep] = useState<'datos' | 'confirmar'>('datos')
   const [done, setDone] = useState<{ name: string; code: string | null } | null>(null)
   const [name, setName] = useState('')
@@ -36,6 +38,12 @@ export function InviteBox({ eventId, eventName, when, origin, spares, isTest }: 
     setName('')
     setEmail('')
     setError(null)
+  }
+
+  function close() {
+    setTicketId(null)
+    // Sin esto, al recargar se vuelve a abrir la ventana.
+    if (openId) window.history.replaceState(null, '', window.location.pathname)
   }
 
   function check(e: React.FormEvent) {
@@ -88,7 +96,7 @@ export function InviteBox({ eventId, eventName, when, origin, spares, isTest }: 
       )}
 
       {ticketId && (
-        <RewardModal titleId="invitar-titulo" busy={pending} onClose={() => setTicketId(null)}>
+        <RewardModal titleId="invitar-titulo" busy={pending} onClose={close}>
           {done ? (
             <>
               <RewardModalTitle key="listo" id="invitar-titulo">Listo, el QR es de {done.name}</RewardModalTitle>

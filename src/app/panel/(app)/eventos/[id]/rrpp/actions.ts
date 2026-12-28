@@ -10,7 +10,7 @@ const ERRORS: Record<string, string> = {
   evento_inexistente: 'La fecha ya no existe.',
   cantidad_invalida: 'Poné una cantidad entre 1 y 1000.',
   tope_alcanzado: 'Con esa cantidad se pasa el tope de la fecha. Entregá menos o subí el tope en Editar.',
-  sin_permiso: 'No tenés permiso para entregar QRs.',
+  sin_permiso: 'No tenés permiso para entregar QR.',
 }
 
 function revalidate(eventId: string) {

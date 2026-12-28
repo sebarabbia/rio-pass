@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: 'RRPP de la fecha' }
 type Props = PageProps<'/panel/eventos/[id]/rrpp'>
 
 const UUID_RE = /^[0-9a-f-]{36}$/
-const STATES = { todos: 'Todos', sin: 'Sin QRs', habilitados: 'Con QRs' } as const
+const STATES = { todos: 'Todos', sin: 'Sin QR', habilitados: 'Con QR' } as const
 type State = keyof typeof STATES
 
 function plural(n: number, one: string, many: string) {
@@ -109,7 +109,7 @@ async function EventRrpp({ params, searchParams }: Props) {
               </div>
             )}
             <div>
-              <dt>RRPP con QRs</dt>
+              <dt>RRPP con QR</dt>
               <dd className="pn-num">
                 {enabledCount} de {all.length}
               </dd>
@@ -141,7 +141,7 @@ async function EventRrpp({ params, searchParams }: Props) {
               name={pending[0].full_name || 'este RRPP'}
               initial={defaultQuantity}
             >
-              {pending.length === 1 ? 'Entregar QRs al que se ve' : `Entregar QRs a los ${pending.length} que se ven`}
+              {pending.length === 1 ? 'Entregar QR al que se ve' : `Entregar QR a los ${pending.length} que se ven`}
             </DeliverQrs>
           )}
         </div>
@@ -228,7 +228,7 @@ async function EventRrpp({ params, searchParams }: Props) {
                         </td>
                         <td className="fe-meta">{r.manager_name || <span className="pn-muted">Sin organizador</span>}</td>
                         <td className="fe-state">
-                          <span className={`pn-chip${r.enabled ? ' is-ok' : ''}`}>{r.enabled ? 'Con QRs' : 'Sin QRs'}</span>
+                          <span className={`pn-chip${r.enabled ? ' is-ok' : ''}`}>{r.enabled ? 'Con QR' : 'Sin QR'}</span>
                         </td>
                         <td data-label="Control" className="is-tight fe-control">
                           <StoryChecks rrppId={r.rrpp_id} name={name} />
@@ -258,18 +258,18 @@ async function EventRrpp({ params, searchParams }: Props) {
                               delivered={r.enabled}
                               className={r.enabled ? 'pn-btn is-secondary is-sm' : 'pn-btn is-sm'}
                             >
-                              {r.enabled ? 'Cambiar cantidad' : 'Entregar QRs'}
+                              {r.enabled ? 'Cambiar cantidad' : 'Entregar QR'}
                             </DeliverQrs>
                             {r.enabled && (
                               <>
                                 {notify && (
                                   <a href={notify} target="_blank" rel="noopener noreferrer" className="pn-btn is-ghost is-sm">Avisar</a>
                                 )}
-                                <ActionForm action={removeRrppAccess} success={`${name} se quedó sin QRs`}>
+                                <ActionForm action={removeRrppAccess} success={`${name} se quedó sin QR`}>
                                   <input type="hidden" name="eventId" value={event.id} />
                                   <input type="hidden" name="id" value={r.rrpp_id} />
                                   <ConfirmSubmit
-                                    message={`¿Quitarle los QRs a ${name}? Se anulan los que no usó ni transfirió. Los que ya transfirió siguen valiendo (podés anularlos desde sus QR).`}
+                                    message={`¿Quitarle los QR a ${name}? Se anulan los que no usó ni transfirió. Los que ya transfirió siguen valiendo (podés anularlos desde sus QR).`}
                                     className="pn-btn is-ghost is-sm"
                                   >
                                     Quitar

@@ -21,7 +21,7 @@ type Props = {
   children: React.ReactNode
 }
 
-/** Botón «Entregar QRs»: abre la ventana de confirmación con la cantidad, y recién ahí los entrega. */
+/** Botón «Entregar QR»: abre la ventana de confirmación con la cantidad, y recién ahí los entrega. */
 export function DeliverQrs({ eventId, ids, name, initial, delivered = false, className = 'pn-btn is-sm', children }: Props) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState(String(initial))
@@ -32,7 +32,7 @@ export function DeliverQrs({ eventId, ids, name, initial, delivered = false, cla
   const quantity = /^\d{1,4}$/.test(text) ? Number(text) : 0
   const valid = quantity >= 1 && quantity <= MAX
   const many = ids.length > 1
-  const qrs = `${quantity} ${quantity === 1 ? 'QR' : 'QRs'}`
+  const qrs = `${quantity} QR`
 
   function set(value: number) {
     setError(null)
@@ -52,7 +52,7 @@ export function DeliverQrs({ eventId, ids, name, initial, delivered = false, cla
       setOpen(false)
       // Mientras la ventana estaba abierta, otra persona pudo entregarle a alguien de la lista.
       const count = result.count ?? 0
-      if (count === 0) toast(many ? 'Ya tenían sus QRs: no se cambió nada' : `${name} ya tenía sus QRs: no se cambió nada`, 'error')
+      if (count === 0) toast(many ? 'Ya tenían sus QR: no se cambió nada' : `${name} ya tenía sus QR: no se cambió nada`, 'error')
       else toast(many ? `${qrs} para ${count === 1 ? '1 RRPP' : `cada uno de los ${count} RRPP`}` : `${name}: ${qrs}`)
     })
   }
@@ -75,7 +75,7 @@ export function DeliverQrs({ eventId, ids, name, initial, delivered = false, cla
           <form onSubmit={submit} className="fe-deliver" noValidate>
             {/* Recibe el foco al abrir: así no se abre el teclado del celular encima de la ventana. */}
             <h2 id={`${id}-t`} className="pn-dialog-title" tabIndex={-1} autoFocus>
-              {many ? `¿Cuántos QRs para cada uno de los ${ids.length} RRPP?` : `¿Cuántos QRs para ${name}?`}
+              {many ? `¿Cuántos QR para cada uno de los ${ids.length} RRPP?` : `¿Cuántos QR para ${name}?`}
             </h2>
             <div className="fe-stepper">
               <button type="button" aria-label="Uno menos" disabled={pending || quantity <= 1} onClick={() => set(quantity - 1)}>−</button>
@@ -85,7 +85,7 @@ export function DeliverQrs({ eventId, ids, name, initial, delivered = false, cla
                 pattern="[0-9]*"
                 autoComplete="off"
                 maxLength={4}
-                aria-label="Cantidad de QRs"
+                aria-label="Cantidad de QR"
                 aria-invalid={error ? true : undefined}
                 aria-describedby={`${id}-n`}
                 value={text}

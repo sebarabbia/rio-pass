@@ -463,7 +463,7 @@
   .pn .fe-inv .btn { transition: none; }
 }
 
-/* ---------------------------------------------------------------- Entregar QRs: cuántos */
+/* ---------------------------------------------------------------- Entregar QR: cuántos */
 .fe-deliver { display: grid; gap: 18px; }
 .fe-stepper { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 10px; }
 .pn .fe-stepper button { height: 64px; padding: 0; border: 1px solid var(--pn-input); border-radius: 10px; background: var(--pn-paper); color: var(--pn-ink); font: 500 1.7rem/1 var(--sans); cursor: pointer; }

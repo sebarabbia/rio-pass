@@ -11,6 +11,7 @@ import { anyFlyerUrl, upcomingSince } from '@/lib/events'
 import { firstName, formatShortNight, formatShortWhen } from '@/lib/format'
 import { getMyRewards, getPointsRules } from '@/lib/rewards'
 import { formatPoints } from '@/lib/rewards-shared'
+import { whatsappLink } from '@/lib/share'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Panel RRPP' }
@@ -42,7 +43,7 @@ async function RrppHome() {
     getPointsRules().catch(() => null),
   ])
   const statusByEvent = new Map((statuses ?? []).map((s) => [s.event_id, s]))
-  const manager = statuses?.find((s) => s.manager_name)?.manager_name
+  const manager = statuses?.find((s) => s.manager_name)
   const enabled = (events ?? []).filter((e) => statusByEvent.get(e.id)?.enabled)
   const waiting = (events ?? []).filter((e) => !statusByEvent.get(e.id)?.enabled)
 
@@ -105,7 +106,7 @@ async function RrppHome() {
                         <div className="admin-event-info">
                           <p className="card-title"><EventName name={event.name} /></p>
                           <p className="muted">{formatShortWhen(event.starts_at)}</p>
-                          <p className="quota-text">{status.in_hand === 0 ? 'No te quedan QR' : <>Tenés <strong>{status.in_hand}</strong> de {status.used} QR</>}</p>
+                          <p className="quota-text">{inHand(status)}</p>
                           <span className="quota-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
                         </div>
                       </div>
@@ -117,15 +118,31 @@ async function RrppHome() {
           )}
           {waiting.length > 0 && (
             <div className="card notice">
-              <p className="card-title">{enabled.length > 0 ? 'Todavía sin QRs' : 'Todavía no te entregaron QRs'}</p>
+              <p className="card-title">{enabled.length > 0 ? 'Todavía sin QR' : 'Todavía no te entregaron QR'}</p>
               <p className="muted">{waiting.map((e) => formatShortNight(e.starts_at)).join(', ')}</p>
               <p className="muted">
-                Te los entregan cuando hacés la primera difusión. Avisale a {manager ?? 'tu organizador'} cuando la hagas.
+                Te los entregan cuando hacés la primera difusión. Avisale a {manager?.manager_name ?? 'tu organizador'} cuando la hagas.
               </p>
+              {manager?.manager_name && (
+                <a
+                  href={whatsappLink(manager.manager_phone, `¡Hola ${firstName(manager.manager_name)}! Soy ${user.fullName || 'RRPP de Rio'}. Ya hice la primera difusión.`)}
+                  target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-block"
+                >
+                  Avisarle por WhatsApp
+                </a>
+              )}
             </div>
           )}
         </>
       )}
     </div>
   )
+}
+
+/** Lo que tiene en la mano, dicho igual que adentro de la fecha: el suyo por un lado y los de invitar por otro. */
+function inHand({ in_hand, spare }: { in_hand: number; spare: number }) {
+  if (in_hand === 0) return 'No te quedan QR'
+  if (spare === 0) return 'Te queda el tuyo'
+  if (in_hand === spare) return <>Te {spare === 1 ? 'queda' : 'quedan'} <strong>{spare}</strong> para invitar</>
+  return <>Tenés <strong>{in_hand}</strong> QR: el tuyo y {spare} para invitar</>
 }

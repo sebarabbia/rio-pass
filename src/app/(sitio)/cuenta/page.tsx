@@ -98,11 +98,14 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   // QR que todavía sirven (válidos y de fechas que no pasaron) y el resto, que va plegado.
   const since = upcomingSince()
   const isUpcoming = (t: NonNullable<typeof tickets>[number]) => t.status === 'valido' && !!t.events && t.events.starts_at >= since
-  const upcomingTickets = (tickets ?? []).filter(isUpcoming).sort(
+  // Los que el RRPP tiene para invitar no son entradas suyas: se ven y se transfieren desde Mis QR de RRPP.
+  const isRrpp = hasRole(user, 'rrpp')
+  const mine = (tickets ?? []).filter((t) => !(isRrpp && t.kind === 'invitacion' && t.rrpp_id === user.id))
+  const upcomingTickets = mine.filter(isUpcoming).sort(
     // En la misma fecha, el propio del RRPP va primero.
     (a, b) => a.events!.starts_at.localeCompare(b.events!.starts_at) || Number(b.kind === 'rrpp') - Number(a.kind === 'rrpp'),
   )
-  const pastTickets = (tickets ?? []).filter((t) => !isUpcoming(t))
+  const pastTickets = mine.filter((t) => !isUpcoming(t))
   const [nextTicket, ...otherTickets] = upcomingTickets
   // Con varias para la misma fecha, los QR se ven todos juntos en la compra. Solo si la compra es propia:
   // una entrada que le pasaron conserva el pedido de quien la compró, y esa página no la puede abrir.
@@ -141,7 +144,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
             <Link href={`/qr/${nextTicket.code}`} eager className="btn btn-primary btn-block">Ver en grande</Link>
           )}
           {/* La key lo cierra y lo vacía al pasar una: si no, queda listo para confirmar, pero sobre la siguiente. */}
-          {canTransfer(nextTicket) && <TransferTicket key={nextTicket.id} ticketId={nextTicket.id} undo={nextTicket.rrpp_id === user.id} />}
+          {canTransfer(nextTicket) && <TransferTicket key={nextTicket.id} ticketId={nextTicket.id} />}
         </section>
       )}
       {/* El trabajo de organizadores y de la puerta vive aparte, en /panel. Un cliente no ve esto. */}
@@ -150,7 +153,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
           {hasRole(user, 'organizador') ? 'Abrir el panel de Rio' : 'Abrir la puerta (validar ingresos)'}
         </Link>
       )}
-      {hasRole(user, 'rrpp') && (
+      {isRrpp && (
         <Link href="/rrpp" className="btn btn-secondary btn-block">Mis QR de RRPP</Link>
       )}
 
@@ -180,7 +183,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         <h2 id="qr" className={nextTicket && otherTickets.length === 0 ? 'sr-only' : 'block-title'}>
           {nextTicket ? 'Mis otras entradas' : 'Mis entradas'}
         </h2>
-        {otherTickets.length > 0 && <TicketList tickets={otherTickets} userId={user.id} />}
+        {otherTickets.length > 0 && <TicketList tickets={otherTickets} />}
         {!nextTicket && (
           <div className="empty">
             {testEvent ? (
@@ -199,7 +202,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         {pastTickets.length > 0 && (
           <details className="past-tickets">
             <summary>Entradas anteriores ({pastTickets.length})</summary>
-            <TicketList tickets={pastTickets} userId={user.id} past />
+            <TicketList tickets={pastTickets} past />
           </details>
         )}
       </section>
@@ -274,7 +277,7 @@ type TicketRow = {
 const canTransfer = (t: Pick<TicketRow, 'kind' | 'order_id' | 'status'>) =>
   t.status === 'valido' && (t.kind === 'invitacion' || (t.kind === 'entrada' && !!t.order_id))
 
-function TicketList({ tickets, userId, past = false }: { tickets: TicketRow[]; userId: string; past?: boolean }) {
+function TicketList({ tickets, past = false }: { tickets: TicketRow[]; past?: boolean }) {
   return (
     <ul className="list">
       {tickets.map((ticket) => {
@@ -300,7 +303,7 @@ function TicketList({ tickets, userId, past = false }: { tickets: TicketRow[]; u
             {info}
             <div className="qr-actions">
               <Link href={`/qr/${ticket.code}`} className="btn btn-secondary btn-sm">Ver QR</Link>
-              {canTransfer(ticket) && <TransferTicket ticketId={ticket.id} undo={ticket.rrpp_id === userId} />}
+              {canTransfer(ticket) && <TransferTicket ticketId={ticket.id} />}
             </div>
           </li>
         )

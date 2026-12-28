@@ -7,22 +7,24 @@ import { GuestList, type Guest } from '@/components/GuestList'
 import { InviteBox } from '@/components/InviteBox'
 import { PageLoading } from '@/components/PageStates'
 import { hasRole, requireUser } from '@/lib/auth'
-import { formatShortWhen, formatTime } from '@/lib/format'
+import { upcomingSince } from '@/lib/events'
+import { firstName, formatShortWhen, formatTime } from '@/lib/format'
+import { whatsappLink } from '@/lib/share'
 import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Mis QR' }
 
-export default function RrppEventPage({ params }: PageProps<'/rrpp/[eventId]'>) {
+export default function RrppEventPage({ params, searchParams }: PageProps<'/rrpp/[eventId]'>) {
   return (
     <Suspense fallback={<PageLoading />}>
-      <RrppEvent params={params} />
+      <RrppEvent params={params} searchParams={searchParams} />
     </Suspense>
   )
 }
 
-async function RrppEvent({ params }: Pick<PageProps<'/rrpp/[eventId]'>, 'params'>) {
-  const { eventId } = await params
+async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>) {
+  const [{ eventId }, { transferir }] = await Promise.all([params, searchParams])
   const user = await requireUser(`/rrpp/${eventId}`)
   if (!hasRole(user, 'rrpp')) notFound()
 
@@ -45,23 +47,6 @@ async function RrppEvent({ params }: Pick<PageProps<'/rrpp/[eventId]'>, 'params'
   const status = statuses?.find((s) => s.event_id === eventId)
   const when = formatShortWhen(event.starts_at)
 
-  if (!status?.enabled) {
-    return (
-      <div className="page">
-        <Link href="/rrpp" className="back-link">← Mis fechas</Link>
-        <p className="kicker">{when}</p>
-        <h1 className="page-title"><EventName name={event.name} /></h1>
-        <div className="card notice">
-          <p className="card-title">Todavía no tenés tus QR</p>
-          <p className="muted">
-            Te los entregan cuando hacés la primera difusión de la fecha.
-            {status?.manager_name ? ` Avisale a ${status.manager_name} cuando la hagas.` : ' Avisale a tu organizador cuando la hagas.'}
-          </p>
-        </div>
-      </div>
-    )
-  }
-
   const all = tickets ?? []
   const own = all.find((t) => t.kind === 'rrpp' && t.status !== 'anulado')
   const isMine = (t: (typeof all)[number]) => t.user_id === user.id
@@ -74,6 +59,12 @@ async function RrppEvent({ params }: Pick<PageProps<'/rrpp/[eventId]'>, 'params'
       name: isMine(t) ? null : (t.holder_name ?? 'Invitado'), email: isMine(t) ? null : t.holder_email, phone: t.holder_phone,
     }))
     .reverse()
+  const past = event.starts_at < upcomingSince()
+  const enabled = !past && !!status?.enabled
+  // Tuvo y se los sacaron: no es lo mismo que no haberlos recibido nunca.
+  const removed = !past && !enabled && all.length > 0
+  const manager = status?.manager_name ?? null
+  const hello = manager && `¡Hola ${firstName(manager)}! Soy ${user.fullName || 'RRPP de Rio'}.`
   const share = { eventId: event.id, eventName: event.name, when, origin }
 
   return (
@@ -90,13 +81,34 @@ async function RrppEvent({ params }: Pick<PageProps<'/rrpp/[eventId]'>, 'params'
             <section className="card own-qr" aria-labelledby="tu-qr">
               <div>
                 <h2 id="tu-qr" className="card-title">Tu QR</h2>
-                <p className="muted small">{own.status === 'usado' ? `Entraste${own.used_at ? ` ${formatTime(own.used_at)} h` : ''}` : 'Para entrar vos'}</p>
+                <p className="muted small">{own.status === 'usado' ? `Entraste${own.used_at ? ` ${formatTime(own.used_at)} h` : ''}` : past ? 'No lo usaste' : 'Para entrar vos'}</p>
               </div>
               <Link href={`/qr/${own.code}`} className="btn btn-secondary btn-sm">Ver QR</Link>
             </section>
           )}
-          <InviteBox {...share} spares={spares} isTest={user.isTest} />
-          {guests.length > 0 && <GuestList {...share} guests={guests} />}
+          {enabled ? (
+            <InviteBox {...share} spares={spares} isTest={user.isTest} openId={typeof transferir === 'string' ? transferir : null} />
+          ) : past ? (
+            <div className="card notice"><p className="card-title">Esta fecha ya pasó</p></div>
+          ) : (
+            <div className="card notice">
+              <p className="card-title">{removed ? 'Ya no tenés QR para esta fecha' : 'Todavía no tenés tus QR'}</p>
+              <p className="muted">
+                {removed
+                  ? `${guests.some((g) => g.status === 'valido') ? 'Los que transferiste siguen valiendo. ' : ''}Si tenés dudas, escribile a ${manager ?? 'tu organizador'}.`
+                  : `Te los entregan cuando hacés la primera difusión de la fecha. Avisale a ${manager ?? 'tu organizador'} cuando la hagas.`}
+              </p>
+              {hello && (
+                <a
+                  href={whatsappLink(status?.manager_phone, removed ? `${hello} Me quedé sin QR para ${event.name} (${when}).` : `${hello} Ya hice la primera difusión de ${event.name} (${when}).`)}
+                  target="_blank" rel="noopener noreferrer" className={`btn ${removed ? 'btn-secondary' : 'btn-primary'} btn-block`}
+                >
+                  {removed ? 'Escribirle por WhatsApp' : 'Avisarle por WhatsApp'}
+                </a>
+              )}
+            </div>
+          )}
+          {guests.length > 0 && <GuestList {...share} guests={guests} past={past} returns={enabled} />}
         </>
       )}
     </div>
