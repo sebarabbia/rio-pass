@@ -1,6 +1,6 @@
 // Rio Pass · Edge Function "mails"
 // Envía lo que hay en la cola public.email_outbox (la llenan triggers de la base: compra,
-// devolución, entrada pasada, invitación). La despierta la base al instante y un cron reintenta.
+// devolución, entrada pasada o anulada, invitación, QR entregados a un RRPP). La despierta la base al instante y un cron reintenta.
 //   POST /mails   envía lo pendiente. Es pública, pero no recibe datos: llamarla de más no hace nada.
 //   GET  /mails   { configured }
 //
@@ -11,7 +11,7 @@ import { Buffer } from 'node:buffer'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6.9.16'
 import QRCode from 'npm:qrcode@1.5.4'
-import { invitationMail, purchaseMail, refundMail, transferMail, voidedMail, type EventView, type Mail, type OrderView, type TicketView } from './render.ts'
+import { deliveryMail, invitationMail, purchaseMail, refundMail, transferMail, voidedMail, type EventView, type Mail, type OrderView, type TicketView } from './render.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_KEY =
@@ -28,7 +28,7 @@ const BACKOFF = [1, 5, 15, 60, 180, 360, 720, 720]
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
 
-type Row = { id: string; kind: 'compra' | 'devolucion' | 'pasada' | 'anulada' | 'invitacion'; order_id: string | null; ticket_id: string | null; ticket_ids?: string[] | null; to_email: string; requested_by: string | null; attempts: number }
+type Row = { id: string; kind: 'compra' | 'devolucion' | 'pasada' | 'anulada' | 'invitacion' | 'entrega'; order_id: string | null; ticket_id: string | null; ticket_ids?: string[] | null; to_email: string; requested_by: string | null; attempts: number }
 type Built = { mail: Mail; tickets: TicketView[] }
 
 // ---------------------------------------------------------------- Envío
@@ -104,6 +104,7 @@ const EVENT = 'events(name, starts_at, venue, status)'
 /** Arma el mail, o devuelve null si ya no corresponde mandarlo (se devolvió, se pasó, se anuló, ya fue la fecha). */
 async function build(row: Row): Promise<Built | null> {
   if (row.kind === 'compra' || row.kind === 'devolucion') return await buildOrder(row)
+  if (row.kind === 'entrega') return await buildDelivery(row)
   return row.kind === 'invitacion' ? await buildInvitation(row) : await buildTicket(row)
 }
 
@@ -142,16 +143,34 @@ async function buildInvitation(row: Row): Promise<Built | null> {
   return tickets.length ? { mail: invitationMail(SITE_URL, event, tickets), tickets } : null
 }
 
+/** Los que le entregaron a un RRPP: va el suyo, y cuántos le quedan para invitar. */
+async function buildDelivery(row: Row): Promise<Built | null> {
+  const own = must(await admin.from('tickets').select(`${TICKET}, user_id, event_id, ${EVENT}`).eq('id', row.ticket_id!).maybeSingle())
+  const event = own?.events as unknown as EventRow | null
+  if (!own || !event || own.status !== 'valido' || event.status !== 'publicado' || isPast(event)) return null
+  const spare = await admin
+    .from('tickets')
+    .select('id', { count: 'exact', head: true })
+    .eq('event_id', own.event_id)
+    .eq('rrpp_id', own.user_id)
+    .eq('user_id', own.user_id)
+    .eq('kind', 'invitacion')
+    .eq('status', 'valido')
+  if (spare.error) throw new Error(spare.error.message)
+  const mine = view(own)
+  return { mail: deliveryMail(SITE_URL, event, own.event_id, mine, spare.count ?? 0), tickets: [mine] }
+}
+
 /** Los de una sola entrada. La fecha sale de la entrada y no del pedido: una invitación que se pasa no tiene pedido. */
 async function buildTicket(row: Row): Promise<Built | null> {
   const ticket = must(await admin.from('tickets').select(`${TICKET}, ${EVENT}`).eq('id', row.ticket_id!).maybeSingle())
   const event = ticket?.events as unknown as EventRow | null
   if (!ticket || !event || ticket.holder_email?.toLowerCase() !== row.to_email.toLowerCase() || isPast(event)) return null
-  if (row.kind === 'anulada') return ticket.status === 'anulado' ? { mail: voidedMail(event), tickets: [] } : null
+  if (row.kind === 'anulada') return ticket.status === 'anulado' ? { mail: voidedMail(event, !row.order_id), tickets: [] } : null
   if (ticket.status !== 'valido' || event.status === 'cancelado') return null
   const mine = view(ticket)
   const sender = row.requested_by ? must(await admin.from('profiles').select('full_name').eq('id', row.requested_by).maybeSingle()) : null
-  return { mail: transferMail(SITE_URL, event, mine, sender?.full_name || null), tickets: [mine] }
+  return { mail: transferMail(SITE_URL, event, mine, sender?.full_name || null, !row.order_id), tickets: [mine] }
 }
 
 // ---------------------------------------------------------------- Cola

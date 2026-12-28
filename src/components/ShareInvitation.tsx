@@ -48,9 +48,9 @@ export function ShareInvitation({ urls, holderName, phone, eventName, when, comp
       <a href={whatsappLink(phone, message)} target="_blank" rel="noopener noreferrer" className={`btn ${compact ? 'btn-secondary' : 'btn-primary'} ${size}`}>
         WhatsApp
       </a>
-      {compact ? null : canShare ? (
+      {canShare ? (
         <button type="button" onClick={share} className={`btn btn-secondary ${size}`}>
-          Otra app
+          Compartir
         </button>
       ) : (
         <button type="button" onClick={copy} className={`btn btn-secondary ${size}`}>

@@ -1,6 +1,6 @@
 # Mails con las entradas
 
-Cuando alguien compra, la web le manda un mail con un QR por entrada. También manda los QR de cada invitación (si son varios, todos en un mail), y avisa cuando se devuelve una compra y cuando le pasan una entrada a otra persona. Las mismas entradas quedan en la cuenta de Rio.
+Cuando alguien compra, la web le manda un mail con un QR por entrada. También manda los QR de cada invitación (si son varios, todos en un mail), y avisa cuando se devuelve una compra, cuando le pasan una entrada a otra persona, cuando se anula una que le habían pasado y cuando a un RRPP le entregan sus QR (va el suyo). Las mismas entradas quedan en la cuenta de Rio.
 
 ## Conectar el Gmail (una sola vez)
 
@@ -35,7 +35,7 @@ Hacé una compra con una cuenta tuya, revisá que llegue el mail y devolvela des
 
 ## Cosas para saber
 
-- Gmail deja mandar unos 500 mails por día. Si se llega al tope, los que faltan salen solos cuando se libera. Las compras salen primero, y los QR sin cargo (invitaciones y las que se pasan) usan hasta 350 por día para dejarles lugar.
+- Gmail deja mandar unos 500 mails por día. Si se llega al tope, los que faltan salen solos cuando se libera. Las compras salen primero, y los QR sin cargo (invitaciones, las que se pasan o se anulan, y las entregas a RRPP) usan hasta 350 por día para dejarles lugar.
 - Si cambiás la contraseña de esa cuenta de Google, la clave de aplicación deja de servir: hay que repetir los pasos 3 y 4.
 - Los mails pueden caer en spam: el de prueba del 23/12/2026 cayó ahí. La página de la compra lo avisa. Con un Gmail nuevo no hay forma de asegurarlo; lo que más ayuda es pasar a un dominio propio.
 

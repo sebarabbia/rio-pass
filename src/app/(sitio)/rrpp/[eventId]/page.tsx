@@ -3,9 +3,9 @@ import { Link } from '@/components/Link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { EventName } from '@/components/EventName'
-import { InvitationList, type InvitationRow } from '@/components/InvitationList'
+import { GuestList, type Guest } from '@/components/GuestList'
+import { InviteBox } from '@/components/InviteBox'
 import { PageLoading } from '@/components/PageStates'
-import { TransferTicket } from '@/components/TransferTicket'
 import { hasRole, requireUser } from '@/lib/auth'
 import { formatShortWhen, formatTime } from '@/lib/format'
 import { getOrigin } from '@/lib/site'
@@ -13,17 +13,16 @@ import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Mis QR' }
 
-export default function RrppEventPage({ params, searchParams }: PageProps<'/rrpp/[eventId]'>) {
+export default function RrppEventPage({ params }: PageProps<'/rrpp/[eventId]'>) {
   return (
     <Suspense fallback={<PageLoading />}>
-      <RrppEvent params={params} searchParams={searchParams} />
+      <RrppEvent params={params} />
     </Suspense>
   )
 }
 
-async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>) {
-  const [{ eventId }, query] = await Promise.all([params, searchParams])
-  const passedTo = typeof query.pasada === 'string' ? query.pasada.slice(0, 80) : null
+async function RrppEvent({ params }: Pick<PageProps<'/rrpp/[eventId]'>, 'params'>) {
+  const { eventId } = await params
   const user = await requireUser(`/rrpp/${eventId}`)
   if (!hasRole(user, 'rrpp')) notFound()
 
@@ -34,10 +33,10 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
     // Todos los suyos: el propio, los que tiene para transferir y los que ya transfirió.
     supabase
       .from('tickets')
-      .select('id, user_id, code, holder_name, holder_email, holder_phone, status, used_at, kind, ticket_types(name)')
+      .select('id, user_id, code, holder_name, holder_email, holder_phone, status, used_at, kind')
       .eq('event_id', eventId)
       .eq('rrpp_id', user.id)
-      .order('created_at', { ascending: false })
+      .order('created_at')
       .order('id'),
     getOrigin(),
   ])
@@ -45,7 +44,6 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
 
   const status = statuses?.find((s) => s.event_id === eventId)
   const when = formatShortWhen(event.starts_at)
-  const back = `/rrpp/${event.id}`
 
   if (!status?.enabled) {
     return (
@@ -65,14 +63,18 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
   }
 
   const all = tickets ?? []
-  // El suyo va primero y cuenta como uno más.
-  const mine = all.filter((t) => t.user_id === user.id && t.status !== 'anulado').sort((a, b) => Number(b.kind === 'rrpp') - Number(a.kind === 'rrpp'))
-  const passed: InvitationRow[] = all
-    .filter((t) => t.user_id !== user.id)
-    .map(({ id, code, holder_name, holder_email, holder_phone, status, ticket_types }) => ({
-      id, code, holder_name, holder_email, holder_phone, status, sector: ticket_types?.name ?? null,
+  const own = all.find((t) => t.kind === 'rrpp' && t.status !== 'anulado')
+  const isMine = (t: (typeof all)[number]) => t.user_id === user.id
+  const spares = all.filter((t) => t.kind === 'invitacion' && isMine(t) && t.status === 'valido').map(({ id, code }) => ({ id, code }))
+  // Los que transfirió, y los que alguien ya usó sin que los transfiriera (mandó una captura).
+  const guests: Guest[] = all
+    .filter((t) => t.kind !== 'rrpp' && (!isMine(t) || t.status === 'usado'))
+    .map((t) => ({
+      id: t.id, code: t.code, status: t.status, usedAt: t.used_at,
+      name: isMine(t) ? null : (t.holder_name ?? 'Invitado'), email: isMine(t) ? null : t.holder_email, phone: t.holder_phone,
     }))
-  const passedCount = passed.filter((r) => r.status !== 'anulado').length
+    .reverse()
+  const share = { eventId: event.id, eventName: event.name, when, origin }
 
   return (
     <div className="page">
@@ -80,48 +82,22 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
       <p className="kicker">{when}</p>
       <h1 className="page-title"><EventName name={event.name} /></h1>
 
-      {passedTo && (
-        <p className="card notice form-ok" role="status">
-          Le transferiste el QR a {passedTo}. {user.isTest ? 'Es una prueba: no le llega el mail.' : 'Le llega por mail. También se lo podés mandar por WhatsApp desde acá abajo.'}
-        </p>
-      )}
-      {error && <p className="form-error" role="alert">No se pudieron cargar tus QR. Recargá la página.</p>}
-
-      <section className="section-block" aria-labelledby="mis-qr">
-        <h2 id="mis-qr" className="block-title">Tus QR ({mine.length} de {mine.length + passedCount})</h2>
-        {mine.length === 0 && !error && (
-          <div className="empty">
-            <p className="empty-title">Ya transferiste todos</p>
-          </div>
-        )}
-        <ul className="list">
-          {mine.map((t, i) => {
-            const own = t.kind === 'rrpp'
-            const used = t.status === 'usado'
-            return (
-              <li key={t.id} className="card qr-item">
-                <div className="row">
-                  <div>
-                    <p className="card-title">QR {i + 1}</p>
-                    <p className="muted small">{own ? 'El tuyo para entrar' : (t.ticket_types?.name ?? 'Para transferir')}</p>
-                  </div>
-                  {used && <span className="pill pill-muted">Usado{t.used_at ? ` ${formatTime(t.used_at)} h` : ''}</span>}
-                </div>
-                <div className="qr-actions">
-                  <Link href={`/qr/${t.code}`} className={`btn ${own ? 'btn-primary' : 'btn-secondary'} btn-sm`}>Ver QR</Link>
-                  {!own && !used && <TransferTicket ticketId={t.id} back={back} />}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
-
-      {passed.length > 0 && (
-        <section className="section-block" aria-labelledby="transferidos">
-          <h2 id="transferidos" className="block-title">Transferidos ({passedCount})</h2>
-          <InvitationList rows={passed} eventId={event.id} eventName={event.name} when={when} origin={origin} voidNote="El QR vuelve a vos." />
-        </section>
+      {error ? (
+        <p className="form-error" role="alert">No se pudieron cargar tus QR. Recargá la página.</p>
+      ) : (
+        <>
+          {own && (
+            <section className="card own-qr" aria-labelledby="tu-qr">
+              <div>
+                <h2 id="tu-qr" className="card-title">Tu QR</h2>
+                <p className="muted small">{own.status === 'usado' ? `Entraste${own.used_at ? ` ${formatTime(own.used_at)} h` : ''}` : 'Para entrar vos'}</p>
+              </div>
+              <Link href={`/qr/${own.code}`} className="btn btn-secondary btn-sm">Ver QR</Link>
+            </section>
+          )}
+          <InviteBox {...share} spares={spares} isTest={user.isTest} />
+          {guests.length > 0 && <GuestList {...share} guests={guests} />}
+        </>
       )}
     </div>
   )

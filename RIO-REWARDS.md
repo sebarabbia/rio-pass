@@ -20,7 +20,7 @@ Ejemplo: cinco viernes seguidos con cuenta nueva son 130 puntos (5 de la cuenta,
 ## Que un RRPP no junte puntos de más
 
 - Una cuenta cobra **una sola asistencia y una sola racha por noche**, aunque entren varios QR suyos. Los demás valen 2, no 5.
-- El QR que regala un RRPP va a la cuenta del invitado (email obligatorio, un QR por persona y por fecha). Los 5 de la asistencia son del invitado; el RRPP cobra 2, y solo si entró.
+- El QR que regala un RRPP va a la cuenta del invitado (email obligatorio, un QR por persona y por fecha). Los 5 de la asistencia son del invitado; el RRPP cobra 2, y solo si entró. Si entra alguien con uno que el RRPP no transfirió (le mandó una captura), el RRPP cobra 2 igual, pero nadie suma la asistencia: ni el invitado ni el RRPP.
 - Cada QR entra una vez y suma una vez. Con los 5 QR de siempre (incluido el suyo), un RRPP junta como mucho 13 puntos por noche, más su racha.
 
 ## Premios iniciales
