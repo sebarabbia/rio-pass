@@ -80,10 +80,13 @@ export async function requestPasswordReset(_prev: AuthFormState, formData: FormD
   const email = String(formData.get('email') ?? '').trim().toLowerCase()
   if (!EMAIL_RE.test(email)) return { error: 'Escribí el email con el que te registraste.', fields: { email } }
 
+  // Si venía a otra cosa (por ejemplo, a inscribirse como RRPP), sigue ahí después de elegir la contraseña.
+  const next = safeNext(formData.get('next'))
+  const destination = next === '/cuenta' ? '/cuenta/contrasena' : `/cuenta/contrasena?next=${encodeURIComponent(next)}`
   const origin = (await headers()).get('origin') ?? 'http://localhost:3000'
   const supabase = await createClient()
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${origin}/auth/confirm?next=${encodeURIComponent('/cuenta/contrasena')}`,
+    redirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(destination)}`,
   })
   if (error && (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit')) {
     return { error: authErrorMessage(error), fields: { email } }

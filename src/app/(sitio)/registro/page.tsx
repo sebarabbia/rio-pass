@@ -3,7 +3,7 @@ import { Suspense } from 'react'
 import { AuthChoice } from '@/components/AuthChoice'
 import { AuthSwitchLink } from '@/components/AuthSwitchLink'
 import { PageLoading } from '@/components/PageStates'
-import { isBuying } from '@/lib/auth-errors'
+import { isBuying, isJoining } from '@/lib/auth-errors'
 import { googleEnabled } from '@/lib/auth-providers'
 import { RegisterForm } from './RegisterForm'
 
@@ -23,7 +23,7 @@ async function Register({ searchParams }: PageProps<'/registro'>) {
     <div className="page narrow">
       <h1 className="page-title">Creá tu cuenta</h1>
       <p className="muted page-lead">
-        {isBuying(next) ? 'Y seguís con tu compra.' : 'Tenés tus entradas a mano y sumás puntos cada noche.'}
+        {isBuying(next) ? 'Y seguís con tu compra.' : isJoining(next) ? 'Y seguís con tu inscripción como RRPP.' : 'Tenés tus entradas a mano y sumás puntos cada noche.'}
       </p>
       <AuthChoice google={google} emailLabel="Prefiero crearla con email y contraseña">
         <RegisterForm />

@@ -10,6 +10,7 @@ import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { removeRrpp, setRrppManager } from './actions'
 import { BulkRrppForm } from './BulkRrppForm'
+import { JoinLink } from './JoinLink'
 
 export const metadata: Metadata = { title: 'RRPP' }
 
@@ -60,7 +61,7 @@ async function RrppDirectory({ searchParams }: Props) {
   else if (view !== 'todos') query = query.eq('manager_id', view)
   if (q) query = query.or(`full_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`)
 
-  const [{ data: rrpps, error }, organizers, { count: total }, origin] = await Promise.all([
+  const [{ data: rrpps, error }, organizers, { count: total }, origin, { data: joinCode }] = await Promise.all([
     query,
     getOrganizers(supabase),
     supabase
@@ -69,6 +70,7 @@ async function RrppDirectory({ searchParams }: Props) {
       .eq('user_roles.role', 'rrpp')
       .eq('is_test', false),
     getOrigin(),
+    supabase.rpc('my_rrpp_link'),
   ])
   const orgName = new Map(organizers.map((o) => [o.id, o.name]))
   const listTitle =
@@ -90,6 +92,8 @@ async function RrppDirectory({ searchParams }: Props) {
           <p className="pn-sub">Los QRs se entregan en cada fecha.</p>
         </div>
       </header>
+
+      {joinCode && <JoinLink link={`${origin}/sumate/${joinCode}`} />}
 
       <details className="pn-panel gn-disclosure" open={(total ?? 0) === 0}>
         <summary>

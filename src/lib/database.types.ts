@@ -1608,6 +1608,10 @@ export type Database = {
           ticket_type_id: string
         }[]
       }
+      my_rrpp_link: { Args: never; Returns: string }
+      reset_rrpp_link: { Args: never; Returns: string }
+      rrpp_link_valid: { Args: { _code: string }; Returns: boolean }
+      join_rrpp: { Args: { _code: string; _full_name: string; _phone: string }; Returns: undefined }
       reset_friend_link: { Args: { _ticket_type_id: string }; Returns: string | null }
       get_redemption_by_code: {
         Args: { _code: string }
