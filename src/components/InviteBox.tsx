@@ -19,10 +19,14 @@ type Props = {
   isTest: boolean
   /** Viene de «Transferir» en un QR: abre la ventana con ese. */
   openId?: string | null
+  /** La lista de QR ya desplegada. */
+  expanded?: boolean
+  /** Fuera de la página de la fecha: de qué fecha son. */
+  label?: string
 }
 
 /** Los QR que le quedan al RRPP para invitar: transferir uno (y mandarlo por WhatsApp ahí mismo) o verlos. */
-export function InviteBox({ eventId, eventName, when, origin, spares, isTest, openId }: Props) {
+export function InviteBox({ eventId, eventName, when, origin, spares, isTest, openId, expanded = false, label }: Props) {
   const [ticketId, setTicketId] = useState<string | null>(() => spares.find((t) => t.id === openId)?.id ?? null)
   const [step, setStep] = useState<'datos' | 'confirmar'>('datos')
   const [done, setDone] = useState<{ name: string; code: string | null } | null>(null)
@@ -72,6 +76,7 @@ export function InviteBox({ eventId, eventName, when, origin, spares, isTest, op
 
   return (
     <section className="card invite-box" aria-labelledby="para-invitar">
+      {label && <p className="kicker">{label}</p>}
       <h2 id="para-invitar" className="card-title">
         {n === 0 ? 'No te quedan QR para invitar' : n === 1 ? 'Te queda 1 QR para invitar' : `Te quedan ${n} QR para invitar`}
       </h2>
@@ -80,7 +85,7 @@ export function InviteBox({ eventId, eventName, when, origin, spares, isTest, op
           <p className="muted small">Transferilos: así tu invitado suma sus puntos.</p>
           {/* El último: si mostró alguno en captura, seguramente fue uno de los primeros. */}
           <button type="button" className="btn btn-primary btn-block" onClick={() => open(spares[n - 1].id)}>Transferir un QR</button>
-          <details className="past-tickets">
+          <details className="past-tickets" open={expanded}>
             <summary>{n === 1 ? 'Ver el QR' : 'Ver los QR'}</summary>
             <ul className="invite-list">
               {spares.map((t, i) => (

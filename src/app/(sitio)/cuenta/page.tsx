@@ -7,12 +7,13 @@ import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
 import { hasRole, requireUser } from '@/lib/auth'
 import { getTestEvent, upcomingSince } from '@/lib/events'
-import { firstName, formatLongWhen, formatMoney, formatShortNight, formatTime } from '@/lib/format'
+import { firstName, formatLongWhen, formatMoney, formatShortNight, formatShortWhen, formatTime } from '@/lib/format'
 import { getMyRewards } from '@/lib/rewards'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { hasExpired, recentOrdersSince, syncOrder } from '@/lib/sales'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
+import { InviteBox } from '@/components/InviteBox'
 import { TransferTicket } from '@/components/TransferTicket'
 import { getEntryOptions } from '../rewards/data'
 import { MyPoints } from './MyPoints'
@@ -56,7 +57,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
     supabase.from('nfc_cards').select('id, uid, status, label').eq('user_id', user.id),
     supabase
       .from('tickets')
-      .select('id, kind, status, code, order_id, order_position, rrpp_id, ticket_types(name), events(name, slug, starts_at)')
+      .select('id, kind, status, code, order_id, order_position, rrpp_id, event_id, ticket_types(name), events(name, slug, starts_at)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
     // Los que falta usar van primero (es el orden del estado en la base).
@@ -98,9 +99,10 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   // QR que todavía sirven (válidos y de fechas que no pasaron) y el resto, que va plegado.
   const since = upcomingSince()
   const isUpcoming = (t: NonNullable<typeof tickets>[number]) => t.status === 'valido' && !!t.events && t.events.starts_at >= since
-  // Los que el RRPP tiene para invitar no son entradas suyas: se ven y se transfieren desde Mis QR de RRPP.
+  // Los que el RRPP tiene para invitar no son entradas suyas: van en su propia caja, igual que en /rrpp.
   const isRrpp = hasRole(user, 'rrpp')
-  const mine = (tickets ?? []).filter((t) => !(isRrpp && t.kind === 'invitacion' && t.rrpp_id === user.id))
+  const isSpare = (t: NonNullable<typeof tickets>[number]) => isRrpp && t.kind === 'invitacion' && t.rrpp_id === user.id
+  const mine = (tickets ?? []).filter((t) => !isSpare(t))
   const upcomingTickets = mine.filter(isUpcoming).sort(
     // En la misma fecha, el propio del RRPP va primero.
     (a, b) => a.events!.starts_at.localeCompare(b.events!.starts_at) || Number(b.kind === 'rrpp') - Number(a.kind === 'rrpp'),
@@ -111,6 +113,9 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   // una entrada que le pasaron conserva el pedido de quien la compró, y esa página no la puede abrir.
   const sameNight = nextTicket ? upcomingTickets.filter((t) => t.events!.slug === nextTicket.events!.slug) : []
   const together = sameNight.length > 1 && !!orders?.some((o) => o.id === nextTicket.order_id) && sameNight.every((t) => t.order_id === nextTicket.order_id)
+  // Los de la fecha que está arriba; si para esa no tiene, los de la más próxima.
+  const spares = (tickets ?? []).filter((t) => isSpare(t) && isUpcoming(t)).sort((a, b) => a.events!.starts_at.localeCompare(b.events!.starts_at))
+  const inviteTo = spares.find((t) => t.events!.slug === nextTicket?.events!.slug) ?? spares[0]
   const nextQr = nextTicket ? await qrSvg(ticketUrl(origin, nextTicket.code)) : null
 
   // Una cuenta de prueba va directo a la fecha de prueba: las reales no son para ella.
@@ -146,6 +151,18 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
           {/* La key lo cierra y lo vacía al pasar una: si no, queda listo para confirmar, pero sobre la siguiente. */}
           {canTransfer(nextTicket) && <TransferTicket key={nextTicket.id} ticketId={nextTicket.id} />}
         </section>
+      )}
+      {inviteTo && (
+        <InviteBox
+          eventId={inviteTo.event_id}
+          eventName={inviteTo.events!.name}
+          when={formatShortWhen(inviteTo.events!.starts_at)}
+          origin={origin}
+          // La consulta los trae del más nuevo al más viejo.
+          spares={spares.filter((t) => t.event_id === inviteTo.event_id).map(({ id, code }) => ({ id, code })).reverse()}
+          isTest={user.isTest}
+          label={inviteTo.events!.slug === nextTicket?.events!.slug ? undefined : `${inviteTo.events!.name} · ${formatShortNight(inviteTo.events!.starts_at)}`}
+        />
       )}
       {/* El trabajo de organizadores y de la puerta vive aparte, en /panel. Un cliente no ve esto. */}
       {(hasRole(user, 'organizador') || hasRole(user, 'acreditador')) && (

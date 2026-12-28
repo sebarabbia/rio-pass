@@ -144,3 +144,5 @@
   .topbar-inner { gap: 12px; }
   .topbar-nav { gap: 10px; }
 }
+/* Pantallas mínimas (plegables cerrados): entra lo principal; Rewards queda en el pie. */
+@media (max-width: 319px) { .topbar-link[href='/rewards'] { display: none; } }

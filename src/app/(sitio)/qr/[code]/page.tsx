@@ -4,8 +4,10 @@ import { cache, Suspense } from 'react'
 import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
 import { getCurrentUser, hasRole } from '@/lib/auth'
+import { InviteBox } from '@/components/InviteBox'
 import { KeepOffline } from '@/components/KeepOffline'
-import { formatLongWhen, formatShortNight, formatTime } from '@/lib/format'
+import { upcomingSince } from '@/lib/events'
+import { formatLongWhen, formatShortNight, formatShortWhen, formatTime } from '@/lib/format'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createPublicClient } from '@/lib/supabase/public'
@@ -110,7 +112,7 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
 
       {/* Se muestra ya lo de todos: si es de un RRPP, se cambia por lo suyo apenas se sabe. */}
       <Suspense fallback={<TicketFooter valid={valid} slug={ticket.event_slug} />}>
-        <OwnerFooter code={code} kind={ticket.kind} valid={valid} slug={ticket.event_slug} />
+        <OwnerFooter code={code} kind={ticket.kind} valid={valid} slug={ticket.event_slug} eventName={ticket.event_name} startsAt={ticket.event_starts_at} origin={origin} />
       </Suspense>
       {ticket.kind === 'invitacion' && (
         <Suspense fallback={null}>
@@ -129,21 +131,50 @@ const getRrppTicket = cache(async (code: string, kind: TicketKind) => {
     if (!user || !hasRole(user, 'rrpp')) return null
     const supabase = await createClient()
     const { data } = await supabase.from('tickets').select('id, event_id, user_id').eq('code', code).eq('rrpp_id', user.id).maybeSingle()
-    return data && { id: data.id, eventId: data.event_id, spare: kind === 'invitacion' && data.user_id === user.id }
+    return data && { id: data.id, eventId: data.event_id, userId: user.id, isTest: user.isTest, spare: kind === 'invitacion' && data.user_id === user.id }
   } catch {
     return null
   }
 })
 
+async function getSpares(eventId: string, userId: string) {
+  try {
+    const supabase = await createClient()
+    const { data } = await supabase
+      .from('tickets')
+      .select('id, code')
+      .eq('event_id', eventId)
+      .eq('rrpp_id', userId)
+      .eq('user_id', userId)
+      .eq('kind', 'invitacion')
+      .eq('status', 'valido')
+      .order('created_at')
+      .order('id')
+    return data ?? []
+  } catch {
+    return []
+  }
+}
+
 async function Holder({ code, kind, name }: { code: string; kind: TicketKind; name: string | null }) {
   return (await getRrppTicket(code, kind))?.spare ? 'Para un invitado' : name
 }
 
-async function OwnerFooter({ code, kind, valid, slug }: { code: string; kind: TicketKind; valid: boolean; slug: string }) {
+async function OwnerFooter({ code, kind, valid, slug, eventName, startsAt, origin }: { code: string; kind: TicketKind; valid: boolean; slug: string; eventName: string; startsAt: string; origin: string }) {
   const own = await getRrppTicket(code, kind)
   if (!own) return <TicketFooter valid={valid} slug={slug} />
   const back = `/rrpp/${own.eventId}`
-  if (!own.spare || !valid) return <TicketFooter valid={valid} slug={slug} back={back} />
+  if (!own.spare || !valid) {
+    // Debajo del suyo, los que le quedan para transferir.
+    const spares = kind === 'rrpp' && startsAt >= upcomingSince() ? await getSpares(own.eventId, own.userId) : []
+    return (
+      <TicketFooter valid={valid} slug={slug} back={back}>
+        {spares.length > 0 && (
+          <InviteBox eventId={own.eventId} eventName={eventName} when={formatShortWhen(startsAt)} origin={origin} spares={spares} isTest={own.isTest} expanded />
+        )}
+      </TicketFooter>
+    )
+  }
   return (
     <>
       <div className="ticket-tips">
@@ -155,7 +186,7 @@ async function OwnerFooter({ code, kind, valid, slug }: { code: string; kind: Ti
   )
 }
 
-function TicketFooter({ valid, slug, back }: { valid: boolean; slug: string; back?: string }) {
+function TicketFooter({ valid, slug, back, children }: { valid: boolean; slug: string; back?: string; children?: React.ReactNode }) {
   return (
     <>
       {valid && (
@@ -165,6 +196,7 @@ function TicketFooter({ valid, slug, back }: { valid: boolean; slug: string; bac
           </p>
         </div>
       )}
+      {children}
       {back ? (
         <Link href={back} className="btn btn-secondary btn-block">Volver a mis QR</Link>
       ) : (
