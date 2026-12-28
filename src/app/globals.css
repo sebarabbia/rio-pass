@@ -1074,3 +1074,24 @@ body:has(.topbar:not([style*='display: none']))::after {
   .agenda-name { font-size: 1.45rem; }
   .agenda-thumb { width: 58px; }
 }
+
+/* La fecha del RRPP: su QR, los que le quedan para invitar y sus invitados */
+.own-qr { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.own-qr .btn, .invite-list .btn, .guest .btn { min-height: 44px; }
+.invite-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.invite-box > .past-tickets { margin: 0; }
+.invite-list { list-style: none; margin: 0; padding: 0; }
+.invite-list li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.invite-list li > span { flex: 1; white-space: nowrap; }
+.invite-list .btn { padding: 0 12px; white-space: nowrap; }
+.invite-mail { overflow-wrap: anywhere; font-weight: 700; }
+.guest { padding: 0 18px; }
+.guest .card-title { min-width: 0; font-size: 1.3rem; overflow-wrap: anywhere; }
+.guest-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 0; }
+summary.guest-head { cursor: pointer; list-style: none; }
+summary.guest-head::-webkit-details-marker { display: none; }
+.guest-head > svg { flex: none; color: var(--text-2); }
+.guest details[open] .guest-head > svg { transform: rotate(180deg); }
+.guest-body { display: grid; gap: 12px; padding-bottom: 16px; }
+.guest-body .muted { overflow-wrap: anywhere; }
+.guest.is-void { padding-block: 14px; opacity: 0.6; }

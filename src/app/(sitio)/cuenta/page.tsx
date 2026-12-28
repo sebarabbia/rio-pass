@@ -56,7 +56,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
     supabase.from('nfc_cards').select('id, uid, status, label').eq('user_id', user.id),
     supabase
       .from('tickets')
-      .select('id, kind, status, code, order_id, order_position, ticket_types(name), events(name, slug, starts_at)')
+      .select('id, kind, status, code, order_id, order_position, rrpp_id, ticket_types(name), events(name, slug, starts_at)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
     // Los que falta usar van primero (es el orden del estado en la base).
@@ -141,7 +141,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
             <Link href={`/qr/${nextTicket.code}`} eager className="btn btn-primary btn-block">Ver en grande</Link>
           )}
           {/* La key lo cierra y lo vacía al pasar una: si no, queda listo para confirmar, pero sobre la siguiente. */}
-          {canTransfer(nextTicket) && <TransferTicket key={nextTicket.id} ticketId={nextTicket.id} />}
+          {canTransfer(nextTicket) && <TransferTicket key={nextTicket.id} ticketId={nextTicket.id} undo={nextTicket.rrpp_id === user.id} />}
         </section>
       )}
       {/* El trabajo de organizadores y de la puerta vive aparte, en /panel. Un cliente no ve esto. */}
@@ -180,7 +180,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         <h2 id="qr" className={nextTicket && otherTickets.length === 0 ? 'sr-only' : 'block-title'}>
           {nextTicket ? 'Mis otras entradas' : 'Mis entradas'}
         </h2>
-        {otherTickets.length > 0 && <TicketList tickets={otherTickets} />}
+        {otherTickets.length > 0 && <TicketList tickets={otherTickets} userId={user.id} />}
         {!nextTicket && (
           <div className="empty">
             {testEvent ? (
@@ -199,7 +199,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         {pastTickets.length > 0 && (
           <details className="past-tickets">
             <summary>Entradas anteriores ({pastTickets.length})</summary>
-            <TicketList tickets={pastTickets} past />
+            <TicketList tickets={pastTickets} userId={user.id} past />
           </details>
         )}
       </section>
@@ -265,6 +265,7 @@ type TicketRow = {
   code: string
   order_id: string | null
   order_position: number | null
+  rrpp_id: string | null
   ticket_types: { name: string } | null
   events: { name: string; slug: string; starts_at: string } | null
 }
@@ -273,7 +274,7 @@ type TicketRow = {
 const canTransfer = (t: Pick<TicketRow, 'kind' | 'order_id' | 'status'>) =>
   t.status === 'valido' && (t.kind === 'invitacion' || (t.kind === 'entrada' && !!t.order_id))
 
-function TicketList({ tickets, past = false }: { tickets: TicketRow[]; past?: boolean }) {
+function TicketList({ tickets, userId, past = false }: { tickets: TicketRow[]; userId: string; past?: boolean }) {
   return (
     <ul className="list">
       {tickets.map((ticket) => {
@@ -299,7 +300,7 @@ function TicketList({ tickets, past = false }: { tickets: TicketRow[]; past?: bo
             {info}
             <div className="qr-actions">
               <Link href={`/qr/${ticket.code}`} className="btn btn-secondary btn-sm">Ver QR</Link>
-              {canTransfer(ticket) && <TransferTicket ticketId={ticket.id} />}
+              {canTransfer(ticket) && <TransferTicket ticketId={ticket.id} undo={ticket.rrpp_id === userId} />}
             </div>
           </li>
         )

@@ -73,9 +73,6 @@ export async function buyTickets(
 
 export type TransferState = { error?: string; message?: string }
 
-/** A dónde se vuelve después de transferir: Mi cuenta o la fecha del RRPP. */
-const BACK_RE = /^\/rrpp\/[0-9a-f-]{36}$/
-
 /** Transfiere una entrada comprada o una invitación a otra persona (si no tiene cuenta, se le crea). */
 export async function transferTicketTo(_prev: TransferState, formData: FormData): Promise<TransferState> {
   if (!(await getCurrentUser())) return { error: salesErrorMessage('sin_sesion') }
@@ -89,13 +86,10 @@ export async function transferTicketTo(_prev: TransferState, formData: FormData)
   const supabase = await createClient()
   const result = await transferTicket(supabase, ticketId, email, name)
   if (!result.ok) return { error: salesErrorMessage(result.error) }
-  const back = String(formData.get('back') ?? '')
-  const page = BACK_RE.test(back) ? back : '/cuenta'
   revalidatePath('/cuenta')
-  revalidatePath('/rrpp')
-  if (page !== '/cuenta') revalidatePath(page)
+  revalidatePath('/rrpp', 'layout')
   // La entrada sale de la lista (y con ella el formulario): el aviso se muestra arriba de la página.
-  redirect(`${page}?pasada=${encodeURIComponent(name)}`)
+  redirect(`/cuenta?pasada=${encodeURIComponent(name)}`)
 }
 
 async function requireOrganizerClient() {

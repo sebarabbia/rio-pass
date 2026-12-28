@@ -118,7 +118,7 @@ export function purchaseMail(site: string, event: EventView, order: OrderView, t
   return { subject: oneLine(`${many ? 'Tus entradas' : 'Tu entrada'} para ${event.name}`), html, text }
 }
 
-export function transferMail(site: string, event: EventView, ticket: TicketView, from: string | null): Mail {
+export function transferMail(site: string, event: EventView, ticket: TicketView, from: string | null, gift = false): Mail {
   const who = from ? oneLine(from) : 'Alguien'
   const html = layout(
     'Te pasaron una entrada',
@@ -127,6 +127,7 @@ export function transferMail(site: string, event: EventView, ticket: TicketView,
       ticketBlock({ ...ticket, position: null }, 1, site) +
       small(RULES) +
       small(`También la ves en <a href="${esc(site)}/cuenta" style="color:#2B3A3F;">tu cuenta de Rio</a>, entrando con este mismo mail.`),
+    gift ? 'Te escribimos porque te pasaron un QR.' : undefined,
   )
   const text = `${who} te pasó una entrada para ${event.name}.\n\n${when(event)}\n${event.venue}\n\nTu entrada: ${site}/qr/${ticket.code}\n\n${RULES}`
   return { subject: oneLine(`Te pasaron una entrada para ${event.name}`), html, text }
@@ -174,11 +175,31 @@ export function refundMail(event: EventView, order: OrderView, method: string | 
   return { subject: oneLine(`Te devolvimos tu compra para ${event.name}`), html, text }
 }
 
-export function voidedMail(event: EventView): Mail {
-  const line = 'La compra de la entrada que te habían pasado se devolvió, así que tu QR ya no sirve para entrar. Si tenés dudas, hablá con quien te la pasó.'
+/** Al RRPP, cuando le entregan los suyos: el QR para entrar y cuántos tiene para invitar. */
+export function deliveryMail(site: string, event: EventView, eventId: string, ticket: TicketView, spare: number): Mail {
+  const url = `${site}/rrpp/${eventId}`
+  const more = spare > 0 ? `Además tenés ${spare} para invitar: transferíselos a tus invitados desde la web.` : ''
+  const html = layout(
+    'Ya tenés tus QR',
+    p(`Este es el tuyo para entrar a <strong>${esc(event.name)}</strong>. ${more}`) +
+      facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)]]) +
+      ticketBlock({ ...ticket, position: null }, 1, site) +
+      (spare > 0 ? `<div style="margin:0 0 18px;">${button(url, 'Invitar gente')}</div>` : '') +
+      small('Tu QR es personal: no lo publiques ni lo pases.'),
+    'Te escribimos porque te entregaron tus QR para esta fecha.',
+  )
+  const text = [`Ya tenés tus QR para ${event.name}.`, more, `${when(event)}\n${event.venue}`, `Tu QR: ${site}/qr/${ticket.code}`, spare > 0 ? `Invitar gente: ${url}` : ''].filter(Boolean).join('\n\n')
+  return { subject: oneLine(`Ya tenés tus QR para ${event.name}`), html, text }
+}
+
+/** `gift`: era un QR sin cargo que alguien anuló, no una compra devuelta. */
+export function voidedMail(event: EventView, gift = false): Mail {
+  const line = gift
+    ? 'El QR que te habían pasado se anuló, así que ya no sirve para entrar. Si tenés dudas, hablá con quien te lo pasó.'
+    : 'La compra de la entrada que te habían pasado se devolvió, así que tu QR ya no sirve para entrar. Si tenés dudas, hablá con quien te la pasó.'
   return {
     subject: oneLine(`Tu entrada para ${event.name} se anuló`),
-    html: layout('Tu entrada se anuló', facts([['Evento', event.name], ['Fecha', date(event)], ['Hora', hour(event)]]) + p(line)),
+    html: layout('Tu entrada se anuló', facts([['Evento', event.name], ['Fecha', date(event)], ['Hora', hour(event)]]) + p(line), gift ? 'Te escribimos porque te habían pasado un QR.' : undefined),
     text: `${event.name}\n${when(event)}\n\n${line}`,
   }
 }

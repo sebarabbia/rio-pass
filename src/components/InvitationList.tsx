@@ -30,11 +30,9 @@ type Props = {
   when: string
   origin: string
   showIssuer?: boolean
-  /** Qué más pasa al anular uno. */
-  voidNote?: string
 }
 
-export function InvitationList({ rows, eventId, eventName, when, origin, showIssuer, voidNote }: Props) {
+export function InvitationList({ rows, eventId, eventName, when, origin, showIssuer }: Props) {
   if (rows.length === 0) {
     return (
       <div className="empty">
@@ -47,7 +45,7 @@ export function InvitationList({ rows, eventId, eventName, when, origin, showIss
   // Las anuladas no se mezclan con las que siguen sirviendo.
   const active = rows.filter((row) => row.status !== 'anulado')
   const voided = rows.filter((row) => row.status === 'anulado')
-  const props = { eventId, eventName, when, origin, showIssuer, voidNote }
+  const props = { eventId, eventName, when, origin, showIssuer }
   return (
     <>
       {active.length > 0 && <Rows rows={active} {...props} />}
@@ -61,7 +59,7 @@ export function InvitationList({ rows, eventId, eventName, when, origin, showIss
   )
 }
 
-function Rows({ rows, eventId, eventName, when, origin, showIssuer, voidNote }: Props) {
+function Rows({ rows, eventId, eventName, when, origin, showIssuer }: Props) {
   return (
     <ul className="list">
       {rows.map((row) => {
@@ -98,7 +96,7 @@ function Rows({ rows, eventId, eventName, when, origin, showIssuer, voidNote }: 
                 <ActionForm action={voidInvitation} success={`QR de ${name} anulado`}>
                   <input type="hidden" name="ticketId" value={row.id} />
                   <input type="hidden" name="eventId" value={eventId} />
-                  <ConfirmSubmit message={`¿Anular el QR de ${name}? Ya no va a poder entrar con él.${voidNote ? ` ${voidNote}` : ''}`} className="btn btn-danger btn-sm">
+                  <ConfirmSubmit message={`¿Anular el QR de ${name}? Ya no va a poder entrar con él.`} className="btn btn-danger btn-sm">
                     Anular
                   </ConfirmSubmit>
                 </ActionForm>

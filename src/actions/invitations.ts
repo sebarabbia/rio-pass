@@ -5,7 +5,11 @@ import { redirect } from 'next/navigation'
 import { ensureAccount } from '@/lib/accounts'
 import { getCurrentUser } from '@/lib/auth'
 import { MAX_INVITATIONS } from '@/lib/share'
+import { salesErrorMessage, transferTicket } from '@/lib/sales'
 import { createClient } from '@/lib/supabase/server'
+
+const UUID_RE = /^[0-9a-f-]{36}$/
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export type InvitationFormState = {
   error?: string
@@ -103,4 +107,28 @@ export async function voidInvitation(formData: FormData): Promise<{ error?: stri
   const { error } = await supabase.rpc('void_ticket', { _ticket_id: ticketId })
   if (error) return { error: ERRORS[error.message] ?? 'No se pudo anular el QR. Probá de nuevo.' }
   revalidateInvitationPages(eventId)
+}
+
+export type InviteResult = { error: string } | { name: string; code: string | null }
+
+/** El RRPP transfiere uno de los suyos. Devuelve el código nuevo, para mandarlo por WhatsApp en el momento. */
+export async function transferInvitation(eventId: string, ticketId: string, rawName: string, rawEmail: string): Promise<InviteResult> {
+  if (!(await getCurrentUser())) return { error: salesErrorMessage('sin_sesion') }
+  const name = String(rawName).trim().replace(/\s+/g, ' ').slice(0, 80)
+  const email = String(rawEmail).trim().toLowerCase()
+  if (!UUID_RE.test(ticketId)) return { error: salesErrorMessage('entrada_no_transferible') }
+  if (name.length < 2) return { error: ERRORS.nombre_invalido }
+  if (!EMAIL_RE.test(email)) return { error: ERRORS.email_invalido }
+
+  const supabase = await createClient()
+  const result = await transferTicket(supabase, ticketId, email, name)
+  if (!result.ok) {
+    // Se cortó o tardó: pudo haberse hecho igual. La lista se actualiza para que se vea.
+    revalidateInvitationPages(eventId)
+    return { error: result.error === 'mp_error' ? 'No pudimos confirmar si se transfirió. Fijate si ya aparece en tus invitados.' : salesErrorMessage(result.error) }
+  }
+  const { data } = await supabase.from('tickets').select('code').eq('id', ticketId).maybeSingle()
+  revalidatePath('/cuenta')
+  revalidateInvitationPages(eventId)
+  return { name, code: data?.code ?? null }
 }
