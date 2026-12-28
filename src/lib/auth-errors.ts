@@ -17,8 +17,8 @@ export function safeNext(value: FormDataEntryValue | string | null | undefined, 
   }
 }
 
-/** Vino a ingresar desde la caja de entradas de una fecha (ver BuyBox): está comprando. */
-export const isBuying = (next: unknown) => typeof next === 'string' && next.startsWith('/eventos/') && next.endsWith('#entradas')
+/** Vino a ingresar desde la caja de entradas de una fecha o de un link de amigos (ver BuyBox): está comprando. */
+export const isBuying = (next: unknown) => typeof next === 'string' && /^\/(eventos|amigos)\//.test(next) && next.endsWith('#entradas')
 
 /** Traduce los errores de Supabase Auth a mensajes claros en español. */
 export function authErrorMessage(error: AuthError) {

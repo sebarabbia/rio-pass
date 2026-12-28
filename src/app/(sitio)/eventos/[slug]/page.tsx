@@ -7,9 +7,8 @@ import { getCurrentUser } from '@/lib/auth'
 import { flyerUrl, getPublicEvent, GOING_MIN, upcomingSince, type PublicEvent } from '@/lib/events'
 import { formatLongNight, formatShortNight, formatTime } from '@/lib/format'
 import { getMyDiscounts, getPointsRules } from '@/lib/rewards'
-import { getTicketOffer, nowIso, type OfferItem } from '@/lib/sales'
+import { getTicketOffer, withMyReservation } from '@/lib/sales'
 import { siteUrl } from '@/lib/site'
-import { createClient } from '@/lib/supabase/server'
 import { EventSkeleton, EventView, HowToEnter, NoTickets, TicketsLoading } from './EventView'
 
 export async function generateMetadata({ params }: PageProps<'/eventos/[slug]'>): Promise<Metadata> {
@@ -88,36 +87,13 @@ async function TicketSales({ event }: { event: PublicEvent }) {
   return (
     <BuyBox
       eventId={event.id}
-      eventSlug={event.slug}
+      path={`/eventos/${event.slug}`}
       offer={adjusted}
       loggedIn={Boolean(user)}
       pointsPerTicket={pointsPerTicket}
       discounts={discounts}
     />
   )
-}
-
-/**
- * Su propia reserva vigente (por ejemplo, si volvió de Mercado Pago sin pagar) no le
- * cuenta en contra: al comprar de nuevo, esa reserva se reemplaza.
- */
-async function withMyReservation(offer: OfferItem[], eventId: string, userId: string): Promise<OfferItem[]> {
-  const supabase = await createClient()
-  const { data: mine } = await supabase
-    .from('orders')
-    .select('order_items(ticket_type_id, quantity)')
-    .eq('user_id', userId)
-    .eq('event_id', eventId)
-    .eq('kind', 'entradas')
-    .eq('status', 'pendiente')
-    .gt('expires_at', nowIso())
-  const held = new Map<string, number>()
-  for (const order of mine ?? []) {
-    for (const item of order.order_items) {
-      if (item.ticket_type_id) held.set(item.ticket_type_id, (held.get(item.ticket_type_id) ?? 0) + item.quantity)
-    }
-  }
-  return offer.map((o) => (o.available === null ? o : { ...o, available: o.available + (held.get(o.ticket_type_id) ?? 0) }))
 }
 
 async function HowToEnterWithSales({ event }: { event: PublicEvent }) {

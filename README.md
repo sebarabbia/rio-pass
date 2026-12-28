@@ -163,7 +163,7 @@ Las reglas, los premios y las decisiones tomadas están en [RIO-REWARDS.md](RIO-
 ## Venta de entradas (Mercado Pago)
 
 **Cómo funciona**
-1. **Panel → Eventos → una fecha → Tickets:** cada ticket se vende online si tiene precio. Encima se suma el cargo por servicio de la fecha (5 %), y el **ticket amigo** suma, por cada entrada, otra con descuento. Se carga el precio, el cupo online (vacío = sin límite) y, opcional, cuándo empieza y termina la venta (si no, hasta 4 h después de que empieza la fecha).
+1. **Panel → Eventos → una fecha → Tickets:** cada ticket se vende online si tiene precio. Encima se suma el cargo por servicio de la fecha (5 %), y activar el **ticket amigo** le da a ese ticket un link secreto (`/amigos/<código>`) para comprarlo con descuento: no aparece en la web, se copia desde el panel y «Cambiar link» anula el anterior. Se carga el precio, el cupo online (vacío = sin límite) y, opcional, cuándo empieza y termina la venta (si no, hasta 4 h después de que empieza la fecha).
 2. **En la página de la fecha** aparece "Entradas": el cliente (con cuenta) elige tickets y cantidades (hasta 6), se le **reservan 15 minutos** y paga en Mercado Pago (Checkout Pro: tarjeta o dinero en cuenta; sin efectivo, porque se acredita tarde).
 3. Al aprobarse el pago, los QR aparecen en **Mi cuenta** (y en `/compra/<id>`, la pantalla a la que vuelve desde Mercado Pago). Cada entrada se puede **pasar a otra persona** por email (se le crea la cuenta si no tiene; el código del QR cambia).
 4. **Vendidas y cortesías** (y el Resumen) muestran lo recaudado, vendidas por sector y las compras. Desde ahí se puede **devolver** una compra (Mercado Pago devuelve la plata y los QR sin usar se anulan) o volver a consultar un pago.

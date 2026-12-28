@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { getCurrentUser, hasRole } from '@/lib/auth'
-import { getTicketOffer, refundOrder, salesErrorMessage, startCheckout, syncOrder, transferTicket } from '@/lib/sales'
+import { getFriendOffer, getTicketOffer, type OfferItem, refundOrder, salesErrorMessage, startCheckout, syncOrder, transferTicket } from '@/lib/sales'
 import { MAX_PER_ORDER } from '@/lib/sales-shared'
 import { createClient } from '@/lib/supabase/server'
 
@@ -12,33 +12,31 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export type CheckoutResult = { url?: string; error?: string; needsLogin?: boolean }
 
-/** Lo elegido, con lo que vio la persona (precio y porcentajes) para avisarle si cambió. */
+/** Lo elegido, con lo que vio la persona (precio y cargo) para avisarle si cambió. */
 export type WantedTicket = {
   ticket_type_id: string
-  /** Entradas a precio completo. */
   quantity: number
-  /** Tickets amigo. */
-  friend: number
   price: number
-  friend_percent: number | null
   service_fee_percent: number
 }
 
-/** Reserva las entradas y devuelve el link de pago de Mercado Pago. `total` es el que vio la persona. */
+/**
+ * Reserva las entradas y devuelve el link de pago de Mercado Pago. `total` es el que vio la persona.
+ * `friendCode`: el código del link de ticket amigo, si entró por uno.
+ */
 export async function buyTickets(
   eventId: string,
   items: WantedTicket[],
   total: number,
   redemptionId: string | null = null,
+  friendCode: string | null = null,
 ): Promise<CheckoutResult> {
   const user = await getCurrentUser()
   if (!user) return { needsLogin: true, error: salesErrorMessage('sin_sesion') }
   if (!UUID_RE.test(eventId)) return { error: salesErrorMessage('evento_no_disponible') }
 
   const wanted = items.filter((i) => UUID_RE.test(i.ticket_type_id) && Number.isInteger(i.quantity) && i.quantity > 0)
-  const clean = wanted.map((i) => ({ ticket_type_id: i.ticket_type_id, quantity: i.quantity, friend: i.friend }))
-  if (clean.some((i) => !Number.isInteger(i.friend) || i.friend < 0 || i.friend > i.quantity)) return { error: salesErrorMessage('amigo_sin_entrada') }
-  const count = clean.reduce((sum, i) => sum + i.quantity + i.friend, 0)
+  const count = wanted.reduce((sum, i) => sum + i.quantity, 0)
   if (count === 0) return { error: salesErrorMessage('pedido_vacio') }
   if (count > MAX_PER_ORDER) return { error: salesErrorMessage('maximo_por_compra') }
 
@@ -46,17 +44,23 @@ export async function buyTickets(
   if (redemptionId !== null && !UUID_RE.test(redemptionId)) return { error: salesErrorMessage('descuento_no_disponible') }
 
   // Si el precio cambió con la página abierta, no se cobra otro total: se avisa y la tabla se actualiza.
-  const offer = await getTicketOffer(eventId)
-  if (wanted.some((i) => i.friend > 0 && offer.some((o) => o.ticket_type_id === i.ticket_type_id && o.friend_percent === null))) {
-    return { error: salesErrorMessage('amigo_no_disponible') }
+  let offer: OfferItem[]
+  if (friendCode === null) {
+    offer = await getTicketOffer(eventId)
+  } else {
+    const friend = await getFriendOffer(String(friendCode)).catch(() => undefined)
+    if (friend === undefined) return { error: salesErrorMessage(undefined) }
+    if (friend === null) return { error: salesErrorMessage('amigo_no_disponible') }
+    offer = [friend.item]
   }
   const changed = wanted.some((i) => {
     const now = offer.find((o) => o.ticket_type_id === i.ticket_type_id)
     if (!now) return false // salió de la venta: lo contesta la base
-    return now.price !== i.price || now.service_fee_percent !== i.service_fee_percent || (i.friend > 0 && now.friend_percent !== i.friend_percent)
+    return now.price !== i.price || now.service_fee_percent !== i.service_fee_percent
   })
   if (changed) return { error: salesErrorMessage('precio_cambio') }
 
+  const clean = wanted.map((i) => ({ ticket_type_id: i.ticket_type_id, quantity: i.quantity, ...(friendCode !== null && { friend_code: friendCode }) }))
   const supabase = await createClient()
   const result = await startCheckout(supabase, eventId, clean, total, redemptionId)
   if (!result.ok) return { error: salesErrorMessage(result.error) }

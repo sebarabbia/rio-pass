@@ -1,11 +1,12 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from '@/components/Toast'
 import { formatMoney } from '@/lib/format'
 import { friendPrice, serviceFee } from '@/lib/sales-shared'
 import { isNextControlFlow } from '../../../../_components/next-flow'
-import { moveTicket, removeTicket, saveFee, savePrice, setPaused } from './actions'
+import { moveTicket, removeTicket, resetFriendLink, saveFee, savePrice, setPaused } from './actions'
 import { InlineNumber } from './InlineNumber'
 import { savedToast, TicketForm } from './TicketForm'
 import { formatPercent, parsePercent, parsePrice, priceInput, type TicketView } from './ticket-math'
@@ -37,6 +38,7 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
   /** El botón que está trabajando («pausar:<id>»): de a uno por vez. */
   const [busy, setBusy] = useState<string | null>(null)
   const pending = busy !== null
+  const router = useRouter()
   const [, startTransition] = useTransition()
   const [draftPrice, setDraftPrice] = useState<string>()
   const drafts = useRef(new Map<string, string>())
@@ -90,8 +92,16 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
         })
       }
       toast('No se pudo guardar. Revisá tu conexión y probá de nuevo.', 'error')
+      router.refresh() // pudo haber llegado igual
     }
   }
+
+  // Al volver a la pestaña se actualiza: el link pudo cambiar desde otro lado, y se copiaría uno que ya no anda.
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && router.refresh()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [router])
 
   function remove(t: TicketView) {
     if (!confirm(`¿Quitar ${t.name} de ${eventName}? Deja de venderse. Los QR ya entregados siguen valiendo.`)) return
@@ -104,6 +114,21 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
         setOpen(null)
       },
     )
+  }
+
+  async function copyLink(link: string) {
+    try {
+      await navigator.clipboard.writeText(link)
+      toast('Link copiado')
+    } catch {
+      window.prompt('Copiá el link:', link)
+    }
+  }
+
+  function changeLink(t: TicketView) {
+    if (pending) return // antes de preguntar: si no, diría que sí y no cambiaría nada
+    if (!confirm(`¿Cambiar el link de ticket amigo de ${t.name}? El anterior deja de andar.`)) return
+    run(`link:${t.id}`, () => resetFriendLink(eventId, t.id), () => 'Link nuevo: copialo de nuevo')
   }
 
   const form = { eventId, onDirty: () => void (dirty.current = true), onClose: () => show(null), onSaved: saved }
@@ -195,10 +220,19 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
                     }}
                     onDraft={(typed) => void (typed === null ? drafts.current.delete(t.id) : drafts.current.set(t.id, typed))}
                   />
-                  {t.friendPercent !== null && t.price > 0 && (
-                    <p className="pn-num">
-                      Ticket amigo <strong>{formatMoney(friendPrice(t.price, t.friendPercent))}</strong>
-                    </p>
+                  {t.friendPercent !== null && t.friendLink !== null && t.price > 0 && (
+                    <div className="tt-friend-link">
+                      <p className="pn-num">
+                        Ticket amigo <strong>{formatMoney(friendPrice(t.price, t.friendPercent))}</strong>
+                      </p>
+                      <button type="button" className="pn-btn is-secondary is-sm" onClick={() => void copyLink(t.friendLink!)}>
+                        Copiar link<span className="fe-sr"> de ticket amigo de {t.name}</span>
+                      </button>
+                      <button type="button" className="pn-btn is-ghost is-sm" aria-disabled={pending} aria-busy={busy === `link:${t.id}`} onClick={() => changeLink(t)}>
+                        {busy === `link:${t.id}` ? 'Cambiando…' : 'Cambiar link'}
+                        <span className="fe-sr"> de ticket amigo de {t.name}</span>
+                      </button>
+                    </div>
                   )}
                   <Sold ticket={t} />
                   <div className="tt-actions">

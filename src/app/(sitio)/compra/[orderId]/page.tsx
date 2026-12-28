@@ -13,7 +13,7 @@ import { requireUser } from '@/lib/auth'
 import { upcomingSince } from '@/lib/events'
 import { formatLongWhen, formatMoment, formatMoney, formatShortWhen } from '@/lib/format'
 import { formatPoints } from '@/lib/rewards-shared'
-import { hasExpired, syncOrder } from '@/lib/sales'
+import { friendPath, hasExpired, syncOrder } from '@/lib/sales'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { mapsUrl } from '@/lib/venue'
@@ -41,7 +41,7 @@ async function Order({ params, searchParams }: Props) {
   const load = () =>
     supabase
       .from('orders')
-      .select('id, number, user_id, status, total, discount, service_fee, expires_at, created_at, paid_at, events(name, slug, starts_at, venue, is_test), order_items(name, quantity, unit_price), payments(status, created_at, provider_payment_id)')
+      .select('id, number, user_id, status, total, discount, service_fee, friend_code, expires_at, created_at, paid_at, events(name, slug, starts_at, venue, is_test), order_items(name, quantity, unit_price), payments(status, created_at, provider_payment_id)')
       .eq('id', orderId)
       .maybeSingle()
   let { data: order } = await load()
@@ -89,7 +89,7 @@ async function Order({ params, searchParams }: Props) {
   // Reservó y no pagó (cerró Mercado Pago o tocó "Volver al sitio").
   const abandoned = order.status === 'pendiente' && !unsure && !lastPayment && !paymentId && (mpStatus === null || mpStatus === 'null')
   const expired = hasExpired(order.expires_at)
-  const retry = event ? `/eventos/${event.slug}#entradas` : '/'
+  const retry = order.friend_code ? `${friendPath(order.friend_code)}#entradas` : event ? `/eventos/${event.slug}#entradas` : '/'
 
   let kicker = 'Tu compra'
   let title: React.ReactNode = 'Estamos confirmando tu pago'

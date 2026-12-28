@@ -3,7 +3,7 @@ import { cache } from 'react'
 import { MAX_PER_ORDER } from '@/lib/sales-shared'
 import { SUPABASE_URL } from '@/lib/supabase/config'
 import { createPublicClient } from '@/lib/supabase/public'
-import type { createClient } from '@/lib/supabase/server'
+import { createClient } from '@/lib/supabase/server'
 
 // Venta de entradas: todo lo que mueve plata pasa por la Edge Function "pagos"
 // (supabase/functions/pagos), que tiene las credenciales de Mercado Pago y la
@@ -20,9 +20,9 @@ export type OfferItem = {
   on_sale: boolean
   /** Cuándo empieza a venderse; null si ya empezó o no tiene fecha. */
   sales_start_at: string | null
-  /** Descuento del ticket amigo, o null si este tipo no tiene. */
-  friend_percent: number | null
   service_fee_percent: number
+  /** Solo con un link de ticket amigo: lo que sale para el resto (price ya es el rebajado). */
+  full_price?: number
 }
 
 /** Sectores a la venta de una fecha, con disponibilidad al momento (una consulta por request). */
@@ -36,6 +36,55 @@ export const getTicketOffer = cache(async (eventId: string): Promise<OfferItem[]
   }))
 })
 
+/** La entrada de un link de ticket amigo, ya con su precio. Null si el link no es el vigente o no se vende. */
+export const getFriendOffer = cache(async (code: string): Promise<{ eventSlug: string; item: OfferItem } | null> => {
+  if (!FRIEND_CODE_RE.test(code)) return null
+  const { data, error } = await createPublicClient().rpc('friend_ticket_offer', { _code: code })
+  // Que la base no conteste no es lo mismo que un link que ya no sirve.
+  if (error) throw new Error('No se pudo leer el link.')
+  const row = data[0]
+  if (!row) return null
+  const { event_slug, ...o } = row
+  return {
+    eventSlug: event_slug,
+    item: {
+      ...o,
+      price: Number(o.price),
+      full_price: Number(o.full_price),
+      service_fee_percent: Number(o.service_fee_percent ?? 0),
+      sales_start_at: o.sales_start_at && !hasExpired(o.sales_start_at) ? o.sales_start_at : null,
+    },
+  }
+})
+
+const FRIEND_CODE_RE = /^[A-Za-z0-9]{16}$/
+
+/** Dirección del link de ticket amigo. */
+export const friendPath = (code: string) => `/amigos/${code}`
+
+/**
+ * Su propia reserva vigente (por ejemplo, si volvió de Mercado Pago sin pagar) no le
+ * cuenta en contra: al comprar de nuevo, esa reserva se reemplaza.
+ */
+export async function withMyReservation(offer: OfferItem[], eventId: string, userId: string): Promise<OfferItem[]> {
+  const supabase = await createClient()
+  const { data: mine } = await supabase
+    .from('orders')
+    .select('order_items(ticket_type_id, quantity)')
+    .eq('user_id', userId)
+    .eq('event_id', eventId)
+    .eq('kind', 'entradas')
+    .eq('status', 'pendiente')
+    .gt('expires_at', nowIso())
+  const held = new Map<string, number>()
+  for (const order of mine ?? []) {
+    for (const item of order.order_items) {
+      if (item.ticket_type_id) held.set(item.ticket_type_id, (held.get(item.ticket_type_id) ?? 0) + item.quantity)
+    }
+  }
+  return offer.map((o) => (o.available === null ? o : { ...o, available: o.available + (held.get(o.ticket_type_id) ?? 0) }))
+}
+
 // Mensajes de los errores que devuelven la función y la base.
 const ERRORS: Record<string, string> = {
   sin_sesion: 'Ingresá a tu cuenta para comprar.',
@@ -48,8 +97,7 @@ const ERRORS: Record<string, string> = {
   cantidad_invalida: 'Elegí cuántas entradas querés.',
   precio_cambio: 'El precio cambió mientras elegías. Revisá el total y volvé a tocar pagar.',
   compra_reemplazada: 'Abriste otra compra al mismo tiempo. Seguí con esa o volvé a tocar pagar.',
-  amigo_sin_entrada: 'Por cada ticket amigo tenés que llevar una entrada a precio completo.',
-  amigo_no_disponible: 'El ticket amigo ya no está disponible. Revisá el total y volvé a tocar pagar.',
+  amigo_no_disponible: 'Ese precio ya no está disponible. Pedí el link de nuevo.',
   pedido_vacio: 'Elegí al menos una entrada.',
   descuento_no_disponible: 'Ese descuento ya se usó o no está disponible. Probá sin él.',
   descuento_en_uso: 'Ese descuento está reservado en otra compra sin terminar. Esperá 15 minutos o comprá sin él.',
@@ -93,14 +141,14 @@ async function callPagos<T>(supabase: Supabase, body: Record<string, unknown>): 
 }
 
 /**
- * items: quantity son las entradas a precio completo y friend, los tickets amigo.
+ * items: friend_code es el código del link de ticket amigo, si se entró por uno.
  * expectedTotal: el total que vio la persona; si la base calcula otro, no se cobra.
  * redemptionId: un canje de descuento de RIO REWARDS para aplicar a esta compra (opcional).
  */
 export function startCheckout(
   supabase: Supabase,
   eventId: string,
-  items: { ticket_type_id: string; quantity: number; friend: number }[],
+  items: { ticket_type_id: string; quantity: number; friend_code?: string }[],
   expectedTotal: number,
   redemptionId: string | null = null,
 ) {

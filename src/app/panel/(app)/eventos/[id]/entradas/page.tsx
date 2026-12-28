@@ -7,7 +7,8 @@ import { LockIcon } from '@/components/SealedArt'
 import { sameSector } from '@/lib/event-defaults'
 import { formatLongNight, formatMoney, formatShortWhen, toLocalDateTime } from '@/lib/format'
 import { requireStaff } from '@/lib/panel'
-import { hasExpired, nowIso, paymentsStatus } from '@/lib/sales'
+import { friendPath, hasExpired, nowIso, paymentsStatus } from '@/lib/sales'
+import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
 import { STATUS_CHIP, STATUS_LABEL } from '../../../../_components/event-status'
@@ -37,7 +38,7 @@ async function Tickets({ params }: Props) {
   await requireStaff(`/panel/eventos/${id}/entradas`)
 
   const supabase = await createClient()
-  const [{ data: event }, { data: types, error }, { data: summary, error: summaryError }, { data: offer, error: offerError }] = await Promise.all([
+  const [{ data: event }, { data: types, error }, { data: summary, error: summaryError }, { data: offer, error: offerError }, origin] = await Promise.all([
     supabase
       .from('events')
       .select('id, slug, name, starts_at, status, is_locked, service_fee_percent, secret:event_secrets(name)')
@@ -45,13 +46,14 @@ async function Tickets({ params }: Props) {
       .maybeSingle(),
     supabase
       .from('ticket_types')
-      .select('id, name, description, price, quantity, sales_start_at, sales_end_at, is_active, friend_percent, sale_paused')
+      .select('id, name, description, price, quantity, sales_start_at, sales_end_at, is_active, sale_paused, friend_links(code, percent)')
       .eq('event_id', id)
       .order('sort_order')
       .order('name'),
     supabase.rpc('event_sales_summary', { _event_id: id }),
     // La misma función que usa la página de la fecha: la vista previa no puede mentir.
     supabase.rpc('event_ticket_offer', { _event_id: id }),
+    getOrigin(),
   ])
   // Sin las ventas o la oferta se mostrarían ceros que no son.
   if (error || summaryError || offerError) throw new Error('No se pudieron cargar los tickets.')
@@ -74,11 +76,12 @@ async function Tickets({ params }: Props) {
         quantity: t.quantity,
         salesStart: toLocalDateTime(t.sales_start_at),
         salesEnd: toLocalDateTime(t.sales_end_at),
-        friendPercent: t.friend_percent,
+        friendPercent: t.friend_links?.percent ?? null,
         paused: t.sale_paused,
         sold,
         reserved,
         friends: s?.friends ?? 0,
+        friendLink: t.friend_links ? `${origin}${friendPath(t.friend_links.code)}` : null,
         state: ticketState({
           price: Number(t.price),
           paused: t.sale_paused,

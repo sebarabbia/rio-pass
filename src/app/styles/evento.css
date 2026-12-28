@@ -120,11 +120,8 @@
 .tk-price { grid-area: price; justify-self: end; font-size: 0.95rem; font-weight: 700; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tk-off { grid-area: qty; align-self: center; color: var(--tk-muted); font-size: 0.875rem; font-weight: 600; line-height: 1.25; text-align: center; text-wrap: balance; }
 .tk-fee { grid-area: fee; margin-top: 2px; color: var(--tk-muted); font-size: 0.8125rem; line-height: 1.35; text-align: right; font-variant-numeric: tabular-nums; }
-/* El amigo va pegado a su entrada: una sola línea abajo de los dos. */
-.tk-row.has-friend { border-bottom: 0; }
-.tk-row.is-friend { padding-top: 0; }
-.tk-row.is-friend .tk-desc { margin-top: 2px; text-wrap: balance; }
-.tk-name h4 { margin: 0; font-size: 1rem; font-weight: 700; line-height: 1.2; }
+/* Con un link de ticket amigo: el precio de siempre, tachado, arriba del rebajado. */
+.tk-price s { display: block; color: var(--tk-muted); font-size: 0.8125rem; font-weight: 600; line-height: 1.2; }
 .tk-row.is-off :is(.tk-name, .tk-price) { color: var(--tk-muted); }
 .tk-qty { grid-area: qty; align-self: center; justify-self: end; display: flex; align-items: center; border: 1px solid rgba(31, 43, 46, 0.4); border-radius: 8px; }
 .tk-qty button { width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--bone-ink); font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; touch-action: manipulation; }

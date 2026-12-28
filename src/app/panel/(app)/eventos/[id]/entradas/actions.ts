@@ -153,7 +153,7 @@ async function saveChanges(supabase: Supabase, eventId: string, id: string, seen
   for (let attempt = 0; attempt < 4; attempt++) {
     const { data: row, error } = await supabase
       .from('ticket_types')
-      .select('name, description, price, quantity, sales_start_at, sales_end_at, friend_percent, updated_at')
+      .select('name, description, price, quantity, sales_start_at, sales_end_at, updated_at, friend_links(percent)')
       .eq('id', id)
       .eq('event_id', eventId)
       .maybeSingle()
@@ -166,7 +166,7 @@ async function saveChanges(supabase: Supabase, eventId: string, id: string, seen
       quantity: row.quantity,
       salesStart: toLocalDateTime(row.sales_start_at),
       salesEnd: toLocalDateTime(row.sales_end_at),
-      friendPercent: row.friend_percent,
+      friendPercent: row.friend_links?.percent ?? null,
     }
     const now = fromSeen(nowSeen)
     const before = fromSeen({ ...nowSeen, ...seen })
@@ -251,6 +251,16 @@ export async function setPaused(eventId: string, id: string, paused: boolean): P
   const supabase = await requireOrganizer()
   if (!validIds(eventId, id)) return INVALID
   return patchTicket(supabase, eventId, id, { sale_paused: paused === true })
+}
+
+/** Cambia el link de ticket amigo: el que se compartió antes deja de andar. */
+export async function resetFriendLink(eventId: string, id: string): Promise<Failure | void> {
+  const supabase = await requireOrganizer()
+  if (!validIds(eventId, id)) return INVALID
+  const { data, error } = await supabase.rpc('reset_friend_link', { _ticket_type_id: id })
+  if (error) return NOT_SAVED
+  if (!data) return GONE
+  revalidatePath(`/panel/eventos/${eventId}/entradas`)
 }
 
 /**

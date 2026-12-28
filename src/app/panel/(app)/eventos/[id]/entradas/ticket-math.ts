@@ -25,6 +25,8 @@ export type TicketView = TicketSeen & {
   sold: number
   reserved: number
   friends: number
+  /** El link secreto para comprar con el descuento de amigos. Null si no lo tiene activado. */
+  friendLink: string | null
   state: TicketState
 }
 

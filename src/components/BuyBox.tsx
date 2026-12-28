@@ -2,34 +2,31 @@
 
 import { Link } from '@/components/Link'
 import { useRouter } from 'next/navigation'
-import { Fragment, useEffect, useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { buyTickets } from '@/actions/sales'
 import { formatMoney, formatSaleStart } from '@/lib/format'
 import { formatPoints, type Discount } from '@/lib/rewards-shared'
 import type { OfferItem } from '@/lib/sales'
-import { friendPrice, MAX_PER_ORDER, quote, serviceFee } from '@/lib/sales-shared'
+import { MAX_PER_ORDER, quote, serviceFee } from '@/lib/sales-shared'
 import { INSTAGRAM } from '@/lib/venue'
 
 const MAX = MAX_PER_ORDER
 
-/** Los tickets amigo se guardan junto a las entradas, con su propia clave. */
-const friendKey = (ticketTypeId: string) => `amigo:${ticketTypeId}`
-
 // Lo elegido viaja en la pestaña mientras la persona ingresa (Google vuelve a la misma pestaña).
-const pickedKey = (eventId: string) => `rio-elegidas:${eventId}`
+const pickedKey = (path: string) => `rio-elegidas:${path}`
 
-function keepPicked(eventId: string, qty: Record<string, number>) {
+function keepPicked(path: string, qty: Record<string, number>) {
   try {
-    sessionStorage.setItem(pickedKey(eventId), JSON.stringify(qty))
+    sessionStorage.setItem(pickedKey(path), JSON.stringify(qty))
   } catch {
     /* sin almacenamiento: elige de nuevo al volver */
   }
 }
 
-function takePicked(eventId: string): Record<string, number> | null {
+function takePicked(path: string): Record<string, number> | null {
   try {
-    const saved: unknown = JSON.parse(sessionStorage.getItem(pickedKey(eventId)) ?? 'null')
-    sessionStorage.removeItem(pickedKey(eventId))
+    const saved: unknown = JSON.parse(sessionStorage.getItem(pickedKey(path)) ?? 'null')
+    sessionStorage.removeItem(pickedKey(path))
     if (!saved || typeof saved !== 'object') return null
     const entries = Object.entries(saved).filter(([, n]) => Number.isInteger(n) && n > 0 && n <= MAX)
     return entries.length > 0 ? Object.fromEntries(entries) : null
@@ -39,18 +36,21 @@ function takePicked(eventId: string): Record<string, number> | null {
 }
 
 type Props = {
-  eventSlug: string
   eventId: string
+  /** La página en la que está: ahí vuelve después de ingresar. */
+  path: string
   offer: OfferItem[]
   loggedIn: boolean
   /** Lo que suma cada entrada comprada (points_rules.compra). En 0 no se muestra. */
   pointsPerTicket: number
   /** Descuentos canjeados que puede usar acá, de mayor a menor. */
   discounts: Discount[]
+  /** El código del link de ticket amigo, si se entró por uno. */
+  friendCode?: string
 }
 
 /** Elegir entradas y cantidades y pagar con Mercado Pago (Checkout Pro). */
-export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, discounts }: Props) {
+export function BuyBox({ eventId, path, offer, loggedIn, pointsPerTicket, discounts, friendCode }: Props) {
   const router = useRouter()
   const [qty, setQty] = useState<Record<string, number>>({})
   const [useDiscount, setUseDiscount] = useState(false)
@@ -70,30 +70,28 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
 
   // Si eligió antes de ingresar, al volver encuentra lo que había elegido.
   useEffect(() => {
-    const saved = takePicked(eventId)
+    const saved = takePicked(path)
     if (saved) startTransition(() => setQty(saved))
-  }, [eventId])
+  }, [path])
 
   // Si al actualizarse la disponibilidad queda menos que lo elegido, se cuenta lo que hay.
   const rows = offer.map((o) => {
     const limit = o.on_sale ? Math.min(o.available ?? MAX, MAX) : 0
     const selected = Math.min(qty[o.ticket_type_id] ?? 0, limit)
-    // Ticket amigo: hasta uno por cada entrada a precio completo, y salen del mismo cupo.
-    const friends = o.friend_percent ? Math.min(qty[friendKey(o.ticket_type_id)] ?? 0, selected, limit - selected) : 0
-    return { ...o, limit, selected, friends }
+    return { ...o, limit, selected }
   })
   const picked = rows.filter((r) => r.selected > 0)
-  const count = picked.reduce((sum, r) => sum + r.selected + r.friends, 0)
+  const count = picked.reduce((sum, r) => sum + r.selected, 0)
   const anyOnSale = rows.some((r) => r.limit > 0)
 
   const voucher = discounts[0]
   const { subtotal, saving, fee, total } = quote(picked, voucher && useDiscount ? voucher.discount_percent : null)
-  const loginHref = `/ingresar?next=${encodeURIComponent(`/eventos/${eventSlug}#entradas`)}`
+  const loginHref = `/ingresar?next=${encodeURIComponent(`${path}#entradas`)}`
 
-  function setAmount(id: string, selected: number, friends: number) {
+  function setAmount(id: string, selected: number) {
     if (busy) return
     setError(null)
-    setQty((prev) => ({ ...prev, [id]: selected, [friendKey(id)]: Math.min(friends, selected) }))
+    setQty((prev) => ({ ...prev, [id]: selected }))
   }
 
   function buy() {
@@ -102,14 +100,12 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
       const items = picked.map((r) => ({
         ticket_type_id: r.ticket_type_id,
         quantity: r.selected,
-        friend: r.friends,
         price: r.price,
-        friend_percent: r.friend_percent,
         service_fee_percent: r.service_fee_percent,
       }))
       let result: Awaited<ReturnType<typeof buyTickets>>
       try {
-        result = await buyTickets(eventId, items, total, saving > 0 ? voucher.id : null)
+        result = await buyTickets(eventId, items, total, saving > 0 ? voucher.id : null, friendCode ?? null)
       } catch {
         setError('No pudimos conectar. Revisá tu conexión y probá de nuevo.')
         return
@@ -121,7 +117,7 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
         return
       }
       if (result.needsLogin) {
-        keepPicked(eventId, qty)
+        keepPicked(path, qty)
         router.push(loginHref)
         return
       }
@@ -148,53 +144,32 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
       </div>
       <ul className="tk-list">
         {rows.map((r) => {
-          const id = r.ticket_type_id
-          const room = r.selected + r.friends < r.limit && count < MAX
-          const friend = r.friend_percent && r.limit > 0 ? friendPrice(r.price, r.friend_percent) : null
           return (
-            <Fragment key={id}>
-              <li className={`tk-row${r.limit === 0 ? ' is-off' : ''}${friend !== null ? ' has-friend' : ''}`}>
-                <div className="tk-name">
-                  <h3>{r.name}</h3>
-                  {r.limit > 0 && r.available !== null && r.available <= 20 && (
-                    <p className="tk-left">{r.available === 1 ? 'Queda 1' : `Quedan ${r.available}`}</p>
-                  )}
-                </div>
-                {r.description && <p className="tk-desc">{r.description}</p>}
-                <p className="tk-price">{formatMoney(r.price)}</p>
-                {r.limit > 0 && <Fee price={r.price} percent={r.service_fee_percent} />}
-                {r.limit === 0 ? (
-                  <p className="tk-off">{r.available === 0 ? 'Agotado' : r.sales_start_at ? `Desde el ${formatSaleStart(r.sales_start_at)}` : 'Terminó la venta'}</p>
-                ) : (
-                  <Stepper
-                    label={`Cantidad de ${r.name}`}
-                    value={r.selected}
-                    canAdd={room}
-                    busy={busy}
-                    onChange={(n) => setAmount(id, n, r.friends)}
-                  />
+            <li key={r.ticket_type_id} className={`tk-row${r.limit === 0 ? ' is-off' : ''}`}>
+              <div className="tk-name">
+                <h3>{r.name}</h3>
+                {r.limit > 0 && r.available !== null && r.available <= 20 && (
+                  <p className="tk-left">{r.available === 1 ? 'Queda 1' : `Quedan ${r.available}`}</p>
                 )}
-              </li>
-              {friend !== null && (
-                <li className="tk-row is-friend">
-                  <div className="tk-name">
-                    <h4>Ticket amigo</h4>
-                  </div>
-                  <p className="tk-desc">
-                    Por cada entrada, una {r.friend_percent === 50 ? 'a mitad de precio' : `con ${r.friend_percent}% de descuento`}
-                  </p>
-                  <p className="tk-price">{formatMoney(friend)}</p>
-                  <Fee price={friend} percent={r.service_fee_percent} />
-                  <Stepper
-                    label={`Cantidad de ticket amigo de ${r.name}`}
-                    value={r.friends}
-                    canAdd={room && r.friends < r.selected}
-                    busy={busy}
-                    onChange={(n) => setAmount(id, r.selected, n)}
-                  />
-                </li>
+              </div>
+              {r.description && <p className="tk-desc">{r.description}</p>}
+              <p className="tk-price">
+                {r.full_price !== undefined && r.full_price > r.price && <s aria-label={`Antes ${formatMoney(r.full_price)}`}>{formatMoney(r.full_price)}</s>}
+                {formatMoney(r.price)}
+              </p>
+              {r.limit > 0 && <Fee price={r.price} percent={r.service_fee_percent} />}
+              {r.limit === 0 ? (
+                <p className="tk-off">{r.available === 0 ? 'Agotado' : r.sales_start_at ? `Desde el ${formatSaleStart(r.sales_start_at)}` : 'Terminó la venta'}</p>
+              ) : (
+                <Stepper
+                  label={`Cantidad de ${r.name}`}
+                  value={r.selected}
+                  canAdd={r.selected < r.limit && count < MAX}
+                  busy={busy}
+                  onChange={(n) => setAmount(r.ticket_type_id, n)}
+                />
               )}
-            </Fragment>
+            </li>
           )
         })}
       </ul>
@@ -282,7 +257,7 @@ export function BuyBox({ eventSlug, eventId, offer, loggedIn, pointsPerTicket, d
                       : `Pagar ${count} ${count === 1 ? 'entrada' : 'entradas'}`}
               </button>
             ) : (
-              <Link href={loginHref} eager className="btn btn-primary btn-block" onClick={() => keepPicked(eventId, qty)}>
+              <Link href={loginHref} eager className="btn btn-primary btn-block" onClick={() => keepPicked(path, qty)}>
                 {count > 0 ? 'Continuar' : 'Ingresá para comprar'}
               </Link>
             )}

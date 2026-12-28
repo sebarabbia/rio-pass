@@ -67,6 +67,8 @@
 .pn .tt-order button[aria-disabled='true'] { background: none; opacity: 0.3; cursor: default; }
 .pn .tt-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .pn .tt-actions { display: flex; gap: 8px; }
+.pn .tt-friend-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+@media (max-width: 479px) { .pn .tt-friend-link p { flex-basis: 100%; } }
 /* Trabajando: se lee «Pausando…» sin apagarse como los demás. */
 .pn .tt-board button[aria-busy='true'] { opacity: 1; cursor: progress; }
 

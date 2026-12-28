@@ -1,5 +1,5 @@
 import { formatMoney, formatSaleStart } from '@/lib/format'
-import { friendPrice, serviceFee } from '@/lib/sales-shared'
+import { serviceFee } from '@/lib/sales-shared'
 
 export type OfferRow = {
   ticket_type_id: string
@@ -10,7 +10,6 @@ export type OfferRow = {
   on_sale: boolean
   /** Cuándo empieza a venderse; null si ya empezó o no tiene fecha. */
   sales_start_at: string | null
-  friend_percent: number | null
 }
 
 type Props = {
@@ -52,7 +51,6 @@ export function WebPreview({ title, when, offer, feePercent, reasons }: Props) {
                   <div>
                     <strong className="tt-web-name">{o.name}</strong>
                     {o.description && <span>{o.description}</span>}
-                    {!off && o.friend_percent !== null && <span>Ticket amigo {formatMoney(friendPrice(o.price, o.friend_percent))}</span>}
                     {!off && o.available !== null && o.available <= 20 && <span className="is-few">{o.available === 1 ? 'Queda 1' : `Quedan ${o.available}`}</span>}
                   </div>
                   <div className="tt-web-price pn-num">

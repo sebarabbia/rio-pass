@@ -505,6 +505,7 @@ export type Database = {
       }
       orders: {
         Row: {
+          friend_code: string | null
           service_fee: number
           attention: string | null
           created_at: string
@@ -529,6 +530,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          friend_code?: string | null
           service_fee?: number
           attention?: string | null
           created_at?: string
@@ -552,6 +554,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          friend_code?: string | null
           service_fee?: number
           attention?: string | null
           created_at?: string
@@ -1220,6 +1223,21 @@ export type Database = {
         }
         Relationships: []
       }
+      friend_links: {
+        Row: { code: string; created_at: string; percent: number; ticket_type_id: string }
+        ComputedFields: never
+        Insert: { code: string; created_at?: string; percent: number; ticket_type_id: string }
+        Update: { code?: string; created_at?: string; percent?: number; ticket_type_id?: string }
+        Relationships: [
+          {
+            foreignKeyName: "friend_links_ticket_type_id_fkey"
+            columns: ["ticket_type_id"]
+            isOneToOne: true
+            referencedRelation: "ticket_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ticket_types: {
         Row: {
           friend_percent: number | null
@@ -1567,7 +1585,6 @@ export type Database = {
         Returns: {
           available: number | null
           description: string | null
-          friend_percent: number | null
           name: string
           on_sale: boolean
           price: number
@@ -1576,6 +1593,22 @@ export type Database = {
           ticket_type_id: string
         }[]
       }
+      friend_ticket_offer: {
+        Args: { _code: string }
+        Returns: {
+          available: number | null
+          description: string | null
+          event_slug: string
+          full_price: number
+          name: string
+          on_sale: boolean
+          price: number
+          sales_start_at: string | null
+          service_fee_percent: number
+          ticket_type_id: string
+        }[]
+      }
+      reset_friend_link: { Args: { _ticket_type_id: string }; Returns: string | null }
       get_redemption_by_code: {
         Args: { _code: string }
         Returns: {

@@ -2,7 +2,7 @@
 // el navegador. Tienen que dar lo mismo que create_ticket_order en la base: todo en centavos, para no
 // arrastrar decimales, y cada redondeo a pesos.
 
-/** Tickets por compra, contando los amigos. Igual que en create_ticket_order. */
+/** Tickets por compra. Igual que en create_ticket_order. */
 export const MAX_PER_ORDER = 6
 
 const cents = (amount: number) => Math.round(amount * 100)
@@ -10,7 +10,7 @@ const cents = (amount: number) => Math.round(amount * 100)
 /** Lo que se descuenta de un precio: el porcentaje, redondeado a pesos. */
 const percentOff = (price: number, percent: number) => Math.round((cents(price) * percent) / 10_000)
 
-/** Precio del ticket amigo. */
+/** Precio del ticket amigo. Igual que private.friend_price en la base. */
 export function friendPrice(price: number, percent: number) {
   return (cents(price) - percentOff(price, percent) * 100) / 100
 }
@@ -28,24 +28,19 @@ export function rewardSaving(price: number, percent: number) {
 
 export type QuoteLine = {
   price: number
-  friend_percent: number | null
   service_fee_percent: number
-  /** Entradas a precio completo. */
   selected: number
-  /** Tickets amigo. */
-  friends: number
 }
 
-/** Lo que se paga por lo elegido. El descuento de Rewards va sobre una sola entrada: la más cara a precio completo. */
+/** Lo que se paga por lo elegido. El descuento de Rewards va sobre una sola entrada: la más cara. */
 export function quote(lines: QuoteLine[], discountPercent: number | null) {
   const best = lines.filter((l) => l.selected > 0).reduce<QuoteLine | null>((top, l) => (top && top.price >= l.price ? top : l), null)
   const saving = best && discountPercent ? rewardSaving(best.price, discountPercent) : 0
   let subtotal = 0
   let fee = 0
   for (const l of lines) {
-    const friend = l.friends > 0 && l.friend_percent ? friendPrice(l.price, l.friend_percent) : 0
-    subtotal += cents(l.price) * l.selected + cents(friend) * l.friends
-    fee += serviceFee(l.price, l.service_fee_percent) * l.selected + serviceFee(friend, l.service_fee_percent) * l.friends
+    subtotal += cents(l.price) * l.selected
+    fee += serviceFee(l.price, l.service_fee_percent) * l.selected
   }
   // Esa entrada paga el cargo sobre el precio ya rebajado.
   if (best && saving > 0) {
