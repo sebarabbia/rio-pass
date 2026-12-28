@@ -54,3 +54,12 @@ export async function removeRrpp(formData: FormData): Promise<{ error?: string }
   revalidatePath('/panel/usuarios')
   return {}
 }
+
+/** Cambia el link de inscripción del organizador: el anterior deja de andar. */
+export async function resetRrppLink(): Promise<{ error?: string }> {
+  const supabase = await requireOrganizer()
+  const { error } = await supabase.rpc('reset_rrpp_link')
+  if (error) return { error: 'No se pudo cambiar el link. Probá de nuevo.' }
+  revalidatePath('/panel/rrpp')
+  return {}
+}

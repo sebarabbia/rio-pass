@@ -1,6 +1,5 @@
 'use client'
 
-import { Link } from '@/components/Link'
 import { useActionState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { signup, type AuthFormState } from '@/app/auth/actions'
@@ -25,7 +24,7 @@ export function RegisterForm() {
         {state.exists && (
           <>
             {' '}
-            <AuthSwitchLink href="/ingresar">Ingresá</AuthSwitchLink> o, si te regalaron un QR, <Link href="/activar">activala</Link>.
+            <AuthSwitchLink href="/ingresar">Ingresá</AuthSwitchLink> o, si te regalaron un QR, <AuthSwitchLink href="/activar">activala</AuthSwitchLink>.
           </>
         )}
       </p>

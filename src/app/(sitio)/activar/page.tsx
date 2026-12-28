@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Activar cuenta' }
 
 // Para quien tiene cuenta creada por Rio (RRPP dados de alta en masa o invitados
 // a quienes se les creó al regalarles un QR): elige su contraseña por mail.
-export default function ActivatePage() {
+export default function ActivatePage({ searchParams }: PageProps<'/activar'>) {
   return (
     <div className="page narrow">
       <h1 className="page-title">Activá tu cuenta</h1>
@@ -18,9 +18,11 @@ export default function ActivatePage() {
         para elegir tu contraseña.
       </p>
       <Suspense fallback={null}>
-        <ActivateWithGoogle />
+        <ActivateWithGoogle searchParams={searchParams} />
       </Suspense>
-      <RecoverForm submitLabel="Mandarme el link" />
+      <Suspense fallback={null}>
+        <RecoverForm submitLabel="Mandarme el link" />
+      </Suspense>
       <p className="form-footnote">
         ¿Ya tenés contraseña? <Link href="/ingresar">Ingresá</Link>
       </p>
@@ -29,12 +31,13 @@ export default function ActivatePage() {
 }
 
 /** Si su email es de Google, entra directo: Supabase lo une a la cuenta que ya existe. */
-async function ActivateWithGoogle() {
+async function ActivateWithGoogle({ searchParams }: Pick<PageProps<'/activar'>, 'searchParams'>) {
+  const { next } = await searchParams
   if (!(await googleEnabled())) return null
   return (
     <div className="card form-card auth-google">
       <p>¿Tu email es de Gmail? Entrá con Google y listo, sin elegir contraseña.</p>
-      <GoogleButton next="/cuenta" />
+      <GoogleButton next={typeof next === 'string' ? next : '/cuenta'} />
       <p className="hint">Si no, te mandamos el link por mail:</p>
     </div>
   )

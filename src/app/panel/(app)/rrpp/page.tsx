@@ -10,6 +10,7 @@ import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { removeRrpp, setRrppManager } from './actions'
 import { BulkRrppForm } from './BulkRrppForm'
+import { JoinLink } from './JoinLink'
 
 export const metadata: Metadata = { title: 'RRPP' }
 
@@ -33,7 +34,7 @@ async function RrppDirectory({ searchParams }: Props) {
   const asked = typeof params.ver === 'string' && (['mios', 'todos', 'sin'].includes(params.ver) || /^[0-9a-f-]{36}$/.test(params.ver)) ? params.ver : null
   const rawQ = typeof params.q === 'string' ? params.q : ''
   // Se sacan caracteres que tienen significado en los filtros de la API.
-  const q = rawQ.replace(/[,()%*\\]/g, ' ').trim().slice(0, 60)
+  const q = rawQ.replace(/[,()%*\\]/g, ' ').trim().replace(/^@/, '').slice(0, 60)
 
   const supabase = await createClient()
   // Por defecto, cada organizador ve su grupo; quien no tiene ninguno a cargo ve todos, y no una lista vacía.
@@ -49,7 +50,7 @@ async function RrppDirectory({ searchParams }: Props) {
   }
   let query = supabase
     .from('profiles')
-    .select('id, full_name, email, phone, manager_id, user_roles!user_roles_user_id_fkey!inner(role)')
+    .select('id, full_name, email, phone, instagram, manager_id, user_roles!user_roles_user_id_fkey!inner(role)')
     .eq('user_roles.role', 'rrpp')
     // Los RRPP de la fecha de prueba se ven solo en esa fecha.
     .eq('is_test', false)
@@ -58,9 +59,9 @@ async function RrppDirectory({ searchParams }: Props) {
   if (view === 'mios') query = query.eq('manager_id', me.id)
   else if (view === 'sin') query = query.is('manager_id', null)
   else if (view !== 'todos') query = query.eq('manager_id', view)
-  if (q) query = query.or(`full_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`)
+  if (q) query = query.or(`full_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%,instagram.ilike.%${q}%`)
 
-  const [{ data: rrpps, error }, organizers, { count: total }, origin] = await Promise.all([
+  const [{ data: rrpps, error }, organizers, { count: total }, origin, { data: joinCode }] = await Promise.all([
     query,
     getOrganizers(supabase),
     supabase
@@ -69,6 +70,7 @@ async function RrppDirectory({ searchParams }: Props) {
       .eq('user_roles.role', 'rrpp')
       .eq('is_test', false),
     getOrigin(),
+    supabase.rpc('my_rrpp_link'),
   ])
   const orgName = new Map(organizers.map((o) => [o.id, o.name]))
   const listTitle =
@@ -91,6 +93,8 @@ async function RrppDirectory({ searchParams }: Props) {
         </div>
       </header>
 
+      {joinCode && <JoinLink link={`${origin}/sumate/${joinCode}`} />}
+
       <details className="pn-panel gn-disclosure" open={(total ?? 0) === 0}>
         <summary>
           <span className="gn-disclosure-title">Cargar RRPP</span>
@@ -100,7 +104,7 @@ async function RrppDirectory({ searchParams }: Props) {
       </details>
 
       <form className="gn-filters" role="search" aria-label="Buscar RRPP">
-        <input name="q" type="search" placeholder="Buscar por nombre, email o celular" defaultValue={rawQ} aria-label="Buscar por nombre, email o celular" />
+        <input name="q" type="search" placeholder="Buscar por nombre, email, celular o Instagram" defaultValue={rawQ} aria-label="Buscar por nombre, email, celular o Instagram" />
         <select name="ver" defaultValue={view} aria-label="Qué RRPP ver">
           <option value="mios">Mis RRPP</option>
           <option value="todos">Todos</option>
@@ -178,6 +182,11 @@ async function RrppDirectory({ searchParams }: Props) {
                     <tr key={r.id}>
                       <td>
                         <span className="gn-name">{name}</span>
+                        {r.instagram && (
+                          <a href={`https://www.instagram.com/${r.instagram}/`} target="_blank" rel="noreferrer" className="pn-link pn-small gn-instagram">
+                            @{r.instagram}
+                          </a>
+                        )}
                       </td>
                       <td className="gn-break gn-soft">
                         {r.email || <span className="pn-muted">Sin email</span>}

@@ -3,7 +3,7 @@
 import { Link } from '@/components/Link'
 import { useSearchParams } from 'next/navigation'
 
-type Props = { href: '/ingresar' | '/registro' | '/recuperar'; className?: string; children: React.ReactNode }
+type Props = { href: '/ingresar' | '/registro' | '/recuperar' | '/activar'; className?: string; children: React.ReactNode }
 
 /** Link entre las pantallas de ingreso que conserva a dónde volver (?next=). */
 export function AuthSwitchLink({ href, className, children }: Props) {

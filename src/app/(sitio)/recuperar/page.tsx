@@ -10,7 +10,9 @@ export default function RecoverPage() {
     <div className="page narrow">
       <h1 className="page-title">¿Olvidaste tu contraseña?</h1>
       <p className="muted page-lead">Escribí tu email y te mandamos un link para elegir una nueva. Tus entradas y tus puntos siguen ahí.</p>
-      <RecoverForm />
+      <Suspense fallback={null}>
+        <RecoverForm />
+      </Suspense>
       <p className="form-footnote">
         ¿Te acordaste?{' '}
         <Suspense fallback={<a href="/ingresar">Ingresá</a>}>

@@ -1,11 +1,14 @@
 'use client'
 
+import { useSearchParams } from 'next/navigation'
 import { useActionState } from 'react'
 import { requestPasswordReset, type AuthFormState } from '@/app/auth/actions'
 import { SubmitButton } from '@/components/SubmitButton'
 
 export function RecoverForm({ submitLabel = 'Mandarme el link' }: { submitLabel?: string }) {
   const [state, formAction] = useActionState<AuthFormState, FormData>(requestPasswordReset, {})
+
+  const next = useSearchParams().get('next')
 
   if (state.message) {
     return (
@@ -18,6 +21,7 @@ export function RecoverForm({ submitLabel = 'Mandarme el link' }: { submitLabel?
 
   return (
     <form action={formAction} className="card form-card" noValidate>
+      {next && <input type="hidden" name="next" value={next} />}
       <div className="field">
         <label htmlFor="email">Email</label>
         <input id="email" name="email" type="email" className="input" autoComplete="email" inputMode="email" defaultValue={state.fields?.email} required />

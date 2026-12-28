@@ -83,6 +83,7 @@ Las migraciones en `supabase/migrations/` ya están aplicadas al proyecto `rio-p
   - `door_search`: busca QR de un evento por nombre, email completo o número de compra, solo acreditador u organizador.
   - `set_user_profile`, `set_rrpp_manager`, `set_rrpp_access`, `event_rrpp_board`: perfiles, responsables y habilitación de RRPP (organizador).
   - `rrpp_event_status`: estado del RRPP en cada fecha (habilitado, cupo, tope, su QR).
+  - `my_rrpp_link`, `reset_rrpp_link` (organizador), `rrpp_link_valid` (pública) y `join_rrpp`: link de inscripción de RRPP.
   - `event_going_counts`: contador público de QR entregados por fecha.
 - **Edge Function `pagos`** (`supabase/functions/pagos`): Mercado Pago Checkout Pro (crear el pago, webhook, consultar, devolver y pasar entradas). Funciones de la base solo para el servidor: `create_ticket_order`, `apply_mp_payment`, `transfer_ticket`; públicas: `event_ticket_offer`; organizador: `event_sales_summary`.
 - **Edge Function `mails`** (`supabase/functions/mails`): manda las entradas, las devoluciones y las entradas pasadas. Los triggers de la base llenan `email_outbox` y la despiertan con `pg_net`; un cron (`pg_cron`) reintenta. Otro cron llama a `pagos/conciliar` para las compras cuyo aviso no llegó. Configuración en `MAILS.md`.
@@ -117,6 +118,8 @@ Organizadores y personal de puerta trabajan en **/panel**, separado de la web de
 3. **Cupo y tope:** la ventana arranca en `events.rrpp_invite_quota` (5, incluye el suyo) y la cantidad entregada a cada uno queda en `rrpp_event_access.quota`. La fecha tiene un **tope total** de QR sin cargo (`events.rrpp_total_cap`, 1000), que comparten los RRPP (invitados y pases) y las entradas canjeadas con puntos: al llegar, nadie puede regalar ni canjear más. Los QR de los organizadores no tienen límite ni cuentan para el tope. Todo se valida en la base (`issue_invitation`, con bloqueo por fecha).
 4. **Regalar un QR:** nombre y **email obligatorios** (una persona, un QR por fecha). Si el email no tiene cuenta, se le crea una y el QR queda ahí; la persona la activa en /activar. Se comparte por WhatsApp u otra app con el link `/qr/<código>`.
 5. **Control:** Panel → Eventos → una fecha → **Vendidas y cortesías**: todos los QR de la fecha, con búsqueda, filtro (compras / cortesías / invitados de RRPP / pases de RRPP / canjeadas con puntos / un RRPP) y anulación.
+
+**Inscripción por link:** Panel → RRPP → *Copiar link* da el link secreto de cada organizador (`/sumate/<código>`, tabla `rrpp_links`). La persona entra o crea su cuenta, completa nombre, celular e Instagram (`profiles.instagram`) y queda como RRPP a su cargo, sin QR hasta que se los entreguen. *Cambiar link* anula el anterior.
 
 En la web, cada fecha muestra cuántos QR se entregaron ("🔥 N ya tienen su QR", desde 15).
 

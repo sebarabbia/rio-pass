@@ -1,14 +1,17 @@
 'use client'
 
 import { Link } from '@/components/Link'
+import { useSearchParams } from 'next/navigation'
 import { useActionState, useState } from 'react'
 import { updatePassword, type AuthFormState } from '@/app/auth/actions'
 import { PasswordInput } from '@/components/PasswordInput'
 import { SubmitButton } from '@/components/SubmitButton'
+import { safeNext } from '@/lib/auth-errors'
 
 export function PasswordForm() {
   const [state, formAction] = useActionState<AuthFormState, FormData>(updatePassword, {})
 
+  const next = safeNext(useSearchParams().get('next'))
   const [mistake, setMistake] = useState<string | null>(null)
   const error = mistake ?? state.error
 
@@ -25,7 +28,7 @@ export function PasswordForm() {
     return (
       <div className="card form-card" role="status">
         <p className="card-title">{state.message}</p>
-        <Link href="/cuenta" className="btn btn-primary btn-block">Ir a mi cuenta</Link>
+        <Link href={next} className="btn btn-primary btn-block">{next === '/cuenta' ? 'Ir a mi cuenta' : 'Seguir'}</Link>
       </div>
     )
   }
