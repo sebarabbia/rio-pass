@@ -1076,7 +1076,7 @@ body:has(.topbar:not([style*='display: none']))::after {
 }
 
 /* La fecha del RRPP: su QR, los que le quedan para invitar y sus invitados */
-.own-qr { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.own-qr { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-color: rgba(226, 197, 140, 0.5); background: rgba(226, 197, 140, 0.1); }
 .own-qr .btn, .invite-list .btn, .guest .btn { min-height: 44px; }
 .invite-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .invite-box > .past-tickets { margin: 0; }
