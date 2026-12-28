@@ -8,9 +8,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
  * Transferir una entrada o una invitación a otra persona: le llega por mail y a su cuenta (si no tiene, se le crea).
- * Lo comprado no se puede deshacer: antes de pasarla se muestra a quién va.
+ * No se puede deshacer: antes de pasarla se muestra a quién va.
  */
-export function TransferTicket({ ticketId, undo = false }: { ticketId: string; /** Es uno de los suyos de RRPP: si lo anula, le vuelve. */ undo?: boolean }) {
+export function TransferTicket({ ticketId }: { ticketId: string }) {
   const [state, formAction] = useActionState<TransferState, FormData>(transferTicketTo, {})
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -37,7 +37,7 @@ export function TransferTicket({ ticketId, undo = false }: { ticketId: string; /
           <input type="hidden" name="email" value={email} />
           <p role="status">
             Le transferís este QR a <strong>{name.trim()}</strong> ({email.trim()}). Le llega un QR nuevo por mail y el tuyo deja de
-            servir. {undo ? 'Si te equivocás, lo anulás desde Mis QR de RRPP y te vuelve.' : 'No se puede deshacer.'}
+            servir. No se puede deshacer.
           </p>
           {state.error && state !== corrected && <p className="form-error" role="alert">{state.error}</p>}
           <SubmitButton className="btn btn-primary btn-block" pendingText="Transfiriendo…">Sí, transferir</SubmitButton>

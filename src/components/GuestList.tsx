@@ -15,10 +15,10 @@ export type Guest = {
   usedAt: string | null
 }
 
-type Props = { guests: Guest[]; eventId: string; eventName: string; when: string; origin: string }
+type Props = { guests: Guest[]; eventId: string; eventName: string; when: string; origin: string; /** La fecha ya pasó: no se reenvía ni se anula. */ past?: boolean; /** Al anular, el QR le vuelve al RRPP. */ returns?: boolean }
 
 /** Los invitados de un RRPP: quién entró y a qué hora. Al tocar uno que falta, se reenvía o se anula. */
-export function GuestList({ guests, eventId, eventName, when, origin }: Props) {
+export function GuestList({ guests, eventId, eventName, when, origin, past = false, returns = true }: Props) {
   const active = guests.filter((g) => g.status !== 'anulado')
   const voided = guests.filter((g) => g.status === 'anulado')
   const inside = active.filter((g) => g.status === 'usado').length
@@ -38,6 +38,13 @@ export function GuestList({ guests, eventId, eventName, when, origin }: Props) {
                 <span className="pill pill-ok">Entró{g.usedAt ? ` ${formatTime(g.usedAt)} h` : ''}</span>
               </div>
             </li>
+          ) : past ? (
+            <li key={g.id} className="card guest">
+              <div className="guest-head">
+                <span className="card-title">{name}</span>
+                <span className="pill pill-muted">No entró</span>
+              </div>
+            </li>
           ) : (
             <li key={g.id} className="card guest">
               <details>
@@ -53,7 +60,7 @@ export function GuestList({ guests, eventId, eventName, when, origin }: Props) {
                   <ActionForm action={voidInvitation} success={`QR de ${name} anulado`}>
                     <input type="hidden" name="ticketId" value={g.id} />
                     <input type="hidden" name="eventId" value={eventId} />
-                    <ConfirmSubmit message={`¿Anular el QR de ${name}? Ya no va a poder entrar: le avisamos por mail. El QR vuelve a vos.`} className="btn btn-danger btn-sm">
+                    <ConfirmSubmit message={`¿Anular el QR de ${name}? Ya no va a poder entrar: le avisamos por mail.${returns ? ' El QR vuelve a vos.' : ''}`} className="btn btn-danger btn-sm">
                       Anular
                     </ConfirmSubmit>
                   </ActionForm>

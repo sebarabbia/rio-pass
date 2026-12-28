@@ -3,12 +3,15 @@ import { Link } from '@/components/Link'
 import { cache, Suspense } from 'react'
 import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
-import { getCurrentUser } from '@/lib/auth'
+import { getCurrentUser, hasRole } from '@/lib/auth'
+import { InviteBox } from '@/components/InviteBox'
 import { KeepOffline } from '@/components/KeepOffline'
-import { formatLongWhen, formatShortNight, formatTime } from '@/lib/format'
+import { upcomingSince } from '@/lib/events'
+import { formatLongWhen, formatShortNight, formatShortWhen, formatTime } from '@/lib/format'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createPublicClient } from '@/lib/supabase/public'
+import { createClient } from '@/lib/supabase/server'
 import { mapsUrl } from '@/lib/venue'
 
 const CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
@@ -75,7 +78,9 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
             </p>
           )}
           <div className="ticket-qr" role="img" aria-label="Código QR de ingreso" dangerouslySetInnerHTML={{ __html: svg }} />
-          <p className="ticket-holder">{ticket.holder_name}</p>
+          <p className="ticket-holder">
+            <Suspense fallback={ticket.holder_name}><Holder code={code} kind={ticket.kind} name={ticket.holder_name} /></Suspense>
+          </p>
           {(ticket.sector || TICKET_TAG[ticket.kind]) && (
             <p className="ticket-sector">{[ticket.sector, TICKET_TAG[ticket.kind]].filter(Boolean).join(' · ')}</p>
           )}
@@ -105,6 +110,85 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
         </div>
       </article>
 
+      {/* Se muestra ya lo de todos: si es de un RRPP, se cambia por lo suyo apenas se sabe. */}
+      <Suspense fallback={<TicketFooter valid={valid} slug={ticket.event_slug} />}>
+        <OwnerFooter code={code} kind={ticket.kind} valid={valid} slug={ticket.event_slug} eventName={ticket.event_name} startsAt={ticket.event_starts_at} origin={origin} />
+      </Suspense>
+      {ticket.kind === 'invitacion' && (
+        <Suspense fallback={null}>
+          <ActivateHint />
+        </Suspense>
+      )}
+    </div>
+  )
+}
+
+/** Lo que ve el RRPP dueño de este QR (null para cualquier otro). Si falla, el QR se ve igual. */
+const getRrppTicket = cache(async (code: string, kind: TicketKind) => {
+  if (kind !== 'rrpp' && kind !== 'invitacion') return null
+  try {
+    const user = await getCurrentUser()
+    if (!user || !hasRole(user, 'rrpp')) return null
+    const supabase = await createClient()
+    const { data } = await supabase.from('tickets').select('id, event_id, user_id').eq('code', code).eq('rrpp_id', user.id).maybeSingle()
+    return data && { id: data.id, eventId: data.event_id, userId: user.id, isTest: user.isTest, spare: kind === 'invitacion' && data.user_id === user.id }
+  } catch {
+    return null
+  }
+})
+
+async function getSpares(eventId: string, userId: string) {
+  try {
+    const supabase = await createClient()
+    const { data } = await supabase
+      .from('tickets')
+      .select('id, code')
+      .eq('event_id', eventId)
+      .eq('rrpp_id', userId)
+      .eq('user_id', userId)
+      .eq('kind', 'invitacion')
+      .eq('status', 'valido')
+      .order('created_at')
+      .order('id')
+    return data ?? []
+  } catch {
+    return []
+  }
+}
+
+async function Holder({ code, kind, name }: { code: string; kind: TicketKind; name: string | null }) {
+  return (await getRrppTicket(code, kind))?.spare ? 'Para un invitado' : name
+}
+
+async function OwnerFooter({ code, kind, valid, slug, eventName, startsAt, origin }: { code: string; kind: TicketKind; valid: boolean; slug: string; eventName: string; startsAt: string; origin: string }) {
+  const own = await getRrppTicket(code, kind)
+  if (!own) return <TicketFooter valid={valid} slug={slug} />
+  const back = `/rrpp/${own.eventId}`
+  if (!own.spare || !valid) {
+    // Debajo del suyo, los que le quedan para transferir.
+    const spares = kind === 'rrpp' && startsAt >= upcomingSince() ? await getSpares(own.eventId, own.userId) : []
+    return (
+      <TicketFooter valid={valid} slug={slug} back={back}>
+        {spares.length > 0 && (
+          <InviteBox eventId={own.eventId} eventName={eventName} when={formatShortWhen(startsAt)} origin={origin} spares={spares} isTest={own.isTest} expanded />
+        )}
+      </TicketFooter>
+    )
+  }
+  return (
+    <>
+      <div className="ticket-tips">
+        <p><strong>Transferíselo a tu invitado:</strong> le llega por mail y suma sus puntos.</p>
+      </div>
+      <Link href={`${back}?transferir=${own.id}`} className="btn btn-primary btn-block">Transferir</Link>
+      <Link href={back} className="btn btn-secondary btn-block">Volver a mis QR</Link>
+    </>
+  )
+}
+
+function TicketFooter({ valid, slug, back, children }: { valid: boolean; slug: string; back?: string; children?: React.ReactNode }) {
+  return (
+    <>
       {valid && (
         <div className="ticket-tips">
           <p>
@@ -112,16 +196,13 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
           </p>
         </div>
       )}
-
-      <Link href={`/eventos/${ticket.event_slug}`} className="btn btn-secondary btn-block">
-        Ver la fecha
-      </Link>
-      {ticket.kind === 'invitacion' && (
-        <Suspense fallback={null}>
-          <ActivateHint />
-        </Suspense>
+      {children}
+      {back ? (
+        <Link href={back} className="btn btn-secondary btn-block">Volver a mis QR</Link>
+      ) : (
+        <Link href={`/eventos/${slug}`} className="btn btn-secondary btn-block">Ver la fecha</Link>
       )}
-    </div>
+    </>
   )
 }
 

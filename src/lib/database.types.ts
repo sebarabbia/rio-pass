@@ -1790,8 +1790,10 @@ export type Database = {
           event_id: string
           in_hand: number
           manager_name: string | null
+          manager_phone: string | null
           pass_code: string | null
           quota: number
+          spare: number
           used: number
         }[]
       }

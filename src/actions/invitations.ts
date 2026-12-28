@@ -40,6 +40,8 @@ async function isTestEvent(supabase: Awaited<ReturnType<typeof createClient>>, e
 function revalidateInvitationPages(eventId: string) {
   revalidatePath(`/rrpp/${eventId}`)
   revalidatePath('/rrpp')
+  revalidatePath('/cuenta')
+  revalidatePath('/qr/[code]', 'page')
   revalidatePath(`/panel/eventos/${eventId}`)
   revalidatePath(`/panel/eventos/${eventId}/cortesias`)
   revalidatePath(`/panel/eventos/${eventId}/vendidas`)
@@ -127,7 +129,6 @@ export async function transferInvitation(eventId: string, ticketId: string, rawN
     return { error: result.error === 'mp_error' ? 'No pudimos confirmar si se transfirió. Fijate si ya aparece en tus invitados.' : salesErrorMessage(result.error) }
   }
   const { data } = await supabase.from('tickets').select('code').eq('id', ticketId).maybeSingle()
-  revalidatePath('/cuenta')
   revalidateInvitationPages(eventId)
   return { name, code: data?.code ?? null }
 }
