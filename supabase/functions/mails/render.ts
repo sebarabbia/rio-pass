@@ -133,18 +133,25 @@ export function transferMail(site: string, event: EventView, ticket: TicketView,
 }
 
 /** No dice quién invita: la gente no tiene que enterarse de quién es del staff. */
-export function invitationMail(site: string, event: EventView, ticket: TicketView): Mail {
+export function invitationMail(site: string, event: EventView, tickets: TicketView[]): Mail {
+  const n = tickets.length
+  const intro = n > 1 ? `Acá tenés ${n} QR: cada uno es para una persona.` : 'Este es tu QR para entrar.'
   const html = layout(
-    'Tenés una invitación',
-    p(`Te invitaron a <strong>${esc(event.name)}</strong>. Este es tu QR para entrar.`) +
+    n > 1 ? `Tenés ${n} invitaciones` : 'Tenés una invitación',
+    p(`Te invitaron a <strong>${esc(event.name)}</strong>. ${intro}`) +
       facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)]]) +
-      ticketBlock({ ...ticket, position: null }, 1, site) +
+      tickets.map((t, i) => ticketBlock({ ...t, position: i + 1 }, n, site)).join('') +
       small(RULES) +
-      small(`También la ves en <a href="${esc(site)}/cuenta" style="color:#2B3A3F;">tu cuenta de Rio</a>, entrando con este mismo mail.`),
+      small(
+        n > 1
+          ? `Desde <a href="${esc(site)}/cuenta" style="color:#2B3A3F;">tu cuenta de Rio</a>, entrando con este mismo mail, podés transferirle a cada persona el suyo.`
+          : `También la ves en <a href="${esc(site)}/cuenta" style="color:#2B3A3F;">tu cuenta de Rio</a>, entrando con este mismo mail.`,
+      ),
     'Te escribimos porque te mandaron una invitación.',
   )
-  const text = `Te invitaron a ${event.name}. Este es tu QR para entrar.\n\n${when(event)}\n${event.venue}\n\nTu entrada: ${site}/qr/${ticket.code}\n\n${RULES}`
-  return { subject: oneLine(`Tu invitación para ${event.name}`), html, text }
+  const links = tickets.map((t, i) => `${label({ ...t, position: i + 1 }, n)}: ${site}/qr/${t.code}`).join('\n')
+  const text = `Te invitaron a ${event.name}. ${intro}\n\n${when(event)}\n${event.venue}\n\n${links}\n\n${RULES}`
+  return { subject: oneLine(`${n > 1 ? 'Tus invitaciones' : 'Tu invitación'} para ${event.name}`), html, text }
 }
 
 export function refundMail(event: EventView, order: OrderView, method: string | null): Mail {

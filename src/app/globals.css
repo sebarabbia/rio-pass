@@ -1041,6 +1041,15 @@ body:has(.topbar:not([style*='display: none']))::after {
 .transfer > summary::-webkit-details-marker { display: none; }
 .transfer-form { display: grid; gap: 8px; margin-top: 6px; }
 
+/* Cada QR con sus dos acciones: verlo o transferirlo */
+.qr-item { display: grid; gap: 12px; }
+.qr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.qr-actions > .btn { min-height: 44px; }
+.qr-actions .transfer { margin: 0; }
+.qr-actions .transfer > summary { padding: 0 18px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--text); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.1em; text-decoration: none; text-transform: uppercase; }
+/* Abierto ocupa el ancho entero, debajo de los botones. */
+.qr-actions .transfer[open] { flex-basis: 100%; }
+
 /* Panel de ventas */
 .mp-status { justify-self: start; padding: 6px 12px; border: 1px solid rgba(134, 227, 173, 0.4); color: var(--ok-text); font-size: 0.85rem; font-weight: 700; }
 .mp-status.is-test { border-color: rgba(246, 227, 184, 0.45); color: var(--warn-text); }

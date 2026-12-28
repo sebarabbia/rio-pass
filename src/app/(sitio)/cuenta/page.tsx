@@ -98,7 +98,10 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   // QR que todavía sirven (válidos y de fechas que no pasaron) y el resto, que va plegado.
   const since = upcomingSince()
   const isUpcoming = (t: NonNullable<typeof tickets>[number]) => t.status === 'valido' && !!t.events && t.events.starts_at >= since
-  const upcomingTickets = (tickets ?? []).filter(isUpcoming).sort((a, b) => a.events!.starts_at.localeCompare(b.events!.starts_at))
+  const upcomingTickets = (tickets ?? []).filter(isUpcoming).sort(
+    // En la misma fecha, el propio del RRPP va primero.
+    (a, b) => a.events!.starts_at.localeCompare(b.events!.starts_at) || Number(b.kind === 'rrpp') - Number(a.kind === 'rrpp'),
+  )
   const pastTickets = (tickets ?? []).filter((t) => !isUpcoming(t))
   const [nextTicket, ...otherTickets] = upcomingTickets
   // Con varias para la misma fecha, los QR se ven todos juntos en la compra. Solo si la compra es propia:
@@ -118,7 +121,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
       <h1 className="page-title">{name ? `Hola, ${name}` : 'Hola'}</h1>
       {passedTo && (
         <p className="card notice form-ok" role="status">
-          Le pasaste la entrada a {passedTo}. Le llega por mail con un QR nuevo, y tu QR anterior ya no sirve.
+          Le transferiste la entrada a {passedTo}. Le llega por mail con un QR nuevo, y tu QR anterior ya no sirve.
         </p>
       )}
 
@@ -148,7 +151,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         </Link>
       )}
       {hasRole(user, 'rrpp') && (
-        <Link href="/rrpp" className="btn btn-secondary btn-block">Generar invitaciones</Link>
+        <Link href="/rrpp" className="btn btn-secondary btn-block">Mis QR de RRPP</Link>
       )}
 
       {/* ---------------- Mis tarjetas (solo si tiene) ---------------- */}
@@ -266,28 +269,41 @@ type TicketRow = {
   events: { name: string; slug: string; starts_at: string } | null
 }
 
-/** Se puede pasar lo comprado y sin usar; las invitaciones son personales. */
-const canTransfer = (t: Pick<TicketRow, 'kind' | 'order_id' | 'status'>) => t.kind === 'entrada' && !!t.order_id && t.status === 'valido'
+/** Se transfiere lo comprado y las invitaciones, sin usar. El QR propio del RRPP y lo canjeado con puntos, no. */
+const canTransfer = (t: Pick<TicketRow, 'kind' | 'order_id' | 'status'>) =>
+  t.status === 'valido' && (t.kind === 'invitacion' || (t.kind === 'entrada' && !!t.order_id))
 
 function TicketList({ tickets, past = false }: { tickets: TicketRow[]; past?: boolean }) {
   return (
     <ul className="list">
-      {tickets.map((ticket) => (
-        <li key={ticket.id}>
-          <Link href={`/qr/${ticket.code}`} className="card row link-card">
-            <div>
-              <p className="card-title"><EventName name={ticket.events?.name ?? 'Evento'} /></p>
-              <p className="muted">
-                <Dots items={[ticket.events && formatShortNight(ticket.events.starts_at), ticket.events && `${formatTime(ticket.events.starts_at)} h`, TICKET_KIND_LABEL[ticket.kind], ticket.ticket_types?.name]} />
-              </p>
-              {ticket.order_position && <p className="muted small">Entrada {ticket.order_position} de la compra</p>}
+      {tickets.map((ticket) => {
+        const info = (
+          <div>
+            <p className="card-title"><EventName name={ticket.events?.name ?? 'Evento'} /></p>
+            <p className="muted">
+              <Dots items={[ticket.events && formatShortNight(ticket.events.starts_at), ticket.events && `${formatTime(ticket.events.starts_at)} h`, TICKET_KIND_LABEL[ticket.kind], ticket.ticket_types?.name]} />
+            </p>
+            {ticket.order_position && <p className="muted small">Entrada {ticket.order_position} de la compra</p>}
+          </div>
+        )
+        return past ? (
+          <li key={ticket.id}>
+            <Link href={`/qr/${ticket.code}`} className="card row link-card">
+              {info}
+              {/* Entre las próximas son todas válidas: el estado solo dice algo en las anteriores. */}
+              <span className="pill pill-muted">{TICKET_STATUS[ticket.status]}</span>
+            </Link>
+          </li>
+        ) : (
+          <li key={ticket.id} className="card qr-item">
+            {info}
+            <div className="qr-actions">
+              <Link href={`/qr/${ticket.code}`} className="btn btn-secondary btn-sm">Ver QR</Link>
+              {canTransfer(ticket) && <TransferTicket ticketId={ticket.id} />}
             </div>
-            {/* Entre las próximas son todas válidas: el estado solo dice algo en las anteriores. */}
-            {past ? <span className="pill pill-muted">{TICKET_STATUS[ticket.status]}</span> : <span className="link-hint">Ver QR</span>}
-          </Link>
-          {!past && canTransfer(ticket) && <TransferTicket ticketId={ticket.id} />}
-        </li>
-      ))}
+          </li>
+        )
+      })}
     </ul>
   )
 }

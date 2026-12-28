@@ -554,7 +554,7 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
                           <a href={url} target="_blank" rel="noopener noreferrer" className="pn-btn is-ghost is-sm">Ver QR</a>
                           {(from === 'organizador' || from === 'rrpp') && (
                             <a
-                              href={whatsappLink(t.holder_phone, invitationMessage({ holderName: name, eventName: event.name, when, url }))}
+                              href={whatsappLink(t.holder_phone, invitationMessage({ holderName: name, eventName: event.name, when, urls: [url] }))}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="pn-btn is-ghost is-sm"

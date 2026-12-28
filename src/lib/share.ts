@@ -1,5 +1,13 @@
 // Armado de mensajes y links para compartir invitaciones (sirve en cliente y servidor).
 
+/** Cuántos QR se le pueden mandar juntos a una persona (igual que en issue_invitations). */
+export const MAX_INVITATIONS = 20
+
+/** La entrada que viene elegida: la normal, la primera que no sea VIP ni +25 (igual que private.default_ticket_type). */
+export function defaultTicketType<T extends { name: string }>(types: T[]): T | undefined {
+  return types.find((t) => !/vip|\+ ?25/i.test(t.name)) ?? types[0]
+}
+
 /**
  * Número para wa.me en formato internacional sin "+". Para celulares argentinos
  * cargados como "343 456 7890" (10 dígitos) agrega 549. Si no hay número, null
@@ -14,11 +22,18 @@ export function whatsappNumber(phone: string | null | undefined) {
   return digits
 }
 
-export function invitationMessage({ holderName, eventName, when, url }: { holderName: string; eventName: string; when: string; url: string }) {
+export function invitationMessage({ holderName, eventName, when, urls }: { holderName: string; eventName: string; when: string; urls: string[] }) {
   const name = holderName.trim().split(/\s+/)[0]
+  if (urls.length > 1) {
+    return [
+      `¡Hola ${name}! Te dejo ${urls.length} QR sin cargo para ${eventName} (${when}) en Rio. Es uno por persona:`,
+      ...urls.map((url, i) => `${i + 1}. ${url}`),
+      'Abrilos y sacales una captura (en la playa a veces no hay señal). Se muestran en la puerta.',
+    ].join('\n')
+  }
   return [
     `¡Hola ${name}! Te dejo tu QR sin cargo para ${eventName} (${when}) en Rio.`,
-    url,
+    urls[0],
     'Abrilo y sacale una captura (en la playa a veces no hay señal). Mostralo en la puerta.',
   ].join('\n')
 }

@@ -164,6 +164,7 @@ export type Database = {
           sent_at: string | null
           status: string
           ticket_id: string | null
+          ticket_ids: string[] | null
           to_email: string
         }
         ComputedFields: never
@@ -1566,6 +1567,7 @@ export type Database = {
           rrpp_id: string
           story_1: boolean
           story_2: boolean
+          passed: number
           used: number
         }[]
       }
@@ -1683,6 +1685,42 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      issue_invitations: {
+        Args: {
+          _event_id: string
+          _holder_email?: string
+          _holder_name: string
+          _holder_phone?: string
+          _quantity?: number
+          _ticket_type_id?: string
+        }
+        Returns: {
+          code: string
+          created_at: string
+          event_id: string
+          holder_email: string | null
+          holder_name: string | null
+          holder_phone: string | null
+          id: string
+          issued_by: string | null
+          kind: Database["public"]["Enums"]["ticket_kind"]
+          order_id: string | null
+          rrpp_id: string | null
+          status: Database["public"]["Enums"]["ticket_status"]
+          ticket_type_id: string | null
+          transferred_at: string | null
+          updated_at: string
+          used_at: string | null
+          used_by: string | null
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "tickets"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       my_discounts: {
         Args: { _event_id: string }
         Returns: {
@@ -1750,6 +1788,7 @@ export type Database = {
           cap_used: number
           enabled: boolean
           event_id: string
+          in_hand: number
           manager_name: string | null
           pass_code: string | null
           quota: number

@@ -50,7 +50,7 @@ async function RrppHome() {
     <div className="page">
       <p className="kicker">Panel RRPP</p>
       <h1 className="page-title">Hola, {firstName(user.fullName) || 'RRPP'}</h1>
-      {enabled.length > 0 && <p className="muted">Elegí la fecha y mandá tus invitaciones.</p>}
+      {enabled.length > 0 && <p className="muted">Elegí la fecha para ver o transferir tus QR.</p>}
 
       {me && (
         <Link href="/rewards#ranking" className="card link-card rrpp-rank">
@@ -87,9 +87,7 @@ async function RrppHome() {
               {enabled.map((event) => {
                 const status = statusByEvent.get(event.id)!
                 const flyer = anyFlyerUrl(event)
-                const capLeft = status.cap != null ? Math.max(0, status.cap - status.cap_used) : Infinity
-                const left = Math.min(Math.max(0, status.quota - status.used), capLeft)
-                const pct = status.quota ? Math.min(100, Math.round((status.used / status.quota) * 100)) : 0
+                const pct = status.used ? Math.round((status.in_hand / status.used) * 100) : 0
                 return (
                   <li key={event.id}>
                     <Link href={`/rrpp/${event.id}`} className="card admin-event link-card">
@@ -107,7 +105,7 @@ async function RrppHome() {
                         <div className="admin-event-info">
                           <p className="card-title"><EventName name={event.name} /></p>
                           <p className="muted">{formatShortWhen(event.starts_at)}</p>
-                          <p className="quota-text">{left === 0 ? 'No te quedan invitaciones' : <>Te quedan <strong>{left}</strong> {left === 1 ? 'invitación' : 'invitaciones'}</>}</p>
+                          <p className="quota-text">{status.in_hand === 0 ? 'No te quedan QR' : <>Tenés <strong>{status.in_hand}</strong> de {status.used} QR</>}</p>
                           <span className="quota-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
                         </div>
                       </div>
