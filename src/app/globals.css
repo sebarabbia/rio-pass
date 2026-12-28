@@ -1084,6 +1084,7 @@ body:has(.topbar:not([style*='display: none']))::after {
 .invite-list li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
 .invite-list li > span { flex: 1; white-space: nowrap; }
 .invite-list .btn { padding: 0 12px; white-space: nowrap; }
+@media (max-width: 359px) { .invite-list .btn { padding: 0 9px; letter-spacing: 0.06em; } }
 .invite-mail { overflow-wrap: anywhere; font-weight: 700; }
 .guest { padding: 0 18px; }
 .guest .card-title { min-width: 0; font-size: 1.3rem; overflow-wrap: anywhere; }
