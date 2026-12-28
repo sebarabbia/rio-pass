@@ -12,14 +12,13 @@ export function EventTabs({ id, isTest = false }: { id: string; isTest?: boolean
   const tabs = [
     { href: base, label: 'Resumen' },
     { href: `${base}/vendidas`, label: 'Ventas' },
-    { href: `${base}/cortesias`, label: 'Cortesías' },
-    { href: `${base}/rrpp`, label: 'RRPP' },
+    { href: `${base}/cortesias`, label: 'Cortesías (RRPP)' },
     { href: `${base}/entradas`, label: 'Tickets' },
     { href: `${base}/editar`, label: 'Editar' },
     ...(isTest ? [{ href: `${base}/prueba`, label: 'Prueba' }] : []), // solo en la fecha de prueba
   ]
 
-  // En el celular entran las seis; con la letra agrandada se deslizan, y la activa tiene que quedar a la vista.
+  // En el celular entran todas; con la letra agrandada se deslizan, y la activa tiene que quedar a la vista.
   useEffect(() => {
     const el = nav.current
     const active = el?.querySelector<HTMLElement>('[aria-current="page"]')

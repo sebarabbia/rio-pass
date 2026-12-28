@@ -43,7 +43,6 @@ function revalidateInvitationPages(eventId: string) {
   revalidatePath(`/panel/eventos/${eventId}`)
   revalidatePath(`/panel/eventos/${eventId}/cortesias`)
   revalidatePath(`/panel/eventos/${eventId}/vendidas`)
-  revalidatePath(`/panel/eventos/${eventId}/rrpp`)
   revalidatePath('/panel/eventos')
 }
 

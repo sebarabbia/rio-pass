@@ -31,7 +31,6 @@ export async function voidTicket(formData: FormData): Promise<{ error?: string }
   revalidatePath(`/panel/eventos/${eventId}/vendidas`)
   revalidatePath(`/panel/eventos/${eventId}/entradas`) // libera cupo del sector
   revalidatePath(`/panel/eventos/${eventId}/cortesias`)
-  revalidatePath(`/panel/eventos/${eventId}/rrpp`)
   revalidatePath(`/panel/eventos/${eventId}`)
   revalidatePath('/panel/eventos')
   revalidatePath(`/rrpp/${eventId}`)

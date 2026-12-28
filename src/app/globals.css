@@ -328,13 +328,6 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .dots > span:not(.sr-only) { position: relative; min-width: 0; padding-left: 0.95em; }
 .dots > span:not(.sr-only)::before { content: '·'; position: absolute; left: 0.36em; }
 .success-card { display: grid; gap: 10px; border-color: rgba(134, 227, 173, 0.45); background: var(--ok-soft); }
-.invitation { display: grid; gap: 12px; }
-.invitation.is-void { opacity: 0.6; }
-.invitation-info { min-width: 0; }
-.invitation-info .card-title { font-size: 1.3rem; overflow-wrap: anywhere; }
-.invitation-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.invitation-actions .btn { min-height: 44px; padding: 0 14px; letter-spacing: 0.1em; }
-.invitation-actions form { margin-left: auto; }
 .quota-text { color: var(--text-2); font-size: 0.9rem; margin-top: 4px; }
 .quota-bar { display: block; height: 4px; border-radius: 2px; background: var(--surface-strong); overflow: hidden; margin-top: 6px; }
 .quota-bar span { display: block; height: 100%; background: var(--text); }
