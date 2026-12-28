@@ -1,11 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import type { BulkResult, Person } from '@/lib/accounts'
+import type { BulkResult } from '@/lib/accounts'
+import { parseList, sheetToList } from '@/lib/rrpp-list'
 import { bulkAddRrpp } from './actions'
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const PHONE_RE = /^[+\d][\d\s()-]{5,29}$/
 const CHUNK = 40
 
 const STATUS_LABEL: Record<BulkResult['status'], string> = {
@@ -16,31 +15,6 @@ const STATUS_LABEL: Record<BulkResult['status'], string> = {
   error: 'Error',
 }
 
-/**
- * Una persona por renglón, copiada de Excel o Google Sheets (columnas separadas
- * por tab, coma o punto y coma) en cualquier orden: nombre, email y celular.
- */
-function parse(text: string): { people: Person[]; skipped: string[] } {
-  const people: Person[] = []
-  const skipped: string[] = []
-  const seen = new Set<string>()
-  for (const line of text.split(/\r?\n/)) {
-    const cells = line.split(/[\t;,]/).map((c) => c.trim()).filter(Boolean)
-    if (cells.length === 0) continue
-    const email = cells.find((c) => EMAIL_RE.test(c))?.toLowerCase()
-    if (!email) {
-      skipped.push(line.trim())
-      continue
-    }
-    if (seen.has(email)) continue
-    seen.add(email)
-    const phone = cells.find((c) => c !== email && PHONE_RE.test(c) && /\d{6,}/.test(c.replace(/\D/g, ''))) ?? null
-    const fullName = cells.find((c) => c.toLowerCase() !== email && c !== phone) ?? ''
-    people.push({ email, full_name: fullName, phone })
-  }
-  return { people, skipped }
-}
-
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export function BulkRrppForm({ organizers, me }: { organizers: { id: string; name: string }[]; me: string }) {
@@ -49,8 +23,31 @@ export function BulkRrppForm({ organizers, me }: { organizers: { id: string; nam
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [results, setResults] = useState<BulkResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const { people, skipped } = useMemo(() => parse(text), [text])
+  const [sheets, setSheets] = useState<{ name: string; list: string }[]>([])
+  const [sheet, setSheet] = useState(0)
+  const { people, skipped, repeated } = useMemo(() => parseList(text), [text])
   const busy = progress !== null && progress.done < progress.total
+
+  /** El Excel se lee acá, en el navegador, y queda en el recuadro para revisarlo antes de cargar. */
+  async function readFile(file: File) {
+    setError(null)
+    setResults(null)
+    try {
+      const { readXlsx } = await import('@/lib/xlsx')
+      const found = readXlsx(new Uint8Array(await file.arrayBuffer()))
+        .map((s) => ({ name: s.name, list: sheetToList(s.rows) }))
+        .filter((s) => s.list)
+      if (found.length === 0) {
+        setError('Ese Excel no tiene ningún email.')
+        return
+      }
+      setSheets(found)
+      setSheet(0)
+      setText(found[0].list)
+    } catch {
+      setError('No se pudo abrir ese archivo. Guardalo como Excel (.xlsx), sin contraseña.')
+    }
+  }
 
   async function submit() {
     setError(null)
@@ -63,9 +60,12 @@ export function BulkRrppForm({ organizers, me }: { organizers: { id: string; nam
         setProgress({ done: Math.min(i + CHUNK, people.length), total: people.length })
       }
       setResults(all)
-      if (all.every((r) => r.status !== 'error')) setText('')
+      if (all.every((r) => r.status !== 'error')) {
+        setText('')
+        setSheets([])
+      }
     } catch {
-      setError('Se cortó la carga. Lo que ya se cargó quedó guardado: volvé a pegar la lista y se saltean los que ya están.')
+      setError('Se cortó la carga. Lo que ya se cargó quedó guardado: tocá «Cargar» de nuevo y sigue con el resto.')
       setResults(all)
     } finally {
       setProgress(null)
@@ -77,9 +77,45 @@ export function BulkRrppForm({ organizers, me }: { organizers: { id: string; nam
 
   return (
     <div className="pn-form gn-bulk">
+      <div className="gn-bulk-file">
+        <input
+          id="bulk-file"
+          type="file"
+          className="gn-sr"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            // Se vacía para poder elegir de nuevo el mismo archivo ya corregido.
+            e.target.value = ''
+            if (file) void readFile(file)
+          }}
+        />
+        <label htmlFor="bulk-file" className="pn-btn is-secondary gn-photo-pick" aria-disabled={busy}>
+          Subir Excel
+        </label>
+        {sheets.length > 1 && (
+          <select
+            aria-label="Hoja del Excel"
+            value={sheet}
+            disabled={busy}
+            onChange={(e) => {
+              const i = Number(e.target.value)
+              setSheet(i)
+              setText(sheets[i].list)
+            }}
+          >
+            {sheets.map((s, i) => (
+              <option key={s.name} value={i}>
+                Hoja: {s.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
       <div className="pn-field">
         <label className="pn-label" htmlFor="bulk-text">
-          Una persona por renglón: nombre, email y celular
+          O pegá la lista: nombre, email y celular, una persona por renglón
         </label>
         <textarea
           id="bulk-text"
@@ -88,11 +124,13 @@ export function BulkRrppForm({ organizers, me }: { organizers: { id: string; nam
           onChange={(e) => setText(e.target.value)}
           placeholder={'Sofía Martínez\tsofi@gmail.com\t343 456 7890\nJuan Pérez, juanp@gmail.com, 343 111 2222'}
           spellCheck={false}
+          readOnly={busy}
           aria-describedby="bulk-count"
         />
         <p id="bulk-count" className="pn-hint" aria-live="polite">
           {people.length > 0 ? `${plural(people.length, 'persona', 'personas')} para cargar.` : text.trim() ? 'Todavía no hay renglones con email.' : ''}
-          {skipped.length > 0 ? ` ${plural(skipped.length, 'renglón sin email se saltea', 'renglones sin email se saltean')}.` : ''}
+          {skipped > 0 ? ` ${plural(skipped, 'renglón sin email se saltea', 'renglones sin email se saltean')}.` : ''}
+          {repeated > 0 ? ` ${plural(repeated, 'repetido', 'repetidos')}.` : ''}
         </p>
       </div>
       <label className="pn-field gn-bulk-manager">
