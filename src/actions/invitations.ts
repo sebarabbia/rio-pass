@@ -13,7 +13,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export type InvitationFormState = {
   error?: string
-  created?: { codes: string[]; holderName: string; phone: string | null; email: string; accountCreated: boolean }
+  created?: { count: number; holderName: string; phone: string | null; email: string; accountCreated: boolean }
   fields?: { name?: string; email?: string; phone?: string; sectorId?: string; quantity?: string }
 }
 
@@ -89,7 +89,7 @@ export async function issueInvitation(_prev: InvitationFormState, formData: Form
   revalidateInvitationPages(eventId)
   return {
     created: {
-      codes: data.map((t) => t.code),
+      count: data.length,
       holderName: first.holder_name ?? name,
       phone: first.holder_phone,
       email: first.holder_email ?? email,
@@ -108,6 +108,23 @@ export async function voidInvitation(formData: FormData): Promise<{ error?: stri
   const { error } = await supabase.rpc('void_ticket', { _ticket_id: ticketId })
   if (error) return { error: ERRORS[error.message] ?? 'No se pudo anular el QR. Probá de nuevo.' }
   revalidateInvitationPages(eventId)
+}
+
+/** Anula varios QR de una cortesía (los `ticketId` del formulario). */
+export async function voidInvitations(formData: FormData): Promise<{ error?: string } | void> {
+  if (!(await getCurrentUser())) redirect('/ingresar')
+  const ids = formData.getAll('ticketId').map(String).filter((id) => UUID_RE.test(id)).slice(0, MAX_INVITATIONS)
+  if (ids.length === 0) return { error: ERRORS.qr_inexistente }
+  const supabase = await createClient()
+  let done = 0
+  let reason: string | undefined
+  for (const id of ids) {
+    const { error } = await supabase.rpc('void_ticket', { _ticket_id: id })
+    if (error) reason ??= ERRORS[error.message] ?? 'No se pudo anular. Probá de nuevo.'
+    else done++
+  }
+  revalidateInvitationPages(String(formData.get('eventId') ?? ''))
+  if (reason) return { error: done > 0 ? `Se anularon ${done} de ${ids.length}. ${reason}` : reason }
 }
 
 export type InviteResult = { error: string } | { name: string; code: string | null }

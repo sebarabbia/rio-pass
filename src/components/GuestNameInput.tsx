@@ -1,8 +1,8 @@
 'use client'
 
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useEffect, useMemo, useRef, useState } from 'react'
 
-export type GuestSuggestion = { id: string; name: string; email: string; phone: string | null }
+export type GuestSuggestion = { id: string; name: string; email: string; phone: string | null; rrpp?: boolean }
 
 /** "Tomás Giménez" -> "tomas gimenez": se busca sin importar tildes ni mayúsculas. */
 const plain = (text: string) =>
@@ -18,6 +18,7 @@ const matches = (name: string[], typed: string[]) => typed.every((t) => name.som
 
 type Props = {
   people: GuestSuggestion[]
+  search?: (text: string) => Promise<GuestSuggestion[]>
   id: string
   className?: string
   maxLength?: number
@@ -25,22 +26,44 @@ type Props = {
 }
 
 /**
- * «Nombre del invitado» que además es un desplegable de gente conocida (los RRPP): se abre al tocar el
+ * «Nombre del invitado» que además es un desplegable de los usuarios, con los RRPP primero y marcados: se abre al tocar el
  * campo vacío o la flechita, y escribir filtra. Al elegir a alguien completa también el email y el
  * celular del mismo formulario. Escribir cualquier otro nombre anda como siempre.
  */
-export function GuestNameInput({ people, id, className, maxLength, defaultValue }: Props) {
+export function GuestNameInput({ people, search, id, className, maxLength, defaultValue }: Props) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
+  const [extra, setExtra] = useState<GuestSuggestion[]>([])
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const picked = useRef<GuestSuggestion | null>(null)
   const touch = useRef(false)
   const listId = useId()
 
-  const index = useMemo(() => people.map((person) => ({ person, words: words(person.name) })), [people])
+  // Los de la página y los que trajo la búsqueda, sin repetir.
+  const index = useMemo(() => {
+    const known = new Set(people.map((p) => p.id))
+    return [...people, ...extra.filter((p) => !known.has(p.id))].map((person) => ({ person, words: [...words(person.name), plain(person.email)] }))
+  }, [people, extra])
   const typed = words(query)
+
+  // Mientras se escribe, busca entre todos: en la página vienen los primeros nada más.
+  useEffect(() => {
+    if (!search || !open || query.trim().length < 2) return
+    let alive = true
+    const timer = setTimeout(() => {
+      search(query).then(
+        (people) => alive && setExtra(people),
+        () => {}, // sin señal quedan los que ya estaban
+      )
+    }, 250)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [open, query, search])
+
   const found = open ? index.filter((p) => matches(p.words, typed)) : []
   const shown = found.length > 0
   const optionId = (i: number) => `${listId}-${i}`
@@ -138,7 +161,7 @@ export function GuestNameInput({ people, id, className, maxLength, defaultValue 
         type="button"
         className="guest-combo-open"
         tabIndex={-1}
-        aria-label="Ver los RRPP"
+        aria-label="Ver los usuarios"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
           input.current?.focus()
@@ -151,7 +174,7 @@ export function GuestNameInput({ people, id, className, maxLength, defaultValue 
         </svg>
       </button>
       {/* mousedown no le saca el foco al campo: si no, la lista se cierra antes del clic. */}
-      <ul ref={list} id={listId} role="listbox" aria-label="RRPP" hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
+      <ul ref={list} id={listId} role="listbox" aria-label="Usuarios" hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
         {found.map(({ person }, i) => (
           <li
             key={person.id}
@@ -161,13 +184,16 @@ export function GuestNameInput({ people, id, className, maxLength, defaultValue 
             onPointerDown={(e) => (touch.current = e.pointerType === 'touch')}
             onClick={() => pick(person)}
           >
-            <span>{person.name}</span>
+            <span>
+              {person.name}
+              {person.rrpp && <span className="pn-chip is-dark">RRPP</span>}
+            </span>
             <span>{person.email}</span>
           </li>
         ))}
       </ul>
       <span className="guest-combo-count" role="status">
-        {shown ? `${found.length} RRPP` : ''}
+        {shown ? `${found.length} ${found.length === 1 ? 'persona' : 'personas'}` : ''}
       </span>
     </div>
   )

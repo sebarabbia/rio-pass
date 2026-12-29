@@ -11,7 +11,7 @@ import { formatMoney, formatShortDay, formatShortNight, formatTime } from '@/lib
 import { requireStaff } from '@/lib/panel'
 import type { TicketKind } from '@/lib/rewards-shared'
 import { hasExpired, mailsConfigured } from '@/lib/sales'
-import { invitationMessage, whatsappLink } from '@/lib/share'
+import { courtesyNotice, whatsappLink } from '@/lib/share'
 import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
@@ -419,7 +419,7 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
   let ticketsQuery = supabase
     .from('tickets')
     .select(
-      'id, code, holder_name, holder_email, holder_phone, status, kind, order_id, rrpp_id, used_at, ticket_types(name), issuer:profiles!tickets_issued_by_fkey(full_name), rrpp:profiles!tickets_rrpp_id_fkey(full_name)',
+      'id, holder_name, holder_email, holder_phone, status, kind, order_id, rrpp_id, used_at, ticket_types(name), issuer:profiles!tickets_issued_by_fkey(full_name), rrpp:profiles!tickets_rrpp_id_fkey(full_name)',
     )
     .eq('event_id', event.id)
     .order('created_at', { ascending: false })
@@ -532,7 +532,6 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
                 const issuer = from === 'compra' || from === 'premio' ? null : from === 'rrpp' ? t.rrpp?.full_name : t.issuer?.full_name
                 const name = t.holder_name || 'Sin nombre'
                 const valid = t.status === 'valido'
-                const url = `${origin}/qr/${t.code}`
                 const status = TICKET_STATUS[t.status]
                 return (
                   <tr key={t.id} className={t.status === 'anulado' ? 'fe-row-void' : undefined}>
@@ -551,15 +550,14 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
                     <td className="fe-actions-cell">
                       {valid && (
                         <div className="fe-row-actions">
-                          <a href={url} target="_blank" rel="noopener noreferrer" className="pn-btn is-ghost is-sm">Ver QR</a>
                           {(from === 'organizador' || from === 'rrpp') && (
                             <a
-                              href={whatsappLink(t.holder_phone, invitationMessage({ holderName: name, eventName: event.name, when, urls: [url] }))}
+                              href={whatsappLink(t.holder_phone, courtesyNotice({ name, count: 1, eventName: event.name, when, email: t.holder_email, origin }))}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="pn-btn is-ghost is-sm"
                             >
-                              WhatsApp
+                              Avisar
                             </a>
                           )}
                           <ActionForm action={voidTicket} success="QR anulado">

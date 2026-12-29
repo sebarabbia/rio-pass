@@ -12,8 +12,6 @@ type Props = {
   eventName: string
   when: string
   compact?: boolean
-  /** Sin «Ver QR»: la fila ya lo tiene. */
-  hideView?: boolean
 }
 
 /**
@@ -21,7 +19,7 @@ type Props = {
  * de compartir del celular (Instagram, Telegram…) o copiar el link, y ver el QR. En la lista
  * (`compact`) son secundarios: el botón principal de la pantalla es generar la invitación.
  */
-export function ShareInvitation({ urls, holderName, phone, eventName, when, compact, hideView }: Props) {
+export function ShareInvitation({ urls, holderName, phone, eventName, when, compact }: Props) {
   const [copied, setCopied] = useState(false)
   const canShare = useCanShare()
   const message = invitationMessage({ holderName, eventName, when, urls })
@@ -59,7 +57,7 @@ export function ShareInvitation({ urls, holderName, phone, eventName, when, comp
           {copied ? '¡Copiado!' : urls.length > 1 ? 'Copiar links' : 'Copiar link'}
         </button>
       )}
-      {urls.length === 1 && !hideView && (
+      {urls.length === 1 && (
         <a href={urls[0]} target="_blank" rel="noopener noreferrer" className={`btn btn-ghost ${size}`}>
           Ver QR
         </a>

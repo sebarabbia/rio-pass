@@ -38,6 +38,12 @@ export function invitationMessage({ holderName, eventName, when, urls }: { holde
   ].join('\n')
 }
 
+/** El aviso que manda un organizador. No lleva el QR: es la entrada de esa persona, y le llega solo a ella. */
+export function courtesyNotice({ name, count, eventName, when, email, origin }: { name: string; count: number; eventName: string; when: string; email: string | null; origin: string }) {
+  const first = name.trim().split(/\s+/)[0]
+  return `¡Hola ${first}! Tenés ${count === 1 ? 'un QR' : `${count} QR`} sin cargo para ${eventName} (${when}) en Rio. ${count === 1 ? 'Está' : 'Están'} en tu mail${email ? ` (${email})` : ''} y en tu cuenta: ${origin}/cuenta`
+}
+
 export function whatsappLink(phone: string | null | undefined, text: string) {
   const number = whatsappNumber(phone)
   return `https://wa.me/${number ?? ''}?text=${encodeURIComponent(text)}`

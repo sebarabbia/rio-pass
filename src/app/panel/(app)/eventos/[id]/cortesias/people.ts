@@ -1,4 +1,5 @@
 import 'server-only'
+import { toLocalInputs } from '@/lib/format'
 import type { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/lib/database.types'
 
@@ -7,17 +8,19 @@ type BoardRow = Database['public']['Functions']['event_rrpp_board']['Returns'][n
 
 const PAGE = 1000 // la base devuelve hasta 1000 filas por pedido
 
-/** Los QR sin cargo que se mandaron para la fecha: cortesías, y los de los RRPP (el suyo y los de invitar). */
-export async function getSentTickets(supabase: Supabase, eventId: string) {
+/**
+ * Los QR sin cargo de la fecha: cortesías y los de los RRPP (el suyo y los de invitar).
+ * Sin el código: el QR es la entrada de esa persona y el panel no lo muestra.
+ */
+export async function getFreeTickets(supabase: Supabase, eventId: string) {
   const load = (from: number) =>
     supabase
       .from('tickets')
       .select(
-        'id, code, holder_name, holder_email, holder_phone, status, kind, user_id, rrpp_id, created_at, ticket_types(name), issuer:profiles!tickets_issued_by_fkey(id, full_name), rrpp:profiles!tickets_rrpp_id_fkey(full_name, email, phone)',
+        'id, holder_name, holder_email, holder_phone, status, kind, user_id, rrpp_id, created_at, ticket_types(name), issuer:profiles!tickets_issued_by_fkey(full_name)',
       )
       .eq('event_id', eventId)
       .in('kind', ['invitacion', 'rrpp'])
-      .neq('status', 'anulado')
       .order('created_at', { ascending: false })
       .order('id')
       .range(from, from + PAGE - 1)
@@ -31,101 +34,100 @@ export async function getSentTickets(supabase: Supabase, eventId: string) {
   }
 }
 
-type Ticket = Awaited<ReturnType<typeof getSentTickets>>['tickets'][number]
+type Ticket = Awaited<ReturnType<typeof getFreeTickets>>['tickets'][number]
 
-/** cortesia = del panel · suyo = para que entre el RRPP · libre = del RRPP, sin transferir · invitado = ya lo transfirió. */
-export type Qr = {
+/** suyo = para que entre el RRPP · libre = sin transferir · invitado = ya lo transfirió. */
+export type RrppQr = { id: string; type: 'suyo' | 'libre' | 'invitado'; name: string; email: string | null; used: boolean }
+
+export type Rrpp = {
   id: string
-  code: string
-  type: 'cortesia' | 'suyo' | 'libre' | 'invitado'
   name: string
   email: string | null
-  sector: string | null
-  used: boolean
+  phone: string | null
+  managerId: string | null
+  manager: string | null
+  enabled: boolean
+  quota: number
+  issued: number
+  passed: number
+  used: number
+  qrs: RrppQr[]
 }
 
-export type Person = {
+export function getRrpps(board: BoardRow[], tickets: Ticket[], baseQuota: number): Rrpp[] {
+  const qrs = new Map<string, RrppQr[]>()
+  for (const t of tickets) {
+    if (!t.rrpp_id || t.status === 'anulado') continue
+    const type = t.kind === 'rrpp' ? 'suyo' : t.user_id === t.rrpp_id ? 'libre' : 'invitado'
+    const list = qrs.get(t.rrpp_id) ?? []
+    list.push({ id: t.id, type, name: t.holder_name || 'Invitado', email: t.holder_email, used: t.status === 'usado' })
+    qrs.set(t.rrpp_id, list)
+  }
+  const order = { suyo: 0, invitado: 1, libre: 2 }
+  return board.map((r) => ({
+    id: r.rrpp_id,
+    name: r.full_name || 'Sin nombre',
+    email: r.email,
+    phone: r.phone,
+    managerId: r.manager_id,
+    manager: r.manager_name,
+    enabled: r.enabled,
+    quota: baseQuota + r.extra,
+    issued: r.issued,
+    passed: r.passed,
+    used: r.used,
+    qrs: (qrs.get(r.rrpp_id) ?? []).sort((a, b) => order[a.type] - order[b.type]),
+  }))
+}
+
+/** Un envío de cortesías: los QR que se mandaron juntos a una persona. */
+export type Courtesy = {
   key: string
   name: string
   email: string | null
   phone: string | null
-  /** Solo si es RRPP. `active`: sigue siendo RRPP, se le pueden entregar QR. */
-  rrpp: { id: string; active: boolean; enabled: boolean; quota: number; issued: number; passed: number; managerId: string | null; manager: string | null } | null
-  /** Quiénes le mandaron cortesías. */
-  issuers: { id: string; name: string }[]
-  qrs: Qr[]
+  isRrpp: boolean
+  sector: string | null
+  issuer: string | null
+  /** "29/12 14:10" */
+  at: string
+  /** Los que todavía se pueden anular. */
+  valid: string[]
   used: number
-  /** Último envío. */
-  last: string
+  voided: number
 }
 
-function toQr(t: Ticket): Qr {
-  return {
-    id: t.id,
-    code: t.code,
-    type: t.kind === 'rrpp' ? 'suyo' : !t.rrpp_id ? 'cortesia' : t.user_id === t.rrpp_id ? 'libre' : 'invitado',
-    name: t.holder_name || 'Invitado',
-    email: t.holder_email,
-    sector: t.ticket_types?.name ?? null,
-    used: t.status === 'usado',
-  }
-}
-
-/** Una fila por persona: todos los RRPP (tengan QR o no) y todos los que recibieron cortesías. */
-export function groupPeople(tickets: Ticket[], board: BoardRow[], baseQuota: number): Person[] {
-  const people = new Map<string, Person>()
-  const rrppByEmail = new Map<string, string>()
-
-  for (const r of board) {
-    people.set(r.rrpp_id, {
-      key: r.rrpp_id,
-      name: r.full_name || 'Sin nombre',
-      email: r.email,
-      phone: r.phone,
-      rrpp: { id: r.rrpp_id, active: true, enabled: r.enabled, quota: baseQuota + r.extra, issued: 0, passed: 0, managerId: r.manager_id, manager: r.manager_name },
-      issuers: [],
-      qrs: [],
-      used: 0,
-      last: '',
-    })
-    if (r.email) rrppByEmail.set(r.email.toLowerCase(), r.rrpp_id)
-  }
-
+/** Historial de cortesías, de la última a la primera. Las anuladas también quedan. */
+export function getCourtesies(tickets: Ticket[], board: BoardRow[]): Courtesy[] {
+  const ids = new Set(board.map((r) => r.rrpp_id))
+  const emails = new Set(board.flatMap((r) => (r.email ? [r.email.toLowerCase()] : [])))
+  const sends = new Map<string, Courtesy>()
   for (const t of tickets) {
-    const email = t.holder_email?.toLowerCase()
-    // Una cortesía mandada a un RRPP va en la fila de ese RRPP.
-    const key = t.rrpp_id ?? (t.user_id && people.get(t.user_id)?.rrpp ? t.user_id : ((email && rrppByEmail.get(email)) ?? email ?? t.id))
-    let person = people.get(key)
-    if (!person) {
-      person = {
+    if (t.kind !== 'invitacion' || t.rrpp_id) continue
+    const email = t.holder_email?.toLowerCase() ?? null
+    // Los que se mandan juntos se crean en el mismo instante.
+    const key = [t.created_at, email ?? t.holder_name, t.ticket_types?.name].join('|')
+    let send = sends.get(key)
+    if (!send) {
+      const { date, time } = toLocalInputs(t.created_at)
+      send = {
         key,
-        name: (t.rrpp_id ? t.rrpp?.full_name : t.holder_name) || 'Sin nombre',
-        email: t.rrpp_id ? (t.rrpp?.email ?? null) : t.holder_email,
-        phone: t.rrpp_id ? (t.rrpp?.phone ?? null) : t.holder_phone,
-        // Dejó de ser RRPP, pero sus QR siguen valiendo.
-        rrpp: t.rrpp_id ? { id: t.rrpp_id, active: false, enabled: false, quota: 0, issued: 0, passed: 0, managerId: null, manager: null } : null,
-        issuers: [],
-        qrs: [],
+        name: t.holder_name || 'Sin nombre',
+        email: t.holder_email,
+        phone: t.holder_phone,
+        isRrpp: (t.user_id !== null && ids.has(t.user_id)) || (email !== null && emails.has(email)),
+        sector: t.ticket_types?.name ?? null,
+        issuer: t.issuer?.full_name || null,
+        at: `${date.slice(8)}/${date.slice(5, 7)} ${time}`,
+        valid: [],
         used: 0,
-        last: '',
+        voided: 0,
       }
-      people.set(key, person)
+      sends.set(key, send)
     }
-    const qr = toQr(t)
-    person.qrs.push(qr)
-    if (qr.used) person.used++
-    if (t.created_at > person.last) person.last = t.created_at
-    if (t.rrpp_id) {
-      person.rrpp!.issued++
-      if (qr.type === 'invitado') person.rrpp!.passed++
-    } else {
-      person.phone ??= t.holder_phone
-      const issuer = t.issuer
-      if (issuer && !person.issuers.some((i) => i.id === issuer.id)) person.issuers.push({ id: issuer.id, name: issuer.full_name || 'Sin nombre' })
-    }
+    if (t.status === 'valido') send.valid.push(t.id)
+    else if (t.status === 'usado') send.used++
+    else send.voided++
   }
-
-  const order = { suyo: 0, invitado: 1, libre: 2, cortesia: 3 }
-  for (const p of people.values()) p.qrs.sort((a, b) => order[a.type] - order[b.type])
-  return [...people.values()]
+  return [...sends.values()]
 }
