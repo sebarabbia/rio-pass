@@ -3,9 +3,8 @@
 import { useActionState, useEffect, useRef } from 'react'
 import { issueInvitation, type InvitationFormState } from '@/actions/invitations'
 import { GuestNameInput, type GuestSuggestion } from '@/components/GuestNameInput'
-import { ShareInvitation } from '@/components/ShareInvitation'
 import { SubmitButton } from '@/components/SubmitButton'
-import { defaultTicketType, MAX_INVITATIONS } from '@/lib/share'
+import { courtesyNotice, defaultTicketType, MAX_INVITATIONS, whatsappLink } from '@/lib/share'
 
 type Props = {
   eventId: string
@@ -13,11 +12,13 @@ type Props = {
   when: string
   origin: string
   sectors: { id: string; name: string }[]
-  /** A quiénes sugerir al escribir el nombre (los RRPP). Solo desde el panel: un RRPP no tiene que recibir los datos de los demás. */
+  /** A quiénes sugerir al escribir el nombre. Solo desde el panel: nadie más tiene que recibir los datos de otros. */
   people?: GuestSuggestion[]
+  /** Busca entre los que no entraron en `people`. */
+  search?: (text: string) => Promise<GuestSuggestion[]>
 }
 
-export function InvitationForm({ eventId, eventName, when, origin, sectors, people }: Props) {
+export function InvitationForm({ eventId, eventName, when, origin, sectors, people, search }: Props) {
   const [state, formAction] = useActionState<InvitationFormState, FormData>(issueInvitation, {})
   const successRef = useRef<HTMLDivElement>(null)
 
@@ -35,15 +36,18 @@ export function InvitationForm({ eventId, eventName, when, origin, sectors, peop
     <div className="stack">
       {created && (
         <div className="card success-card" role="status" ref={successRef} tabIndex={-1}>
-          <p className="card-title">{created.codes.length > 1 ? `${created.codes.length} QR listos` : 'Invitación lista'} para {created.holderName}</p>
-          <p className="muted">Le llega por mail a {created.email}. También le podés mandar {created.codes.length > 1 ? 'los links' : 'el link'} por acá.</p>
-          <ShareInvitation
-            urls={created.codes.map((code) => `${origin}/qr/${code}`)}
-            holderName={created.holderName}
-            phone={created.phone}
-            eventName={eventName}
-            when={when}
-          />
+          <p className="card-title">{created.count > 1 ? `${created.count} QR listos` : 'Invitación lista'} para {created.holderName}</p>
+          <p className="muted">{created.count > 1 ? 'Le llegan' : 'Le llega'} por mail a {created.email}.</p>
+          <div className="share-actions">
+            <a
+              href={whatsappLink(created.phone, courtesyNotice({ name: created.holderName, count: created.count, eventName, when, email: created.email, origin }))}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-primary"
+            >
+              Avisarle por WhatsApp
+            </a>
+          </div>
         </div>
       )}
 
@@ -53,7 +57,7 @@ export function InvitationForm({ eventId, eventName, when, origin, sectors, peop
         <div className="field">
           <label htmlFor="inv-name">Nombre del invitado</label>
           {people?.length ? (
-            <GuestNameInput id="inv-name" className="input" maxLength={80} defaultValue={state.fields?.name} people={people} />
+            <GuestNameInput id="inv-name" className="input" maxLength={80} defaultValue={state.fields?.name} people={people} search={search} />
           ) : (
             <input id="inv-name" name="name" className="input" autoComplete="off" autoCapitalize="words" maxLength={80} defaultValue={state.fields?.name} required />
           )}
@@ -64,7 +68,7 @@ export function InvitationForm({ eventId, eventName, when, origin, sectors, peop
         </div>
         <div className="field">
           <label htmlFor="inv-phone">
-            Celular <span className="optional">(para mandarlo por WhatsApp)</span>
+            Celular <span className="optional">(para avisarle por WhatsApp)</span>
           </label>
           <input id="inv-phone" name="phone" type="tel" inputMode="tel" className="input" placeholder="343 456 7890" maxLength={30} defaultValue={state.fields?.phone} />
         </div>
@@ -102,7 +106,7 @@ export function InvitationForm({ eventId, eventName, when, origin, sectors, peop
           />
         </div>
         {state.error && <p className="form-error" role="alert">{state.error}</p>}
-        {/* Con una recién hecha, lo que toca es mandarla: el botón lleno es el de WhatsApp. */}
+        {/* Con una recién hecha, lo que toca es avisarle: el botón lleno es el de WhatsApp. */}
         <SubmitButton className={`btn ${created ? 'btn-secondary' : 'btn-primary'} btn-block`} pendingText="Generando…">Generar invitación</SubmitButton>
       </form>
     </div>
