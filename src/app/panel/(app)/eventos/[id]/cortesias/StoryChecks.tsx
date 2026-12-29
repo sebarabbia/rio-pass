@@ -1,6 +1,7 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { RewardModal } from '@/components/RewardModal'
 import { toast } from '@/components/Toast'
 import { createClient } from '@/lib/supabase/client'
 
@@ -13,7 +14,10 @@ const TIMEOUT_MS = 12_000
 
 const keyOf = (rrppId: string, story: Story) => `${rrppId}:${story}`
 
-type Board = { marks: ReadonlySet<string>; ids: string[]; toggle: (rrppId: string, story: Story) => void }
+/** El cambio que espera confirmación. */
+type Ask = { rrppId: string; name: string; story: Story; done: boolean }
+
+type Board = { marks: ReadonlySet<string>; ids: string[]; ask: (change: Ask) => void }
 const BoardContext = createContext<Board | null>(null)
 
 function useBoard() {
@@ -35,11 +39,13 @@ type Props = {
 }
 
 /**
- * Control de historias de la fecha. Cada toque se ve al instante y se guarda solo, sin recargar la
- * tabla (se marcan muchos seguidos). Como lo usan varios organizadores a la vez, trae cada tanto lo
+ * Control de historias de la fecha. Cada toque pide confirmación, para que un descuido no ponga ni saque
+ * una historia; al confirmar se ve al instante y se guarda sin recargar la tabla. Como lo usan varios organizadores a la vez, trae cada tanto lo
  * que marcaron los demás.
  */
 export function StoryBoard({ eventId, ids, initial, children }: Props) {
+  const [asking, setAsking] = useState<Ask | null>(null)
+  const titleId = useId()
   const [marks, setMarks] = useState<ReadonlySet<string>>(() => new Set(initial))
   const supabase = useMemo(() => createClient(), [])
   const cells = useRef(new Map<string, Cell>())
@@ -61,17 +67,17 @@ export function StoryBoard({ eventId, ids, initial, children }: Props) {
     [show],
   )
 
-  const toggle = useCallback(
-    async (rrppId: string, story: Story) => {
+  const save = useCallback(
+    async ({ rrppId, story, done: want }: Ask) => {
       const key = keyOf(rrppId, story)
       const now = shown.current.has(key)
       const cell = cells.current.get(key) ?? { saved: now, want: now, saving: false, at: 0 }
       cells.current.set(key, cell)
       if (!cell.saving) cell.saved = now
-      cell.want = !now
+      cell.want = want
       cell.at = ++clock.current
       paint(key, cell.want)
-      // Un pedido a la vez por casilla: con toques seguidos vale el último.
+      // Un pedido a la vez por casilla: con cambios seguidos vale el último.
       if (cell.saving) return
       cell.saving = true
       while (cell.saved !== cell.want) {
@@ -123,8 +129,31 @@ export function StoryBoard({ eventId, ids, initial, children }: Props) {
     }
   }, [eventId, show, supabase])
 
-  const board = useMemo(() => ({ marks, ids, toggle }), [marks, ids, toggle])
-  return <BoardContext value={board}>{children}</BoardContext>
+  const board = useMemo(() => ({ marks, ids, ask: setAsking }), [marks, ids])
+  return (
+    <BoardContext value={board}>
+      {children}
+      {asking && (
+        <RewardModal titleId={titleId} className="pn-dialog" onClose={() => setAsking(null)}>
+          <div className="fe-deliver">
+            <h2 id={titleId} className="pn-dialog-title" tabIndex={-1} autoFocus>
+              {asking.done ? '¿Marcar' : '¿Sacar'} la {LABEL[asking.story].toLowerCase()} de {asking.name}?
+            </h2>
+            <button
+              type="button"
+              className={`pn-btn is-block${asking.done ? '' : ' is-danger'}`}
+              onClick={() => {
+                void save(asking)
+                setAsking(null)
+              }}
+            >
+              {asking.done ? 'Sí, la subió' : 'Sí, sacarla'}
+            </button>
+          </div>
+        </RewardModal>
+      )}
+    </BoardContext>
+  )
 }
 
 /** Encabezado de la columna: cuántos de los que se ven subieron cada historia. */
@@ -146,14 +175,14 @@ export function StoryCounts() {
 
 /** Los dos botoncitos de un RRPP. */
 export function StoryChecks({ rrppId, name }: { rrppId: string; name: string }) {
-  const { marks, toggle } = useBoard()
+  const { marks, ask } = useBoard()
   return (
     <span className="fe-story-pair">
       {STORIES.map((story) => {
         const done = marks.has(keyOf(rrppId, story))
         const label = `${LABEL[story]} de ${name}: ${done ? 'subida' : 'sin subir'}`
         return (
-          <button key={story} type="button" className="fe-story" aria-pressed={done} aria-label={label} title={label} onClick={() => toggle(rrppId, story)}>
+          <button key={story} type="button" className="fe-story" aria-pressed={done} aria-label={label} title={label} onClick={() => ask({ rrppId, name, story, done: !done })}>
             <span>{story}</span>
           </button>
         )
