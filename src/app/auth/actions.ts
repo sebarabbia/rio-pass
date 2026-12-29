@@ -91,6 +91,16 @@ export async function confirmSignup(_prev: AuthFormState, formData: FormData): P
   redirect(next, RedirectType.replace)
 }
 
+/** El botón del mail de registro (ver /confirmar). Si el link ya se usó o venció, vuelve a ingresar con el aviso. */
+export async function confirmLink(formData: FormData): Promise<void> {
+  const next = safeNext(formData.get('next'))
+  const tokenHash = String(formData.get('token_hash') ?? '')
+  const supabase = await createClient()
+  const ok = tokenHash !== '' && !(await supabase.auth.verifyOtp({ type: 'signup', token_hash: tokenHash })).error
+  if (ok) redirect(next, RedirectType.replace)
+  redirect(`/ingresar?error=link${next === '/cuenta' ? '' : `&next=${encodeURIComponent(next)}`}`, RedirectType.replace)
+}
+
 /** Manda otro código. Responde lo mismo exista o no esa cuenta. */
 export async function resendSignupCode(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const next = safeNext(formData.get('next'))
