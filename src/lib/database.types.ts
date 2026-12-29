@@ -1781,6 +1781,16 @@ export type Database = {
           pos: number
         }[]
       }
+      rrpp_guests: {
+        Args: { _event_id: string }
+        Returns: {
+          holder_email: string | null
+          holder_name: string | null
+          id: string
+          status: Database["public"]["Enums"]["ticket_status"]
+          used_at: string | null
+        }[]
+      }
       rrpp_event_status: {
         Args: Record<PropertyKey, never>
         Returns: {

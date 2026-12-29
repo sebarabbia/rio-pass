@@ -7,7 +7,7 @@ import { getCurrentUser, hasRole } from '@/lib/auth'
 import { InviteBox } from '@/components/InviteBox'
 import { KeepOffline } from '@/components/KeepOffline'
 import { upcomingSince } from '@/lib/events'
-import { formatLongWhen, formatShortNight, formatShortWhen, formatTime } from '@/lib/format'
+import { formatLongWhen, formatShortNight, formatTime } from '@/lib/format'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createPublicClient } from '@/lib/supabase/public'
@@ -112,7 +112,7 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
 
       {/* Se muestra ya lo de todos: si es de un RRPP, se cambia por lo suyo apenas se sabe. */}
       <Suspense fallback={<TicketFooter valid={valid} slug={ticket.event_slug} />}>
-        <OwnerFooter code={code} kind={ticket.kind} valid={valid} slug={ticket.event_slug} eventName={ticket.event_name} startsAt={ticket.event_starts_at} origin={origin} />
+        <OwnerFooter code={code} kind={ticket.kind} valid={valid} slug={ticket.event_slug} startsAt={ticket.event_starts_at} />
       </Suspense>
       {ticket.kind === 'invitacion' && (
         <Suspense fallback={null}>
@@ -160,7 +160,7 @@ async function Holder({ code, kind, name }: { code: string; kind: TicketKind; na
   return (await getRrppTicket(code, kind))?.spare ? 'Para un invitado' : name
 }
 
-async function OwnerFooter({ code, kind, valid, slug, eventName, startsAt, origin }: { code: string; kind: TicketKind; valid: boolean; slug: string; eventName: string; startsAt: string; origin: string }) {
+async function OwnerFooter({ code, kind, valid, slug, startsAt }: { code: string; kind: TicketKind; valid: boolean; slug: string; startsAt: string }) {
   const own = await getRrppTicket(code, kind)
   if (!own) return <TicketFooter valid={valid} slug={slug} />
   const back = `/rrpp/${own.eventId}`
@@ -170,7 +170,7 @@ async function OwnerFooter({ code, kind, valid, slug, eventName, startsAt, origi
     return (
       <TicketFooter valid={valid} slug={slug} back={back}>
         {spares.length > 0 && (
-          <InviteBox eventId={own.eventId} eventName={eventName} when={formatShortWhen(startsAt)} origin={origin} spares={spares} isTest={own.isTest} expanded />
+          <InviteBox eventId={own.eventId} spares={spares} isTest={own.isTest} expanded />
         )}
       </TicketFooter>
     )

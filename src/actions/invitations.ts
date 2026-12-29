@@ -127,9 +127,9 @@ export async function voidInvitations(formData: FormData): Promise<{ error?: str
   if (reason) return { error: done > 0 ? `Se anularon ${done} de ${ids.length}. ${reason}` : reason }
 }
 
-export type InviteResult = { error: string } | { name: string; code: string | null }
+export type InviteResult = { error: string } | { name: string }
 
-/** El RRPP transfiere uno de los suyos. Devuelve el código nuevo, para mandarlo por WhatsApp en el momento. */
+/** El RRPP transfiere uno de los suyos. Desde ahí es del invitado: le llega por mail y lo ve en su cuenta. */
 export async function transferInvitation(eventId: string, ticketId: string, rawName: string, rawEmail: string): Promise<InviteResult> {
   if (!(await getCurrentUser())) return { error: salesErrorMessage('sin_sesion') }
   const name = String(rawName).trim().replace(/\s+/g, ' ').slice(0, 80)
@@ -145,7 +145,6 @@ export async function transferInvitation(eventId: string, ticketId: string, rawN
     revalidateInvitationPages(eventId)
     return { error: result.error === 'mp_error' ? 'No pudimos confirmar si se transfirió. Fijate si ya aparece en tus invitados.' : salesErrorMessage(result.error) }
   }
-  const { data } = await supabase.from('tickets').select('code').eq('id', ticketId).maybeSingle()
   revalidateInvitationPages(eventId)
-  return { name, code: data?.code ?? null }
+  return { name }
 }
