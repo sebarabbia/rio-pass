@@ -11,7 +11,6 @@ import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
 import { CourtesyHistory } from './CourtesyHistory'
-import { DeliverQrs } from './DeliverQrs'
 import { findGuests } from './find-guests'
 import { searchGuests } from './guests'
 import { getCourtesies, getFreeTickets, getRrpps, type Rrpp } from './people'
@@ -88,7 +87,6 @@ async function Courtesies({ params, searchParams }: Props) {
   const rows = seen.filter(
     (r) => inState(r, state) && (!q || [r.name, r.email, r.phone, ...r.qrs.flatMap((qr) => [qr.name, qr.email])].some((v) => v?.toLowerCase().includes(q))),
   )
-  const pending = rows.filter((r) => !r.enabled)
   const marked = all.flatMap((r) => [...(r.story_1 ? [`${r.rrpp_id}:1`] : []), ...(r.story_2 ? [`${r.rrpp_id}:2`] : [])])
   const capUsed = free.tickets.filter((t) => t.rrpp_id && t.status !== 'anulado').length + (redeemed ?? 0)
   const cap = event.rrpp_total_cap
@@ -130,11 +128,6 @@ async function Courtesies({ params, searchParams }: Props) {
               </li>
             ))}
           </ul>
-          {pending.length > 0 && (
-            <DeliverQrs eventId={event.id} ids={pending.map((r) => r.id)} name={pending[0].name} initial={defaultQuantity} className="pn-btn is-secondary is-sm">
-              {pending.length === 1 ? 'Entregar QRs al que falta' : `Entregar QRs a los ${pending.length} que faltan`}
-            </DeliverQrs>
-          )}
         </div>
 
         <Form action={base} className="fe-filters" role="search" aria-label="Buscar RRPP" scroll={false}>
