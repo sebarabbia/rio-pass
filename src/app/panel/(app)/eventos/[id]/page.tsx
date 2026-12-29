@@ -106,7 +106,7 @@ function Hero({ dash, base }: DashBase) {
           <div className="pn-actions">
             <Link href={`${base}/entradas`} className="pn-btn is-sm">Poner entradas a la venta</Link>
             <Link href={`${base}/cortesias`} className="pn-btn is-secondary is-sm">Enviar cortesías</Link>
-            <Link href={`${base}/cortesias?estado=rrpp`} className="pn-btn is-secondary is-sm">Sumar RRPP</Link>
+            <Link href={`${base}/cortesias#rrpp`} className="pn-btn is-secondary is-sm">Sumar RRPP</Link>
           </div>
         </div>
       ) : (
@@ -368,7 +368,7 @@ function TopRrpp({ dash, base }: DashBase) {
           )}
         </div>
         {rows.length > 0 && (
-          <Link href={`${base}/cortesias?estado=rrpp`} className="pn-link pn-small">
+          <Link href={`${base}/cortesias#rrpp`} className="pn-link pn-small">
             Ver todos los RRPP
           </Link>
         )}
@@ -376,7 +376,7 @@ function TopRrpp({ dash, base }: DashBase) {
       {rows.length === 0 ? (
         <div className="pn-empty">
           <p>Los RRPP todavía no invitaron a nadie.</p>
-          <Link href={`${base}/cortesias?estado=rrpp`} className="pn-btn is-secondary is-sm">
+          <Link href={`${base}/cortesias#rrpp`} className="pn-btn is-secondary is-sm">
             Ver los RRPP de la fecha
           </Link>
         </div>

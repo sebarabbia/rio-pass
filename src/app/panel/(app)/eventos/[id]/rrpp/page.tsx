@@ -14,5 +14,5 @@ export default function OldRrppPage(props: Props) {
 
 async function Go({ params }: Props): Promise<null> {
   const { id } = await params
-  redirect(`/panel/eventos/${encodeURIComponent(id)}/cortesias?estado=rrpp`)
+  redirect(`/panel/eventos/${encodeURIComponent(id)}/cortesias#rrpp`)
 }

@@ -249,8 +249,22 @@
 .pn .fe-counts a[aria-current='true'] { border-color: var(--pn-slate); background: var(--pn-slate); color: #fff; }
 .pn .fe-counts .pn-num { font-weight: 500; }
 
-/* ---------------------------------------------------------------- Cortesías (RRPP): la lista */
-/* Una fila por persona; «Ver QR» abre abajo un renglón por cada uno. */
+/* ---------------------------------------------------------------- Cortesías (RRPP) */
+/* El formulario y, a la derecha, las últimas cortesías. Expandido, el historial pasa abajo a todo el ancho. */
+.pn .fe-top { display: grid; gap: 24px; }
+@media (min-width: 1100px) {
+  .pn .fe-top:not(:has(.fe-history.is-open)) { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+}
+.pn .fe-history { align-content: start; }
+.pn .fe-moves { margin: 0; padding: 0; list-style: none; }
+.pn .fe-moves li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 11px 20px; }
+.pn .fe-moves li + li { border-top: 1px solid var(--pn-line-soft); }
+.pn .fe-move-who { min-width: 0; }
+.pn .fe-move-at { flex: none; color: var(--pn-gray); font-size: 0.8125rem; }
+.pn .fe-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+
+/* ---------------------------------------------------------------- La lista de RRPP */
+/* «Detalle» abre abajo un renglón por cada uno. */
 .pn .fe-people tr.fe-open > td { border-bottom-color: transparent; }
 .pn .fe-people .fe-detail-row > td { padding-top: 0; white-space: normal; }
 .pn .fe-people .fe-detail-row:hover > td { background: none; }
@@ -259,23 +273,20 @@
 .pn .fe-qrs li + li { border-top: 1px solid var(--pn-line); }
 .pn .fe-qr-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pn .fe-qrs .pn-chip:not(.is-ok) { background: var(--pn-paper); }
-.pn .fe-qr-actions { display: flex; flex: 0 0 150px; justify-content: flex-end; gap: 4px; }
+.pn .fe-qr-actions { display: flex; flex: 0 0 80px; justify-content: flex-end; gap: 4px; }
 @media (min-width: 720px) and (max-width: 1400px) {
-  .pn .fe-people:has(.fe-row-actions .share-actions, .fe-control) :is(th, td):not(:first-child, .fe-control) { padding-inline: 8px; }
-  .pn .fe-people .fe-row-actions .pn-btn.is-ghost { padding-inline: 8px; }
+  .pn .fe-people:is(:has(.fe-control), .fe-history *) :is(th, td):not(:first-child, .fe-control) { padding-inline: 8px; }
+  .pn .fe-people .fe-row-actions .pn-btn:is(.is-ghost, .is-danger) { padding-inline: 8px; }
 }
 .pn .fe-qrs-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; }
 .pn .fe-qrs-foot > form { margin-left: auto; }
-@media (min-width: 1200px) {
-  .pn .fe-inv .fe-row-actions .share-actions { flex-wrap: nowrap; }
-}
 @media (max-width: 719px) {
   .pn .fe-people.is-stack tr.fe-open { border-bottom: 0; }
   .pn .fe-people.is-stack .fe-detail-row > td { flex: 1 0 100%; min-width: 0; }
   .pn .fe-people.is-stack .fe-detail-row > td::before { content: none; }
   .pn .fe-qrs li { flex-wrap: wrap; gap: 4px 10px; padding: 10px 0; }
   .pn .fe-qr-name { flex: 1 0 60%; }
-  .pn .fe-qr-actions { flex: 1 0 100%; justify-content: space-between; margin-left: -12px; }
+  .pn .fe-qr-actions { flex: 1 0 100%; justify-content: flex-start; margin-left: -12px; }
   .pn .fe-qr-actions:empty { display: none; }
 }
 
@@ -336,9 +347,9 @@
 /* Formulario: el título "Nueva invitación" repite el del panel. */
 .pn .fe-send .form-card { display: grid; gap: 16px; }
 @media (min-width: 960px) {
-  .pn .fe-send .form-card { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
+  .pn .fe-send .form-card { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
   .pn .fe-send .form-card :is(.field .input, .btn) { height: 44px; }
-  .pn .fe-send .form-card > .form-error { grid-column: 1 / -1; order: 1; }
+  .pn .fe-send .form-card > :is(.field:first-of-type, .form-error, .btn) { grid-column: 1 / -1; }
 }
 .pn .fe-send .form-card > .card-title { display: none; }
 .pn .fe-inv .field { display: grid; gap: 6px; min-width: 0; }
@@ -375,7 +386,7 @@
 .pn .guest-combo li:hover { background: var(--pn-hover); }
 .pn .guest-combo li[aria-selected='true'] { background: var(--pn-line-soft); box-shadow: inset 0 0 0 1px var(--pn-slate); }
 .pn .guest-combo li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pn .guest-combo li > span:first-child { font-weight: 600; }
+.pn .guest-combo li > span:first-child { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
 .pn .guest-combo li > span:last-child { color: var(--pn-gray); font-size: 0.8125rem; }
 .pn .guest-combo-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
