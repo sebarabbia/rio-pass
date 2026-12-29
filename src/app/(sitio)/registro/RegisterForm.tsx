@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { signup, type AuthFormState } from '@/app/auth/actions'
+import { confirmSignup, resendSignupCode, signup, type AuthFormState } from '@/app/auth/actions'
 import { AuthSwitchLink } from '@/components/AuthSwitchLink'
 import { PasswordInput } from '@/components/PasswordInput'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -30,14 +30,7 @@ export function RegisterForm() {
       </p>
     )
 
-  if (state.message) {
-    return (
-      <div className="card form-card" role="status">
-        <p className="card-title">Revisá tu mail</p>
-        <p>{state.message}</p>
-      </div>
-    )
-  }
+  if (state.confirmEmail) return <CodeForm email={state.confirmEmail} next={next} />
 
   return (
     <form ref={formRef} action={formAction} className="card form-card" noValidate>
@@ -98,5 +91,47 @@ export function RegisterForm() {
       {state.error && !state.field && <p className="form-error" role="alert">{state.error}</p>}
       <SubmitButton pendingText="Creando cuenta…">Crear cuenta</SubmitButton>
     </form>
+  )
+}
+
+/** Segundo paso, solo al crear la cuenta: el código que llegó por mail. */
+function CodeForm({ email, next }: { email: string; next: string }) {
+  const [state, formAction] = useActionState<AuthFormState, FormData>(confirmSignup, {})
+  const [again, resendAction] = useActionState<AuthFormState, FormData>(resendSignupCode, {})
+  // Se muestra lo último que pasó: el error del código o el aviso del reenvío.
+  const error = state.error ?? again.error
+
+  return (
+    <div className="card form-card">
+      <form action={formAction} className="form-card" noValidate>
+        <input type="hidden" name="next" value={next} />
+        <input type="hidden" name="email" value={email} />
+        <p className="card-title">Revisá tu mail</p>
+        <div className="field">
+          <label htmlFor="code">Código que te mandamos a {email}</label>
+          <input
+            id="code"
+            name="code"
+            className="input"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]*"
+            maxLength={8}
+            autoFocus
+            required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'code-error' : undefined}
+          />
+          {error && <p id="code-error" className="form-error" role="alert">{error}</p>}
+          {!error && again.message && <p className="hint" role="status">{again.message}</p>}
+        </div>
+        <SubmitButton pendingText="Confirmando…">Confirmar</SubmitButton>
+      </form>
+      <form action={resendAction}>
+        <input type="hidden" name="next" value={next} />
+        <input type="hidden" name="email" value={email} />
+        <SubmitButton pendingText="Enviando…" className="btn btn-secondary btn-block">Mandame otro código</SubmitButton>
+      </form>
+    </div>
   )
 }

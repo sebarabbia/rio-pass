@@ -10,7 +10,6 @@ import { hasRole, requireUser } from '@/lib/auth'
 import { upcomingSince } from '@/lib/events'
 import { firstName, formatShortWhen, formatTime } from '@/lib/format'
 import { whatsappLink } from '@/lib/share'
-import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Mis QR' }
@@ -29,18 +28,20 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
   if (!hasRole(user, 'rrpp')) notFound()
 
   const supabase = await createClient()
-  const [{ data: event }, { data: statuses }, { data: tickets, error }, origin] = await Promise.all([
+  const [{ data: event }, { data: statuses }, { data: tickets, error }, { data: passed, error: passedError }] = await Promise.all([
     supabase.from('events').select('id, name, starts_at').eq('id', eventId).eq('status', 'publicado').eq('is_test', user.isTest).maybeSingle(),
     supabase.rpc('rrpp_event_status'),
-    // Todos los suyos: el propio, los que tiene para transferir y los que ya transfirió.
+    // Los que tiene: el propio y los que le quedan para transferir.
     supabase
       .from('tickets')
-      .select('id, user_id, code, holder_name, holder_email, holder_phone, status, used_at, kind')
+      .select('id, code, status, used_at, kind')
       .eq('event_id', eventId)
       .eq('rrpp_id', user.id)
+      .eq('user_id', user.id)
       .order('created_at')
       .order('id'),
-    getOrigin(),
+    // Los que transfirió ya son del invitado: se ve quién es y si entró, no el QR.
+    supabase.rpc('rrpp_guests', { _event_id: eventId }),
   ])
   if (!event) notFound()
 
@@ -49,23 +50,18 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
 
   const all = tickets ?? []
   const own = all.find((t) => t.kind === 'rrpp' && t.status !== 'anulado')
-  const isMine = (t: (typeof all)[number]) => t.user_id === user.id
-  const spares = all.filter((t) => t.kind === 'invitacion' && isMine(t) && t.status === 'valido').map(({ id, code }) => ({ id, code }))
+  const spares = all.filter((t) => t.kind === 'invitacion' && t.status === 'valido').map(({ id, code }) => ({ id, code }))
   // Los que transfirió, y los que alguien ya usó sin que los transfiriera (mandó una captura).
-  const guests: Guest[] = all
-    .filter((t) => t.kind !== 'rrpp' && (!isMine(t) || t.status === 'usado'))
-    .map((t) => ({
-      id: t.id, code: t.code, status: t.status, usedAt: t.used_at,
-      name: isMine(t) ? null : (t.holder_name ?? 'Invitado'), email: isMine(t) ? null : t.holder_email, phone: t.holder_phone,
-    }))
-    .reverse()
+  const guests: Guest[] = [
+    ...(passed ?? []).map((t) => ({ id: t.id, status: t.status, usedAt: t.used_at, name: t.holder_name ?? 'Invitado', email: t.holder_email })),
+    ...all.filter((t) => t.kind === 'invitacion' && t.status === 'usado').map((t) => ({ id: t.id, status: t.status, usedAt: t.used_at, name: null, email: null })),
+  ].reverse()
   const past = event.starts_at < upcomingSince()
   const enabled = !past && !!status?.enabled
   // Tuvo y se los sacaron: no es lo mismo que no haberlos recibido nunca.
-  const removed = !past && !enabled && all.length > 0
+  const removed = !past && !enabled && all.length + guests.length > 0
   const manager = status?.manager_name ?? null
   const hello = manager && `¡Hola ${firstName(manager)}! Soy ${user.fullName || 'RRPP de Rio'}.`
-  const share = { eventId: event.id, eventName: event.name, when, origin }
 
   return (
     <div className="page">
@@ -73,7 +69,7 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
       <p className="kicker">{when}</p>
       <h1 className="page-title"><EventName name={event.name} /></h1>
 
-      {error ? (
+      {error || passedError ? (
         <p className="form-error" role="alert">No se pudieron cargar tus QR. Recargá la página.</p>
       ) : (
         <>
@@ -87,7 +83,7 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
             </section>
           )}
           {enabled ? (
-            <InviteBox {...share} spares={spares} isTest={user.isTest} openId={typeof transferir === 'string' ? transferir : null} />
+            <InviteBox eventId={event.id} spares={spares} isTest={user.isTest} openId={typeof transferir === 'string' ? transferir : null} />
           ) : past ? (
             <div className="card notice"><p className="card-title">Esta fecha ya pasó</p></div>
           ) : (
@@ -108,7 +104,7 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
               )}
             </div>
           )}
-          {guests.length > 0 && <GuestList {...share} guests={guests} past={past} returns={enabled} />}
+          {guests.length > 0 && <GuestList guests={guests} past={past} />}
         </>
       )}
     </div>

@@ -4,15 +4,11 @@ import { useState, useTransition } from 'react'
 import { transferInvitation } from '@/actions/invitations'
 import { Link } from '@/components/Link'
 import { RewardModal, RewardModalTitle } from '@/components/RewardModal'
-import { ShareInvitation } from '@/components/ShareInvitation'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type Props = {
   eventId: string
-  eventName: string
-  when: string
-  origin: string
   /** Los que le quedan sin usar ni transferir, del más viejo al más nuevo. */
   spares: { id: string; code: string }[]
   /** Cuenta de prueba: no salen mails. */
@@ -26,10 +22,10 @@ type Props = {
 }
 
 /** Los QR que le quedan al RRPP para invitar: transferir uno (y mandarlo por WhatsApp ahí mismo) o verlos. */
-export function InviteBox({ eventId, eventName, when, origin, spares, isTest, openId, expanded = false, label }: Props) {
+export function InviteBox({ eventId, spares, isTest, openId, expanded = false, label }: Props) {
   const [ticketId, setTicketId] = useState<string | null>(() => spares.find((t) => t.id === openId)?.id ?? null)
   const [step, setStep] = useState<'datos' | 'confirmar'>('datos')
-  const [done, setDone] = useState<{ name: string; code: string | null } | null>(null)
+  const [done, setDone] = useState<{ name: string } | null>(null)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -105,18 +101,14 @@ export function InviteBox({ eventId, eventName, when, origin, spares, isTest, op
           {done ? (
             <>
               <RewardModalTitle key="listo" id="invitar-titulo">Listo, el QR es de {done.name}</RewardModalTitle>
-              <p className="rw-dialog-text">
-                {isTest ? 'Es una prueba: no le llega el mail.' : 'También le llega por mail.'} {done.code ? 'Mandáselo ahora:' : 'Mandáselo desde tus invitados.'}
-              </p>
-              {done.code && (
-                <ShareInvitation urls={[`${origin}/qr/${done.code}`]} holderName={done.name} phone={null} eventName={eventName} when={when} />
-              )}
+              <p className="rw-dialog-text">{isTest ? 'Es una prueba: no le llega el mail.' : 'Le llega por mail y lo ve en su cuenta.'}</p>
+              <button type="button" className="btn btn-primary btn-block" onClick={close}>Listo</button>
             </>
           ) : step === 'confirmar' ? (
             <>
               <RewardModalTitle key="confirmar" id="invitar-titulo">¿Se lo transferís a {name.trim()}?</RewardModalTitle>
               <p className="rw-dialog-text invite-mail">{email.trim()}</p>
-              <p className="rw-dialog-text">Si te equivocás, lo anulás y te vuelve.</p>
+              <p className="rw-dialog-text">Revisá el mail: una vez transferido, el QR es de esa persona.</p>
               {error && <p className="form-error" role="alert">{error}</p>}
               <button type="button" className="btn btn-primary btn-block" disabled={pending} onClick={send}>{pending ? 'Transfiriendo…' : 'Sí, transferir'}</button>
               <button type="button" className="btn btn-secondary btn-block" disabled={pending} onClick={() => { setError(null); setStep('datos') }}>Corregir</button>

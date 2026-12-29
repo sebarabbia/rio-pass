@@ -13,6 +13,8 @@ export type AuthFormState = {
   field?: 'email' | 'fullName' | 'phone' | 'password'
   /** Ese email ya tiene cuenta (por ejemplo, se la creó una invitación). */
   exists?: boolean
+  /** Falta el código que le llegó por mail a esta dirección. */
+  confirmEmail?: string
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -67,9 +69,45 @@ export async function signup(_prev: AuthFormState, formData: FormData): Promise<
   // Si el proyecto no exige confirmar el email, la sesión ya está abierta.
   if (data.session) redirect(next, RedirectType.replace)
 
-  return {
-    message: `¡Listo! Te mandamos un mail a ${email} para confirmar tu cuenta. Abrí el link desde este mismo dispositivo.`,
+  return { confirmEmail: email }
+}
+
+const CODE_RE = /^\d{6,8}$/
+
+/** El código que llega por mail al crear la cuenta. Solo se pide ahí: para ingresar alcanza la contraseña. */
+export async function confirmSignup(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  const next = safeNext(formData.get('next'))
+  const email = String(formData.get('email') ?? '').trim().toLowerCase()
+  const code = String(formData.get('code') ?? '').replace(/\D/g, '')
+  if (!EMAIL_RE.test(email)) return { error: 'Volvé a crear la cuenta.' }
+  if (!CODE_RE.test(code)) return { error: 'Escribí el código que te llegó por mail.', confirmEmail: email }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'signup' })
+  if (error || !data.session) {
+    const wait = error?.code === 'over_request_rate_limit'
+    return { error: wait ? authErrorMessage(error!) : 'Ese código no es o ya venció. Pedí otro.', confirmEmail: email }
   }
+  redirect(next, RedirectType.replace)
+}
+
+/** Manda otro código. Responde lo mismo exista o no esa cuenta. */
+export async function resendSignupCode(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  const next = safeNext(formData.get('next'))
+  const email = String(formData.get('email') ?? '').trim().toLowerCase()
+  if (!EMAIL_RE.test(email)) return { error: 'Volvé a crear la cuenta.' }
+
+  const origin = (await headers()).get('origin') ?? 'http://localhost:3000'
+  const supabase = await createClient()
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email,
+    options: { emailRedirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(next)}` },
+  })
+  if (error && (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit')) {
+    return { error: authErrorMessage(error), confirmEmail: email }
+  }
+  return { message: 'Te mandamos otro código.', confirmEmail: email }
 }
 
 /**

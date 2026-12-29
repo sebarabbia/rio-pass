@@ -7,7 +7,7 @@ import { EventName } from '@/components/EventName'
 import { PageLoading } from '@/components/PageStates'
 import { hasRole, requireUser } from '@/lib/auth'
 import { getTestEvent, upcomingSince } from '@/lib/events'
-import { firstName, formatLongWhen, formatMoney, formatShortNight, formatShortWhen, formatTime } from '@/lib/format'
+import { firstName, formatLongWhen, formatMoney, formatShortNight, formatTime } from '@/lib/format'
 import { getMyRewards } from '@/lib/rewards'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { hasExpired, recentOrdersSince, syncOrder } from '@/lib/sales'
@@ -155,9 +155,6 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
       {inviteTo && (
         <InviteBox
           eventId={inviteTo.event_id}
-          eventName={inviteTo.events!.name}
-          when={formatShortWhen(inviteTo.events!.starts_at)}
-          origin={origin}
           // La consulta los trae del más nuevo al más viejo.
           spares={spares.filter((t) => t.event_id === inviteTo.event_id).map(({ id, code }) => ({ id, code })).reverse()}
           isTest={user.isTest}
