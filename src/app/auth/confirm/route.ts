@@ -19,6 +19,14 @@ export async function GET(request: NextRequest) {
   const next = safeNext(params.get('next'))
   const viaGoogle = params.get('via') === 'google'
 
+  // El registro se confirma al tocar el botón de /confirmar, no al abrir el link.
+  if (tokenHash && type === 'signup') {
+    const page = new URL('/confirmar', request.nextUrl.origin)
+    page.searchParams.set('token_hash', tokenHash)
+    if (next !== '/cuenta') page.searchParams.set('next', next)
+    return NextResponse.redirect(page)
+  }
+
   const supabase = await createClient()
   let ok = false
   if (params.has('error')) {
