@@ -71,7 +71,7 @@ export function RrppRow({ rrpp, event, when, origin, defaultQuantity }: Props) {
             )}
             <DeliverQrs
               eventId={event.id}
-              ids={[rrpp.id]}
+              rrppId={rrpp.id}
               name={name}
               initial={enabled ? Math.max(1, quota) : defaultQuantity}
               delivered={enabled}
