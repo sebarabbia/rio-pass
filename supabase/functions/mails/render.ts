@@ -1,8 +1,8 @@
 // Mails de Rio Pass: arma asunto, HTML y texto. Sin red ni base, para poder verlos en local.
 // Tablas y estilos en línea: es lo único que respetan todos los programas de mail.
 
-/** `cid`: cómo se llama su imagen adentro del mail. */
-export type TicketView = { code: string; cid: string; position: number | null; sector: string | null; holder: string | null }
+/** `cid`: cómo se llama su imagen adentro del mail. `late`: hasta qué hora vale ("02:30") y la multa por llegar después; null, toda la noche. */
+export type TicketView = { late?: { until: string; fee: number } | null; code: string; cid: string; position: number | null; sector: string | null; holder: string | null }
 export type EventView = { name: string; starts_at: string; venue: string }
 /** `lines`: lo que se compró. `fee`: el cargo por servicio de toda la compra (ya está en `total`). */
 export type OrderView = { id: string; number: string; total: number; count: number; fee: number; lines: { name: string; quantity: number; unit_price: number }[] }
@@ -79,12 +79,16 @@ const receiptText = (o: OrderView, totalLabel: string) => [...orderRows(o), [tot
 
 const label = (t: TicketView, total: number) => (t.position && total > 1 ? `Entrada ${t.position} de ${total}` : 'Tu entrada')
 
+/** Hasta qué hora vale, en los datos y en el texto. Los de un mismo mail son del mismo tipo. */
+const lateRow = (t: TicketView): [string, string][] => (t.late ? [['Vale hasta', `${t.late.until.replace(/^0/, '')}\u00a0h. Después, multa de ${money.format(t.late.fee)}`]] : [])
+const lateLine = (t: TicketView) => lateRow(t).map(([k, v]) => `\n${k}: ${v}`).join('')
+
 /** El QR va adentro del mail, así se ve sin conexión. Si la app de mail no muestra la imagen (Gmail lo hace
  *  cuando no conoce a quien escribe), se abre igual: el botón y la imagen misma llevan a la entrada. */
-function ticketBlock(t: TicketView, total: number, site: string) {
+function ticketBlock(t: TicketView, total: number, site: string, title = label(t, total)) {
   const href = `${site}/qr/${t.code}`
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border:1px solid #cfd5d3;"><tr><td align="center" style="padding:20px 16px;">
-<p style="margin:0 0 2px;${FONT}font-size:17px;font-weight:bold;color:#1f2b2e;">${esc(label(t, total))}</p>
+<p style="margin:0 0 2px;${FONT}font-size:17px;font-weight:bold;color:#1f2b2e;">${esc(title)}</p>
 <p style="margin:0 0 12px;${FONT}font-size:15px;color:#5a6466;">${esc([t.sector, t.holder].filter(Boolean).join(' - '))}</p>
 <a href="${esc(href)}" style="display:block;width:246px;margin:0 auto 16px;color:#1f2b2e;text-decoration:none;"><img src="cid:${t.cid}" width="246" height="246" alt="Tocá acá para ver tu QR" style="display:block;width:246px;height:246px;border:0;background:#ffffff;${FONT}font-size:16px;font-weight:bold;color:#1f2b2e;"></a>
 ${button(href, 'Abrir mi QR')}
@@ -123,13 +127,13 @@ export function transferMail(site: string, event: EventView, ticket: TicketView,
   const html = layout(
     'Te pasaron una entrada',
     p(`<strong>${esc(who)}</strong> te pasó una entrada para <strong>${esc(event.name)}</strong>. Este QR es nuevo y es solo tuyo.`) +
-      facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)]]) +
+      facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)], ...lateRow(ticket)]) +
       ticketBlock({ ...ticket, position: null }, 1, site) +
       small(RULES) +
       small(`También la ves en <a href="${esc(site)}/cuenta" style="color:#2B3A3F;">tu cuenta de Rio</a>, entrando con este mismo mail.`),
     gift ? 'Te escribimos porque te pasaron un QR.' : undefined,
   )
-  const text = `${who} te pasó una entrada para ${event.name}.\n\n${when(event)}\n${event.venue}\n\nTu entrada: ${site}/qr/${ticket.code}\n\n${RULES}`
+  const text = `${who} te pasó una entrada para ${event.name}.\n\n${when(event)}\n${event.venue}${lateLine(ticket)}\n\nTu entrada: ${site}/qr/${ticket.code}\n\n${RULES}`
   return { subject: oneLine(`Te pasaron una entrada para ${event.name}`), html, text }
 }
 
@@ -140,7 +144,7 @@ export function invitationMail(site: string, event: EventView, tickets: TicketVi
   const html = layout(
     n > 1 ? `Tenés ${n} invitaciones` : 'Tenés una invitación',
     p(`Te invitaron a <strong>${esc(event.name)}</strong>. ${intro}`) +
-      facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)]]) +
+      facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)], ...lateRow(tickets[0])]) +
       tickets.map((t, i) => ticketBlock({ ...t, position: i + 1 }, n, site)).join('') +
       small(RULES) +
       small(
@@ -151,7 +155,7 @@ export function invitationMail(site: string, event: EventView, tickets: TicketVi
     'Te escribimos porque te mandaron una invitación.',
   )
   const links = tickets.map((t, i) => `${label({ ...t, position: i + 1 }, n)}: ${site}/qr/${t.code}`).join('\n')
-  const text = `Te invitaron a ${event.name}. ${intro}\n\n${when(event)}\n${event.venue}\n\n${links}\n\n${RULES}`
+  const text = `Te invitaron a ${event.name}. ${intro}\n\n${when(event)}\n${event.venue}${lateLine(tickets[0])}\n\n${links}\n\n${RULES}`
   return { subject: oneLine(`${n > 1 ? 'Tus invitaciones' : 'Tu invitación'} para ${event.name}`), html, text }
 }
 
@@ -175,21 +179,28 @@ export function refundMail(event: EventView, order: OrderView, method: string | 
   return { subject: oneLine(`Te devolvimos tu compra para ${event.name}`), html, text }
 }
 
-/** Al RRPP, cuando le entregan los suyos: el QR para entrar y cuántos tiene para invitar. */
+/** Al RRPP, cuando le entregan los de la fecha: cuántos tiene para invitar y el suyo, que es el mismo toda la temporada. */
 export function deliveryMail(site: string, event: EventView, eventId: string, ticket: TicketView, spare: number): Mail {
   const url = `${site}/rrpp/${eventId}`
-  const more = spare > 0 ? `Además tenés ${spare} para invitar: transferíselos a tus invitados desde la web.` : ''
+  const count = `Tenés ${spare} QR para invitar a`
   const html = layout(
-    'Ya tenés tus QR',
-    p(`Este es el tuyo para entrar a <strong>${esc(event.name)}</strong>. ${more}`) +
+    spare > 0 ? 'Ya podés invitar' : 'Este es tu QR',
+    (spare > 0
+      ? p(`${count} <strong>${esc(event.name)}</strong>. Transferíselos a tus invitados desde la web.`)
+      : p(`Con este QR entrás a <strong>${esc(event.name)}</strong>.`)) +
       facts([['Fecha', date(event)], ['Hora', hour(event)], ['Lugar', event.venue, mapsUrl(event.venue)]]) +
-      ticketBlock({ ...ticket, position: null }, 1, site) +
-      (spare > 0 ? `<div style="margin:0 0 18px;">${button(url, 'Invitar gente')}</div>` : '') +
-      small('Tu QR es personal: no lo publiques ni lo pases.'),
+      (spare > 0 ? `<div style="margin:0 0 22px;">${button(url, 'Invitar gente')}</div>` : '') +
+      p('<strong>El tuyo es el mismo toda la temporada.</strong> Entrás una vez por fecha.') +
+      ticketBlock({ ...ticket, position: null }, 1, site, 'Tu QR de RRPP') +
+      small('Es personal: no lo publiques ni lo pases.'),
     'Te escribimos porque te entregaron tus QR para esta fecha.',
   )
-  const text = [`Ya tenés tus QR para ${event.name}.`, more, `${when(event)}\n${event.venue}`, `Tu QR: ${site}/qr/${ticket.code}`, spare > 0 ? `Invitar gente: ${url}` : ''].filter(Boolean).join('\n\n')
-  return { subject: oneLine(`Ya tenés tus QR para ${event.name}`), html, text }
+  const text = [
+    spare > 0 ? `${count} ${event.name}. Transferíselos desde la web: ${url}` : `Con tu QR entrás a ${event.name}.`,
+    `${when(event)}\n${event.venue}`,
+    `Tu QR, el mismo toda la temporada: ${site}/qr/${ticket.code}`,
+  ].join('\n\n')
+  return { subject: oneLine(spare > 0 ? `Tus QR para invitar a ${event.name}` : `Tu QR para ${event.name}`), html, text }
 }
 
 /** `gift`: era un QR sin cargo que alguien anuló, no una compra devuelta. */

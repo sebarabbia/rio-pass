@@ -6,9 +6,10 @@ import { PageLoading } from '@/components/PageStates'
 import { getCurrentUser, hasRole } from '@/lib/auth'
 import { InviteBox } from '@/components/InviteBox'
 import { KeepOffline } from '@/components/KeepOffline'
-import { upcomingSince } from '@/lib/events'
-import { formatLongWhen, formatShortNight, formatTime } from '@/lib/format'
+import { RrppCard } from '@/components/RrppCard'
+import { formatLongWhen, formatMoney, formatShortNight, formatTime } from '@/lib/format'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
+import { getNextSpares, getRrppPass } from '@/lib/rrpp-pass'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createPublicClient } from '@/lib/supabase/public'
 import { createClient } from '@/lib/supabase/server'
@@ -17,7 +18,7 @@ import { mapsUrl } from '@/lib/venue'
 const CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
 // Lo que dice al lado del sector. Una entrada comprada no necesita aclaración.
 const TICKET_TAG: Record<TicketKind, string | null> = {
-  invitacion: 'Invitación sin cargo',
+  invitacion: 'Sin cargo',
   entrada: null,
   rrpp: 'RRPP · intransferible',
   premio: 'Entrada canjeada con puntos',
@@ -34,8 +35,9 @@ const getTicket = cache(async (code: string) => {
 
 export async function generateMetadata({ params }: PageProps<'/qr/[code]'>): Promise<Metadata> {
   const { code } = await params
-  const ticket = await getTicket(code).catch(() => null)
+  const [pass, ticket] = await Promise.all([getRrppPass(code).catch(() => null), getTicket(code).catch(() => null)])
   const robots = { index: false, follow: false }
+  if (pass) return { title: 'QR de RRPP', robots }
   if (!ticket) return { title: 'QR no encontrado', robots }
   const kind = TICKET_KIND_LABEL[ticket.kind]
   const title = `${kind} · ${ticket.event_name}`
@@ -58,7 +60,19 @@ const STATUS_BANNER = {
 
 async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] }) {
   const { code } = await params
-  const ticket = await getTicket(code)
+  // Dos cosas viven en esta dirección: el QR de temporada de un RRPP y el QR de una entrada.
+  const [pass, ticket] = await Promise.all([getRrppPass(code), getTicket(code)])
+  if (pass) {
+    return (
+      <div className="page ticket-page" data-entrada>
+        <KeepOffline />
+        <RrppCard pass={pass} as="h1" />
+        <Suspense fallback={null}>
+          <PassFooter code={pass.code} active={pass.active} />
+        </Suspense>
+      </div>
+    )
+  }
   if (!ticket) return <TicketMissing />
 
   const origin = await getOrigin()
@@ -69,7 +83,7 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
   return (
     <div className="page ticket-page" data-entrada>
       <KeepOffline />
-      <article className={`ticket${valid ? '' : ' is-invalid'}${ticket.kind === 'rrpp' ? ' is-rrpp' : ''}`}>
+      <article className={`ticket${valid ? '' : ' is-invalid'}`}>
         {/* El código va primero y lo más grande posible: esto se abre en la puerta, apurado. */}
         <div className="ticket-bottom">
           {!valid && (
@@ -100,6 +114,12 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
               <dt>Hora</dt>
               <dd>{formatTime(ticket.event_starts_at)} h</dd>
             </div>
+            {ticket.late_from && ticket.late_fee && (
+              <div className="is-wide">
+                <dt>Vale hasta</dt>
+                <dd>{formatTime(ticket.late_from)} h. Después, multa de {formatMoney(ticket.late_fee)}</dd>
+              </div>
+            )}
             <div className="is-wide">
               <dt>Lugar</dt>
               <dd>
@@ -112,7 +132,7 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
 
       {/* Se muestra ya lo de todos: si es de un RRPP, se cambia por lo suyo apenas se sabe. */}
       <Suspense fallback={<TicketFooter valid={valid} slug={ticket.event_slug} />}>
-        <OwnerFooter code={code} kind={ticket.kind} valid={valid} slug={ticket.event_slug} startsAt={ticket.event_starts_at} />
+        <OwnerFooter code={code} kind={ticket.kind} valid={valid} slug={ticket.event_slug} />
       </Suspense>
       {ticket.kind === 'invitacion' && (
         <Suspense fallback={null}>
@@ -125,56 +145,48 @@ async function Ticket({ params }: { params: PageProps<'/qr/[code]'>['params'] })
 
 /** Lo que ve el RRPP dueño de este QR (null para cualquier otro). Si falla, el QR se ve igual. */
 const getRrppTicket = cache(async (code: string, kind: TicketKind) => {
-  if (kind !== 'rrpp' && kind !== 'invitacion') return null
+  if (kind !== 'invitacion') return null
   try {
     const user = await getCurrentUser()
     if (!user || !hasRole(user, 'rrpp')) return null
     const supabase = await createClient()
     const { data } = await supabase.from('tickets').select('id, event_id, user_id').eq('code', code).eq('rrpp_id', user.id).maybeSingle()
-    return data && { id: data.id, eventId: data.event_id, userId: user.id, isTest: user.isTest, spare: kind === 'invitacion' && data.user_id === user.id }
+    return data && { id: data.id, eventId: data.event_id, spare: data.user_id === user.id }
   } catch {
     return null
   }
 })
 
-async function getSpares(eventId: string, userId: string) {
-  try {
-    const supabase = await createClient()
-    const { data } = await supabase
-      .from('tickets')
-      .select('id, code')
-      .eq('event_id', eventId)
-      .eq('rrpp_id', userId)
-      .eq('user_id', userId)
-      .eq('kind', 'invitacion')
-      .eq('status', 'valido')
-      .order('created_at')
-      .order('id')
-    return data ?? []
-  } catch {
-    return []
-  }
+/** Debajo de su tarjeta, los que le quedan para invitar. Solo si la está mirando su dueño. */
+async function PassFooter({ code, active }: { code: string; active: boolean }) {
+  const user = await getCurrentUser().catch(() => null)
+  if (!active || !user || !hasRole(user, 'rrpp')) return null
+  const supabase = await createClient()
+  const { data: own } = await supabase.from('rrpp_passes').select('id').eq('code', code).eq('user_id', user.id).maybeSingle()
+  if (!own) return null
+  const next = await getNextSpares(supabase, user.id).catch(() => null)
+  return (
+    <>
+      <div className="ticket-tips">
+        <p><strong>Sacale una captura:</strong> es el mismo toda la temporada. No la compartas: entra quien lo muestra primero.</p>
+      </div>
+      {next && (
+        <InviteBox eventId={next.eventId} spares={next.spares} isTest={user.isTest} expanded label={`${next.event.name} · ${formatShortNight(next.event.starts_at)}`} />
+      )}
+      <Link href="/rrpp" className="btn btn-secondary btn-block">Mis fechas</Link>
+    </>
+  )
 }
 
 async function Holder({ code, kind, name }: { code: string; kind: TicketKind; name: string | null }) {
   return (await getRrppTicket(code, kind))?.spare ? 'Para un invitado' : name
 }
 
-async function OwnerFooter({ code, kind, valid, slug, startsAt }: { code: string; kind: TicketKind; valid: boolean; slug: string; startsAt: string }) {
+async function OwnerFooter({ code, kind, valid, slug }: { code: string; kind: TicketKind; valid: boolean; slug: string }) {
   const own = await getRrppTicket(code, kind)
   if (!own) return <TicketFooter valid={valid} slug={slug} />
   const back = `/rrpp/${own.eventId}`
-  if (!own.spare || !valid) {
-    // Debajo del suyo, los que le quedan para transferir.
-    const spares = kind === 'rrpp' && startsAt >= upcomingSince() ? await getSpares(own.eventId, own.userId) : []
-    return (
-      <TicketFooter valid={valid} slug={slug} back={back}>
-        {spares.length > 0 && (
-          <InviteBox eventId={own.eventId} spares={spares} isTest={own.isTest} expanded />
-        )}
-      </TicketFooter>
-    )
-  }
+  if (!own.spare || !valid) return <TicketFooter valid={valid} slug={slug} back={back} />
   return (
     <>
       <div className="ticket-tips">
@@ -186,7 +198,7 @@ async function OwnerFooter({ code, kind, valid, slug, startsAt }: { code: string
   )
 }
 
-function TicketFooter({ valid, slug, back, children }: { valid: boolean; slug: string; back?: string; children?: React.ReactNode }) {
+function TicketFooter({ valid, slug, back }: { valid: boolean; slug: string; back?: string }) {
   return (
     <>
       {valid && (
@@ -196,7 +208,6 @@ function TicketFooter({ valid, slug, back, children }: { valid: boolean; slug: s
           </p>
         </div>
       )}
-      {children}
       {back ? (
         <Link href={back} className="btn btn-secondary btn-block">Volver a mis QR</Link>
       ) : (

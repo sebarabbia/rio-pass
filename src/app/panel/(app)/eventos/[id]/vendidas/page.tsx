@@ -11,7 +11,7 @@ import { formatMoney, formatShortDay, formatShortNight, formatTime } from '@/lib
 import { requireStaff } from '@/lib/panel'
 import type { TicketKind } from '@/lib/rewards-shared'
 import { hasExpired, mailsConfigured } from '@/lib/sales'
-import { courtesyNotice, whatsappLink } from '@/lib/share'
+import { courtesyNotice, lateText, whatsappLink } from '@/lib/share'
 import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
@@ -389,7 +389,7 @@ function ticketOrigin(t: { order_id: string | null; kind: TicketKind; rrpp_id: s
 function voidMessage(from: Origin, name: string) {
   switch (from) {
     case 'pase':
-      return `¿Anular el pase de ${name}? Para sacarle la fecha entera, quitale los QRs en Cortesías (RRPP).`
+      return `¿Anular el QR de ${name} para esta fecha? No va a poder entrar esta noche. En las demás fechas sigue valiendo.`
     case 'compra':
       return `¿Anular la entrada comprada de ${name}? No se devuelve la plata: para eso está “Devolver”, en Compras. Se descuentan los puntos que sumó esa entrada.`
     case 'premio':
@@ -419,7 +419,7 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
   let ticketsQuery = supabase
     .from('tickets')
     .select(
-      'id, holder_name, holder_email, holder_phone, status, kind, order_id, rrpp_id, used_at, ticket_types(name), issuer:profiles!tickets_issued_by_fkey(full_name), rrpp:profiles!tickets_rrpp_id_fkey(full_name)',
+      'id, holder_name, holder_email, holder_phone, status, kind, order_id, rrpp_id, used_at, ticket_types(name, valid_until, late_fee), issuer:profiles!tickets_issued_by_fkey(full_name), rrpp:profiles!tickets_rrpp_id_fkey(full_name)',
     )
     .eq('event_id', event.id)
     .order('created_at', { ascending: false })
@@ -552,7 +552,7 @@ async function Tickets({ event, base, q, rawQ, showAll, originFilter, stateFilte
                         <div className="fe-row-actions">
                           {(from === 'organizador' || from === 'rrpp') && (
                             <a
-                              href={whatsappLink(t.holder_phone, courtesyNotice({ name, count: 1, eventName: event.name, when, email: t.holder_email, origin }))}
+                              href={whatsappLink(t.holder_phone, courtesyNotice({ name, count: 1, eventName: event.name, when, email: t.holder_email, origin, late: lateText(t.ticket_types) }))}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="pn-btn is-ghost is-sm"

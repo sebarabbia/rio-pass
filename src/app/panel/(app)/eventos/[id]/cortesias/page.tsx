@@ -7,6 +7,7 @@ import { InvitationForm } from '@/components/InvitationForm'
 import { formatShortNight, formatTime } from '@/lib/format'
 import { getOrganizers } from '@/lib/organizer'
 import { requireStaff } from '@/lib/panel'
+import { lateText } from '@/lib/share'
 import { getOrigin } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
@@ -64,7 +65,7 @@ async function Courtesies({ params, searchParams }: Props) {
   const [{ data: event }, free, { data: board, error: boardError }, organizers, origin, { count: redeemed }] = await Promise.all([
     supabase
       .from('events')
-      .select('id, name, starts_at, is_test, rrpp_invite_quota, rrpp_total_cap, ticket_types(id, name, sort_order, is_active)')
+      .select('id, name, starts_at, is_test, rrpp_invite_quota, rrpp_total_cap, ticket_types(id, name, kind, sort_order, is_active, valid_until, late_fee)')
       .eq('id', id)
       .maybeSingle(),
     getFreeTickets(supabase, id),
@@ -98,8 +99,9 @@ async function Courtesies({ params, searchParams }: Props) {
     ...(await findGuests(supabase, event.is_test)).filter((g) => !g.rrpp),
   ]
   const sectors = event.ticket_types
-    .filter((s) => s.is_active)
+    .filter((s) => s.is_active && s.kind === 'cortesia')
     .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'es'))
+    .map((s) => ({ id: s.id, name: s.name, late: lateText(s) }))
   const when = `${formatShortNight(event.starts_at)} ${formatTime(event.starts_at)} h`
   const base = `/panel/eventos/${event.id}/cortesias`
 

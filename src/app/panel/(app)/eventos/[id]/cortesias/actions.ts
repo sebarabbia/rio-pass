@@ -38,7 +38,7 @@ export async function deliverRrppQrs(eventId: string, rrppId: string, quantity: 
   return { count: data }
 }
 
-/** Le quita la fecha a un RRPP: se anulan los QR que no usó ni transfirió. */
+/** Le quita los de invitar a un RRPP: se anulan los que no usó ni transfirió. El suyo es de toda la temporada y queda. */
 export async function removeRrppAccess(formData: FormData): Promise<{ error?: string } | void> {
   const supabase = await requireOrganizer()
   const eventId = String(formData.get('eventId') ?? '')

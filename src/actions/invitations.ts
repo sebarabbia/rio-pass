@@ -13,7 +13,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export type InvitationFormState = {
   error?: string
-  created?: { count: number; holderName: string; phone: string | null; email: string; accountCreated: boolean }
+  created?: { count: number; holderName: string; phone: string | null; email: string; accountCreated: boolean; sectorId: string }
   fields?: { name?: string; email?: string; phone?: string; sectorId?: string; quantity?: string }
 }
 
@@ -94,6 +94,7 @@ export async function issueInvitation(_prev: InvitationFormState, formData: Form
       phone: first.holder_phone,
       email: first.holder_email ?? email,
       accountCreated,
+      sectorId,
     },
   }
 }

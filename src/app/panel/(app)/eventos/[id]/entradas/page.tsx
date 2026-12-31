@@ -13,7 +13,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PanelLoading } from '../../../../_components/PanelLoading'
 import { STATUS_CHIP, STATUS_LABEL } from '../../../../_components/event-status'
 import { restoreTicket } from './actions'
-import { ticketState, type TicketView } from './ticket-math'
+import { formatHour, hourInput, ticketState, type TicketView } from './ticket-math'
 import { TicketsBoard } from './TicketsBoard'
 import { WebPreview } from './WebPreview'
 
@@ -46,7 +46,7 @@ async function Tickets({ params }: Props) {
       .maybeSingle(),
     supabase
       .from('ticket_types')
-      .select('id, name, description, price, quantity, sales_start_at, sales_end_at, is_active, sale_paused, friend_links(code, percent)')
+      .select('id, name, description, price, quantity, sales_start_at, sales_end_at, is_active, sale_paused, kind, valid_until, late_fee, friend_links(code, percent)')
       .eq('event_id', id)
       .order('sort_order')
       .order('name'),
@@ -59,6 +59,17 @@ async function Tickets({ params }: Props) {
   if (error || summaryError || offerError) throw new Error('No se pudieron cargar los tickets.')
   if (!event) notFound()
 
+  // Cuántas se entregaron de cada cortesía.
+  const courtesies = (types ?? []).filter((t) => t.is_active && t.kind === 'cortesia')
+  const issued = new Map(
+    await Promise.all(
+      courtesies.map(async ({ id: type }) => {
+        const { count } = await supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('ticket_type_id', type).neq('status', 'anulado')
+        return [type, count ?? 0] as const
+      }),
+    ),
+  )
+
   const now = Date.parse(nowIso())
   const feePercent = Number(event.service_fee_percent)
   const stats = new Map((summary ?? []).map((s) => [s.ticket_type_id, s]))
@@ -70,6 +81,7 @@ async function Tickets({ params }: Props) {
       const reserved = s?.reserved ?? 0
       return {
         id: t.id,
+        kind: t.kind,
         name: t.name,
         description: t.description ?? '',
         price: Number(t.price),
@@ -77,12 +89,15 @@ async function Tickets({ params }: Props) {
         salesStart: toLocalDateTime(t.sales_start_at),
         salesEnd: toLocalDateTime(t.sales_end_at),
         friendPercent: t.friend_links?.percent ?? null,
+        validUntil: hourInput(t.valid_until),
+        lateFee: t.late_fee === null ? null : Number(t.late_fee),
+        issued: issued.get(t.id) ?? 0,
         paused: t.sale_paused,
         sold,
         reserved,
         friends: s?.friends ?? 0,
         friendLink: t.friend_links ? `${origin}${friendPath(t.friend_links.code)}` : null,
-        state: ticketState({
+        state: t.kind === 'cortesia' ? { label: t.valid_until ? `Hasta las ${formatHour(hourInput(t.valid_until)!)}` : 'Toda la noche', tone: '' } : ticketState({
           price: Number(t.price),
           paused: t.sale_paused,
           left: t.quantity === null ? null : Math.max(0, t.quantity - sold - reserved),
@@ -145,7 +160,7 @@ async function Tickets({ params }: Props) {
                 {removed.map((t) => (
                   <li key={t.id}>
                     <span className="fe-strong">{t.name}</span>
-                    <span className="pn-muted pn-num">{Number(t.price) > 0 ? formatMoney(t.price) : 'Sin precio'}</span>
+                    <span className="pn-muted pn-num">{t.kind === 'cortesia' ? 'Cortesía' : Number(t.price) > 0 ? formatMoney(t.price) : 'Sin precio'}</span>
                     <ActionForm action={restoreTicket} success={`${t.name} está de vuelta`}>
                       <input type="hidden" name="id" value={t.id} />
                       <input type="hidden" name="eventId" value={event.id} />
@@ -169,7 +184,7 @@ async function Tickets({ params }: Props) {
             isPast
               ? ['La fecha ya pasó']
               : published
-                ? tickets.map((t) => `${t.name}: ${t.state.label.toLowerCase()}`)
+                ? tickets.filter((t) => t.kind === 'venta').map((t) => `${t.name}: ${t.state.label.toLowerCase()}`)
                 : [event.status === 'borrador' ? 'La fecha está en borrador' : 'La fecha está cancelada']
           }
         />

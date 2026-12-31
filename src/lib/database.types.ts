@@ -25,6 +25,7 @@ export type Database = {
           device: string | null
           event_id: string
           id: number
+          late_fee: number | null
           method: Database["public"]["Enums"]["scan_method"]
           offline: boolean
           raw_value: string | null
@@ -43,6 +44,7 @@ export type Database = {
           device?: string | null
           event_id: string
           id?: never
+          late_fee?: number | null
           method: Database["public"]["Enums"]["scan_method"]
           offline?: boolean
           raw_value?: string | null
@@ -60,6 +62,7 @@ export type Database = {
           device?: string | null
           event_id?: string
           id?: never
+          late_fee?: number | null
           method?: Database["public"]["Enums"]["scan_method"]
           offline?: boolean
           raw_value?: string | null
@@ -1152,6 +1155,46 @@ export type Database = {
           },
         ]
       }
+      rrpp_passes: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          season_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          code?: string
+          created_at?: string
+          id?: string
+          season_id?: string | null
+          user_id: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          season_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rrpp_passes_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rrpp_passes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rrpp_story_checks: {
         Row: {
           event_id: string
@@ -1252,6 +1295,8 @@ export type Database = {
           event_id: string
           id: string
           is_active: boolean
+          kind: Database["public"]["Enums"]["ticket_type_kind"]
+          late_fee: number | null
           name: string
           price: number
           quantity: number | null
@@ -1259,6 +1304,7 @@ export type Database = {
           sales_start_at: string | null
           sort_order: number
           updated_at: string
+          valid_until: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1270,6 +1316,8 @@ export type Database = {
           event_id: string
           id?: string
           is_active?: boolean
+          kind?: Database["public"]["Enums"]["ticket_type_kind"]
+          late_fee?: number | null
           name: string
           price?: number
           quantity?: number | null
@@ -1277,6 +1325,7 @@ export type Database = {
           sales_start_at?: string | null
           sort_order?: number
           updated_at?: string
+          valid_until?: string | null
         }
         Update: {
           friend_percent?: number | null
@@ -1287,6 +1336,8 @@ export type Database = {
           event_id?: string
           id?: string
           is_active?: boolean
+          kind?: Database["public"]["Enums"]["ticket_type_kind"]
+          late_fee?: number | null
           name?: string
           price?: number
           quantity?: number | null
@@ -1294,6 +1345,7 @@ export type Database = {
           sales_start_at?: string | null
           sort_order?: number
           updated_at?: string
+          valid_until?: string | null
         }
         Relationships: [
           {
@@ -1632,6 +1684,16 @@ export type Database = {
           window_start: string | null
         }[]
       }
+      get_rrpp_pass: {
+        Args: { _code: string }
+        Returns: {
+          active: boolean
+          code: string
+          dates: Json
+          holder_name: string
+          season_name: string | null
+        }[]
+      }
       get_ticket_by_code: {
         Args: { _code: string }
         Returns: {
@@ -1642,6 +1704,8 @@ export type Database = {
           event_status: Database["public"]["Enums"]["event_status"]
           event_venue: string
           holder_name: string
+          late_fee: number | null
+          late_from: string | null
           kind: Database["public"]["Enums"]["ticket_kind"]
           order_position: number | null
           order_tickets: number
@@ -1914,6 +1978,7 @@ export type Database = {
       scan_result: "permitido" | "rechazado"
       ticket_kind: "entrada" | "invitacion" | "rrpp" | "premio"
       ticket_status: "valido" | "usado" | "anulado"
+      ticket_type_kind: "venta" | "cortesia"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2080,6 +2145,7 @@ export const Constants = {
       scan_result: ["permitido", "rechazado"],
       ticket_kind: ["entrada", "invitacion", "rrpp", "premio"],
       ticket_status: ["valido", "usado", "anulado"],
+      ticket_type_kind: ["venta", "cortesia"],
     },
   },
 } as const

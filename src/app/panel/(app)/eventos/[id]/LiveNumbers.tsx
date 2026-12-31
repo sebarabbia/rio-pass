@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { askDoor, doorSession } from '@/app/panel/puerta/session'
-import { formatTime } from '@/lib/format'
+import { formatMoney, formatTime } from '@/lib/format'
 import { formatCount, formatShare } from '../../../_components/charts/format'
 import { LIVE_FN, type Live } from './live'
 
@@ -146,6 +146,14 @@ export function LiveNumbers({ eventId, startsAt, endsAt, initial, tables = false
               </dd>
             </div>
           </div>
+          {!!data.late?.count && (
+            <div>
+              <dt>Multas por llegar tarde</dt>
+              <dd>
+                <strong>{formatMoney(data.late.total)}</strong> ({formatCount(data.late.count)})
+              </dd>
+            </div>
+          )}
         </dl>
         <div className="pn-live-last">
           <h3>Últimas entradas</h3>

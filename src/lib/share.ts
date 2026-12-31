@@ -1,3 +1,5 @@
+import { formatMoney } from '@/lib/format'
+
 // Armado de mensajes y links para compartir invitaciones (sirve en cliente y servidor).
 
 /** Cuántos QR se le pueden mandar juntos a una persona (igual que en issue_invitations). */
@@ -38,10 +40,16 @@ export function invitationMessage({ holderName, eventName, when, urls }: { holde
   ].join('\n')
 }
 
+/** "Vale hasta las 2:30, después hay una multa de $ 5.000." null: vale toda la noche. */
+export function lateText(type: { valid_until: string | null; late_fee: number | null } | null | undefined) {
+  if (!type?.valid_until || !type.late_fee) return null
+  return `Vale hasta las ${type.valid_until.slice(0, 5).replace(/^0/, '')}, después hay una multa de ${formatMoney(type.late_fee)}.`
+}
+
 /** El aviso que manda un organizador. No lleva el QR: es la entrada de esa persona, y le llega solo a ella. */
-export function courtesyNotice({ name, count, eventName, when, email, origin }: { name: string; count: number; eventName: string; when: string; email: string | null; origin: string }) {
+export function courtesyNotice({ name, count, eventName, when, email, origin, late }: { name: string; count: number; eventName: string; when: string; email: string | null; origin: string; late?: string | null }) {
   const first = name.trim().split(/\s+/)[0]
-  return `¡Hola ${first}! Tenés ${count === 1 ? 'un QR' : `${count} QR`} sin cargo para ${eventName} (${when}) en Rio. ${count === 1 ? 'Está' : 'Están'} en tu mail${email ? ` (${email})` : ''} y en tu cuenta: ${origin}/cuenta`
+  return `¡Hola ${first}! Tenés ${count === 1 ? 'un QR' : `${count} QR`} sin cargo para ${eventName} (${when}) en Rio. ${count === 1 ? 'Está' : 'Están'} en tu mail${email ? ` (${email})` : ''} y en tu cuenta: ${origin}/cuenta${late ? `\n${late}` : ''}`
 }
 
 export function whatsappLink(phone: string | null | undefined, text: string) {

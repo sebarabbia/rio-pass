@@ -5,12 +5,14 @@ import { Suspense } from 'react'
 import { EventName } from '@/components/EventName'
 import { Logo } from '@/components/Logo'
 import { PageLoading } from '@/components/PageStates'
+import { RrppCard } from '@/components/RrppCard'
 import { SealedArt } from '@/components/SealedArt'
 import { hasRole, requireUser } from '@/lib/auth'
 import { anyFlyerUrl, upcomingSince } from '@/lib/events'
 import { firstName, formatShortNight, formatShortWhen } from '@/lib/format'
 import { getMyRewards, getPointsRules } from '@/lib/rewards'
 import { formatPoints } from '@/lib/rewards-shared'
+import { getMyRrppPass } from '@/lib/rrpp-pass'
 import { whatsappLink } from '@/lib/share'
 import { createClient } from '@/lib/supabase/server'
 
@@ -29,7 +31,7 @@ async function RrppHome() {
   if (!hasRole(user, 'rrpp')) notFound()
 
   const supabase = await createClient()
-  const [{ data: events }, { data: statuses }, me, rules] = await Promise.all([
+  const [{ data: events }, { data: statuses }, pass, me, rules] = await Promise.all([
     supabase
       .from('events')
       .select('id, name, starts_at, is_locked, flyer_path, flyer_square_path')
@@ -38,6 +40,7 @@ async function RrppHome() {
       .gte('starts_at', upcomingSince())
       .order('starts_at', { ascending: true }),
     supabase.rpc('rrpp_event_status'),
+    getMyRrppPass(supabase).catch(() => null),
     // Si los puntos fallan, las fechas para invitar se ven igual.
     getMyRewards().catch(() => null),
     getPointsRules().catch(() => null),
@@ -51,7 +54,7 @@ async function RrppHome() {
     <div className="page">
       <p className="kicker">Panel RRPP</p>
       <h1 className="page-title">Hola, {firstName(user.fullName) || 'RRPP'}</h1>
-      {enabled.length > 0 && <p className="muted">Elegí la fecha para ver o transferir tus QR.</p>}
+      {pass && <RrppCard pass={pass} link />}
 
       {me && (
         <Link href="/rewards#ranking" className="card link-card rrpp-rank">
@@ -88,7 +91,7 @@ async function RrppHome() {
               {enabled.map((event) => {
                 const status = statusByEvent.get(event.id)!
                 const flyer = anyFlyerUrl(event)
-                const pct = status.used ? Math.round((status.in_hand / status.used) * 100) : 0
+                const pct = status.used > 1 ? Math.round((status.spare / (status.used - 1)) * 100) : 0
                 return (
                   <li key={event.id}>
                     <Link href={`/rrpp/${event.id}`} className="card admin-event link-card">
@@ -106,7 +109,9 @@ async function RrppHome() {
                         <div className="admin-event-info">
                           <p className="card-title"><EventName name={event.name} /></p>
                           <p className="muted">{formatShortWhen(event.starts_at)}</p>
-                          <p className="quota-text">{inHand(status)}</p>
+                          <p className="quota-text">
+                            {status.spare === 0 ? 'No te quedan QR para invitar' : <>Te {status.spare === 1 ? 'queda' : 'quedan'} <strong>{status.spare}</strong> para invitar</>}
+                          </p>
                           <span className="quota-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
                         </div>
                       </div>
@@ -118,7 +123,7 @@ async function RrppHome() {
           )}
           {waiting.length > 0 && (
             <div className="card notice">
-              <p className="card-title">{enabled.length > 0 ? 'Todavía sin QR' : 'Todavía no te entregaron QR'}</p>
+              <p className="card-title">{enabled.length > 0 ? 'Todavía sin QR para invitar' : 'Tus QR para invitar'}</p>
               <p className="muted">{waiting.map((e) => formatShortNight(e.starts_at)).join(', ')}</p>
               <p className="muted">
                 Te los entregan cuando hacés la primera difusión. Avisale a {manager?.manager_name ?? 'tu organizador'} cuando la hagas.
@@ -137,12 +142,4 @@ async function RrppHome() {
       )}
     </div>
   )
-}
-
-/** Lo que tiene en la mano, dicho igual que adentro de la fecha: el suyo por un lado y los de invitar por otro. */
-function inHand({ in_hand, spare }: { in_hand: number; spare: number }) {
-  if (in_hand === 0) return 'No te quedan QR'
-  if (spare === 0) return 'Te queda el tuyo'
-  if (in_hand === spare) return <>Te {spare === 1 ? 'queda' : 'quedan'} <strong>{spare}</strong> para invitar</>
-  return <>Tenés <strong>{in_hand}</strong> QR: el tuyo y {spare} para invitar</>
 }

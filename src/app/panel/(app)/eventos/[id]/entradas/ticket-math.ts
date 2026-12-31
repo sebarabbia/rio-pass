@@ -6,10 +6,17 @@ export const FRIEND_DEFAULT = 50
 export const FRIEND_MAX = 90
 export const FEE_MAX = 30
 
+/** Lo que se usa salvo que el organizador ponga otra cosa. */
+export const LATE_DEFAULT = { until: '02:30', fee: 5000 }
+
+/** «venta»: se compra en la web. «cortesia»: sin cargo, no aparece en la web. */
+export type TicketKind = 'venta' | 'cortesia'
+
 export type TicketState = { label: string; tone: '' | 'is-ok' | 'is-warn' | 'is-bad'; note?: string }
 
 /** Los datos que se editan de un ticket, tal como los muestra el panel. */
 export type TicketSeen = {
+  kind: TicketKind
   name: string
   description: string
   price: number
@@ -17,6 +24,10 @@ export type TicketSeen = {
   salesStart: string
   salesEnd: string
   friendPercent: number | null
+  /** Hasta qué hora vale el QR ("02:30"); null: toda la noche. */
+  validUntil: string | null
+  /** Lo que paga el que llega después. */
+  lateFee: number | null
 }
 
 export type TicketView = TicketSeen & {
@@ -24,6 +35,8 @@ export type TicketView = TicketSeen & {
   paused: boolean
   sold: number
   reserved: number
+  /** Solo cortesías: los QR entregados. */
+  issued: number
   friends: number
   /** El link secreto para comprar con el descuento de amigos. Null si no lo tiene activado. */
   friendLink: string | null
@@ -53,6 +66,12 @@ export function parsePercent(raw: string) {
 export function priceInput(price: number) {
   return price > 0 ? formatMoney(price).replace(/[^\d.,]/g, '') : ''
 }
+
+/** "02:30:00" -> "02:30" (así lo escribe el campo de la hora). */
+export const hourInput = (time: string | null) => time?.slice(0, 5) ?? null
+
+/** "02:30" -> "2:30". */
+export const formatHour = (time: string) => time.replace(/^0(\d)/, '$1')
 
 export const formatPercent = (percent: number) => String(percent).replace('.', ',')
 

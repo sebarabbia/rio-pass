@@ -1,5 +1,6 @@
 import 'server-only'
 import { toLocalInputs } from '@/lib/format'
+import { lateText } from '@/lib/share'
 import type { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/lib/database.types'
 
@@ -17,7 +18,7 @@ export async function getFreeTickets(supabase: Supabase, eventId: string) {
     supabase
       .from('tickets')
       .select(
-        'id, holder_name, holder_email, holder_phone, status, kind, user_id, rrpp_id, created_at, ticket_types(name), issuer:profiles!tickets_issued_by_fkey(full_name)',
+        'id, holder_name, holder_email, holder_phone, status, kind, user_id, rrpp_id, created_at, ticket_types(name, valid_until, late_fee), issuer:profiles!tickets_issued_by_fkey(full_name)',
       )
       .eq('event_id', eventId)
       .in('kind', ['invitacion', 'rrpp'])
@@ -56,8 +57,11 @@ export type Rrpp = {
 
 export function getRrpps(board: BoardRow[], tickets: Ticket[], baseQuota: number): Rrpp[] {
   const qrs = new Map<string, RrppQr[]>()
+  const enabled = new Set(board.flatMap((r) => (r.enabled ? [r.rrpp_id] : [])))
   for (const t of tickets) {
     if (!t.rrpp_id || t.status === 'anulado') continue
+    // El suyo está siempre (es el de la temporada): se cuenta recién con los que le entregan para la fecha.
+    if (t.kind === 'rrpp' && !enabled.has(t.rrpp_id)) continue
     const type = t.kind === 'rrpp' ? 'suyo' : t.user_id === t.rrpp_id ? 'libre' : 'invitado'
     const list = qrs.get(t.rrpp_id) ?? []
     list.push({ id: t.id, type, name: t.holder_name || 'Invitado', email: t.holder_email, used: t.status === 'usado' })
@@ -88,6 +92,8 @@ export type Courtesy = {
   phone: string | null
   isRrpp: boolean
   sector: string | null
+  /** Hasta qué hora vale, para el aviso. */
+  late: string | null
   issuer: string | null
   /** "29/12 14:10" */
   at: string
@@ -117,6 +123,7 @@ export function getCourtesies(tickets: Ticket[], board: BoardRow[]): Courtesy[] 
         phone: t.holder_phone,
         isRrpp: (t.user_id !== null && ids.has(t.user_id)) || (email !== null && emails.has(email)),
         sector: t.ticket_types?.name ?? null,
+        late: lateText(t.ticket_types),
         issuer: t.issuer?.full_name || null,
         at: `${date.slice(8)}/${date.slice(5, 7)} ${time}`,
         valid: [],

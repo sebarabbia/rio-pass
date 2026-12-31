@@ -58,8 +58,8 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
   ].reverse()
   const past = event.starts_at < upcomingSince()
   const enabled = !past && !!status?.enabled
-  // Tuvo y se los sacaron: no es lo mismo que no haberlos recibido nunca.
-  const removed = !past && !enabled && all.length + guests.length > 0
+  // Tuvo para invitar y se los sacaron: no es lo mismo que no haberlos recibido nunca. El suyo está siempre.
+  const removed = !past && !enabled && (guests.length > 0 || all.some((t) => t.kind === 'invitacion'))
   const manager = status?.manager_name ?? null
   const hello = manager && `¡Hola ${firstName(manager)}! Soy ${user.fullName || 'RRPP de Rio'}.`
 
@@ -79,7 +79,7 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
                 <h2 id="tu-qr" className="card-title">Tu QR</h2>
                 <p className="muted small">{own.status === 'usado' ? `Entraste${own.used_at ? ` ${formatTime(own.used_at)} h` : ''}` : past ? 'No lo usaste' : 'Para entrar vos'}</p>
               </div>
-              <Link href={`/qr/${own.code}`} className="btn btn-secondary btn-sm">Ver QR</Link>
+              <Link href={`/qr/${status?.pass_code ?? own.code}`} className="btn btn-secondary btn-sm">Ver QR</Link>
             </section>
           )}
           {enabled ? (
@@ -88,7 +88,7 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
             <div className="card notice"><p className="card-title">Esta fecha ya pasó</p></div>
           ) : (
             <div className="card notice">
-              <p className="card-title">{removed ? 'Ya no tenés QR para esta fecha' : 'Todavía no tenés tus QR'}</p>
+              <p className="card-title">{removed ? 'Ya no tenés QR para invitar' : 'Todavía no tenés QR para invitar'}</p>
               <p className="muted">
                 {removed
                   ? `${guests.some((g) => g.status === 'valido') ? 'Los que transferiste siguen valiendo. ' : ''}Si tenés dudas, escribile a ${manager ?? 'tu organizador'}.`
@@ -96,7 +96,7 @@ async function RrppEvent({ params, searchParams }: PageProps<'/rrpp/[eventId]'>)
               </p>
               {hello && (
                 <a
-                  href={whatsappLink(status?.manager_phone, removed ? `${hello} Me quedé sin QR para ${event.name} (${when}).` : `${hello} Ya hice la primera difusión de ${event.name} (${when}).`)}
+                  href={whatsappLink(status?.manager_phone, removed ? `${hello} Me quedé sin QR para invitar a ${event.name} (${when}).` : `${hello} Ya hice la primera difusión de ${event.name} (${when}).`)}
                   target="_blank" rel="noopener noreferrer" className={`btn ${removed ? 'btn-secondary' : 'btn-primary'} btn-block`}
                 >
                   {removed ? 'Escribirle por WhatsApp' : 'Avisarle por WhatsApp'}

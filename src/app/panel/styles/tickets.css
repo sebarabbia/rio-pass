@@ -60,7 +60,7 @@
 .pn .tt-list:empty { display: none; }
 .pn .tt-card { gap: 12px; }
 .pn .tt-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.pn .tt-name { min-width: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.pn .tt-name { min-width: 0; margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .pn .tt-order { flex: none; display: flex; margin: -9px -12px -9px 0; }
 .pn .tt-order button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--pn-ink); cursor: pointer; }
 .pn .tt-order button:hover { background: var(--pn-line-soft); }
@@ -111,6 +111,22 @@
 .pn .tt-check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
 .pn .tt-remove { margin-left: auto; color: var(--pn-bad); }
 .pn .tt-remove:hover { background: var(--pn-bad-soft); }
+
+/* Venta y cortesías, cada una en su lista. */
+.pn .tt-group { display: grid; gap: 10px; }
+.pn .tt-group + .tt-group { margin-top: 8px; }
+.pn .tt-group-title { margin: 0; color: var(--pn-gray); font-size: 0.9375rem; font-weight: 600; }
+.pn .tt-group:has(.tt-list:empty) { display: none; }
+.pn .tt-card.is-rrpp { border-color: var(--pn-sand); }
+.pn .tt-kind { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.pn .tt-kind legend { margin-bottom: 6px; padding: 0; font-size: 0.875rem; font-weight: 600; }
+.pn .tt-kind label { display: flex; align-items: flex-start; gap: 10px; min-height: 60px; padding: 10px 12px; border: 1px solid var(--pn-input); border-radius: 10px; cursor: pointer; }
+.pn .tt-kind label:has(:checked) { border-color: var(--pn-ok); box-shadow: inset 0 0 0 1px var(--pn-ok); }
+.pn .tt-kind label:has(:focus-visible) { outline: 2px solid var(--pn-ink); outline-offset: 2px; }
+.pn .tt-kind input { flex: none; margin-top: 3px; accent-color: var(--pn-ok); }
+.pn .tt-kind span { display: grid; gap: 2px; min-width: 0; color: var(--pn-gray); font-size: 0.8125rem; line-height: 1.35; }
+.pn .tt-kind strong { color: var(--pn-ink); font-size: 1rem; }
+.pn .tt-hours { display: grid; gap: 8px; }
 
 /* ---------------------------------------------------------------- Quitados */
 .pn .tt-removed { gap: 8px; }

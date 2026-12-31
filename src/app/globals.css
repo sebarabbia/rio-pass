@@ -450,6 +450,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .door-log.is-bad .door-log-mark { background: var(--bad-soft); color: var(--bad-text); }
 .door-log.is-rrpp .door-log-mark { background: rgba(96, 140, 255, 0.18); color: #9db8ff; }
 .door-log.is-prize .door-log-mark { background: var(--sand); color: var(--bone-ink); }
+.door-log.is-late .door-log-mark { background: #ffb300; color: #1f1400; }
 .door-log-body { flex: 1; min-width: 0; }
 .door-log-main { font-weight: 700; overflow-wrap: anywhere; }
 .door-log-time { flex: none; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
@@ -471,6 +472,13 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .door-result.is-ok { background: #0f7a43; }
 .door-result.is-bad { background: #c62828; }
 .door-result.is-warn { background: #8a5a00; } /* no se sabe: ni entra ni es trucho */
+.door-result.is-late { background: #ffb300; color: #1f1400; overflow-y: auto; } /* llegó tarde: entra si paga */
+.door-result-fee { font-family: var(--sans); font-size: clamp(3.6rem, 21vw, 7.4rem); font-weight: 800; line-height: 0.95; font-variant-numeric: tabular-nums; }
+.door-result.is-late .door-result-for { font-size: 1.5rem; font-weight: 800; margin-bottom: 6px; }
+.door-result.is-late .door-result-title { font-size: clamp(2.2rem, 10.5vw, 4.4rem); }
+.door-result.is-late .door-result-name { font-size: clamp(1.9rem, 9vw, 3.6rem); }
+.door-result.is-late .door-result-next { flex: none; background: #1f1400; color: #fff; }
+.door-result-nopay { flex: none; width: 100%; max-width: 480px; min-height: 56px; margin-top: 10px; border: 2px solid currentColor; border-radius: 16px; background: none; color: inherit; font: inherit; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
 .door-result.is-test { background: #40555c; } /* prueba: no es un ingreso de verdad */
 .door-result.is-rrpp { background: #1d4ed8; } /* RRPP: azul, para distinguirlos de un vistazo */
 /* Premio para entregar: arena con texto oscuro (no es un ingreso) y el nombre del premio bien grande. */
@@ -659,8 +667,6 @@ a.link-hint { display: inline-block; text-decoration: none; }
 /* ---------------------------------------------------------------- RRPP a escala */
 .event-going { margin-top: 4px; color: var(--warn-text); font-weight: 700; font-size: 0.9rem; }
 .event-going.is-big { margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(246, 227, 184, 0.1); font-size: 1rem; }
-.rrpp-pass { border-color: #6f8fff; }
-.rrpp-pass .kicker { color: #b9c9ff; }
 .cap-card { display: grid; gap: 8px; }
 .cap-line strong { font-family: var(--serif); font-size: 1.6rem; font-variant-numeric: lining-nums; }
 .rrpp-row { display: grid; gap: 10px; }
@@ -940,7 +946,6 @@ body:has(.topbar:not([style*='display: none']))::after {
 .ticket-page > * { width: 100%; max-width: 420px; margin-inline: auto; }
 .ticket { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 420px; width: 100%; margin: 4px auto 0; border-radius: var(--radius); background: var(--bone); color: var(--bone-ink); text-align: left; }
 .ticket-top { display: grid; gap: 12px; padding: 8px 22px 22px; }
-.ticket.is-rrpp .ticket-sector { color: #1d4ed8; }
 .ticket-event { font-family: var(--serif); font-size: clamp(1.9rem, 8vw, 2.4rem); font-weight: 600; line-height: 0.98; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .ticket-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 4px 0 0; }
 .ticket-meta div { display: grid; gap: 2px; }
@@ -965,7 +970,6 @@ body:has(.topbar:not([style*='display: none']))::after {
 .ticket.is-invalid .ticket-qr { opacity: 0.12; }
 .ticket .ticket-holder { margin-top: 4px; color: var(--bone-ink); font-family: var(--serif); font-size: 1.9rem; font-style: italic; font-weight: 600; line-height: 1.05; overflow-wrap: anywhere; }
 .ticket .ticket-sector { color: #5f6b6d; }
-.ticket.is-rrpp .ticket-sector { color: #1d4ed8; }
 .ticket-meta a { color: inherit; text-decoration-color: rgba(31, 43, 46, 0.35); text-underline-offset: 3px; }
 .ticket .ticket-banner { width: 100%; margin-bottom: 6px; background: #f6d9d9; color: #8f1d1d; }
 
@@ -976,8 +980,6 @@ body:has(.topbar:not([style*='display: none']))::after {
 .next-ticket .next-ticket-qr { border-radius: 0; padding: 0; }
 .next-ticket .btn-primary { background: var(--bone-ink); color: var(--bone); }
 .next-ticket .btn-secondary { color: var(--bone-ink); border-color: rgba(31, 43, 46, 0.35); }
-.next-ticket.rrpp-pass { box-shadow: inset 0 0 0 2px #1d4ed8; }
-.next-ticket.rrpp-pass .kicker { color: #1d4ed8; }
 
 /* ---------------------------------------------------------------- Venta online */
 .buy { display: grid; gap: 14px; padding: 22px 20px 20px; background: var(--bone); color: var(--bone-ink); scroll-margin-top: 90px; }
@@ -1049,6 +1051,36 @@ body:has(.topbar:not([style*='display: none']))::after {
   .agenda-name { font-size: 1.45rem; }
   .agenda-thumb { width: 58px; }
 }
+
+/* La tarjeta del RRPP: su QR de temporada. Negra con filo dorado, para que en la fila se distinga de lejos. */
+.rrpp-card {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px;
+  width: 100%; max-width: 420px; margin-inline: auto; padding: 22px 22px 20px;
+  border: 1px solid transparent; border-radius: 22px;
+  background:
+    linear-gradient(158deg, #1d2325 0%, #0c0f10 46%, #171b1c 100%) padding-box,
+    linear-gradient(140deg, #f6e3b4 0%, #8f6d35 28%, #e2c58c 52%, #6f5427 76%, #f0d9a3 100%) border-box;
+  box-shadow: 0 22px 44px -18px rgba(0, 0, 0, 0.75);
+  color: #f3e6c8; text-align: left;
+}
+/* El brillo del plástico, cruzado. */
+.rrpp-card::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(112deg, transparent 32%, rgba(246, 227, 180, 0.11) 45%, rgba(246, 227, 180, 0.02) 54%, transparent 60%); }
+.rrpp-card-head { display: flex; align-items: center; justify-content: space-between; }
+.rrpp-card-logo { height: 32px; width: auto; color: var(--sand); }
+.rrpp-card-tag { color: var(--sand); font-size: 0.95rem; font-weight: 700; font-stretch: 86%; letter-spacing: 0.34em; margin-right: -0.34em; }
+.rrpp-card-qr { width: 100%; max-width: 320px; aspect-ratio: 1; margin-inline: auto; border-radius: 12px; overflow: hidden; background: #fff; }
+.rrpp-card-qr svg { display: block; width: 100%; height: 100%; }
+.rrpp-card.is-off .rrpp-card-qr { opacity: 0.12; }
+.rrpp-card-who { display: grid; gap: 4px; }
+.rrpp-card-name { font-family: var(--serif); font-size: clamp(1.8rem, 8vw, 2.2rem); font-weight: 600; line-height: 1; color: #fff; overflow-wrap: anywhere; }
+.rrpp-card-season { color: var(--sand); font-weight: 600; }
+.rrpp-card-dates { display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 0; padding: 14px 0 0; border-top: 1px solid rgba(226, 197, 140, 0.28); list-style: none; }
+.rrpp-card-dates li { flex: 1 0 44px; color: #d9cba9; font-size: 0.8rem; line-height: 1.25; text-align: center; white-space: nowrap; }
+.rrpp-card-dates strong { display: block; color: #fff; font-family: var(--serif); font-size: 1.45rem; font-weight: 600; line-height: 1.1; font-variant-numeric: lining-nums; }
+.rrpp-card-dates .is-used strong { color: var(--sand); font-family: var(--sans); font-size: 1.2rem; line-height: 1.33; }
+.rrpp-card-btn { background: var(--sand); color: #14191a; }
+.rrpp-card :focus-visible { outline-color: var(--sand); }
 
 /* La fecha del RRPP: su QR, los que le quedan para invitar y sus invitados */
 .own-qr { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-color: rgba(226, 197, 140, 0.5); background: rgba(226, 197, 140, 0.1); }

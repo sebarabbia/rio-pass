@@ -1,6 +1,6 @@
 # Mails con las entradas
 
-Cuando alguien compra, la web le manda un mail con un QR por entrada. También manda los QR de cada invitación (si son varios, todos en un mail), y avisa cuando se devuelve una compra, cuando le pasan una entrada a otra persona, cuando se anula una que le habían pasado y cuando a un RRPP le entregan sus QR (va el suyo). Las mismas entradas quedan en la cuenta de Rio.
+Cuando alguien compra, la web le manda un mail con un QR por entrada. También manda los QR de cada invitación (si son varios, todos en un mail), y avisa cuando se devuelve una compra, cuando le pasan una entrada a otra persona, cuando se anula una que le habían pasado y cuando a un RRPP le entregan sus QR para invitar (va también el suyo, que es el mismo toda la temporada). Los de cortesía dicen hasta qué hora valen y la multa. Las mismas entradas quedan en la cuenta de Rio.
 
 ## Conectar el Gmail (una sola vez)
 

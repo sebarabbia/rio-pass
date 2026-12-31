@@ -15,7 +15,7 @@
 export type ScanMethod = 'qr' | 'nfc' | 'manual'
 export type TicketStatus = 'valido' | 'usado' | 'anulado'
 
-/** Un QR de la lista: [id, código cifrado, nombre, sector, tipo, estado, usado a las, rrpp, de quién, número en la compra, códigos viejos, lectura que lo usó]. */
+/** Un QR de la lista: [id, código cifrado, nombre, sector, tipo, estado, usado a las, rrpp, de quién, número en la compra, códigos viejos, lectura que lo usó, tipo de ticket]. */
 export type ListRow = [
   id: string,
   hash: string,
@@ -29,7 +29,12 @@ export type ListRow = [
   position: number | null,
   oldHashes: string[] | null,
   usedByScan: string | null,
+  /** Para saber si llegó tarde (ver Fee). Falta en las listas guardadas antes de que existiera. */
+  type?: string | null,
 ]
+
+/** Un tipo de ticket con hora límite: desde `from`, el que llega paga `amount`. */
+export type Fee = [type: string, from: string, amount: number]
 
 export type DoorResult = {
   result: 'permitido' | 'rechazado'
@@ -45,6 +50,8 @@ export type DoorResult = {
   previous_scan?: string | null
   other_event?: string | null
   points?: number | null
+  /** Llegó tarde: entra, pero hay que cobrarle esto. */
+  late_fee?: number | null
   rrpp?: boolean | null
   ticket_id?: string | null
   count?: number
@@ -94,6 +101,7 @@ export type SavedList = {
   offset: number
   syncedAt: number
   count: number
+  fees?: Fee[]
 }
 
 type SyncReply = {
@@ -106,6 +114,7 @@ type SyncReply = {
   total: number
   count: number
   tickets: ListRow[]
+  late?: Fee[]
 }
 
 export type RpcError = { code?: string; message?: string; status?: number }
@@ -468,6 +477,12 @@ export class DoorEngine {
     return now >= Date.parse(this.list.opensAt) && now <= Date.parse(this.list.closesAt)
   }
 
+  /** Lo que tiene que pagar por llegar a esa hora, según la lista (igual que private.ticket_late_fee). */
+  private lateFee(row: ListRow, at: string | null): number | null {
+    const fee = row[12] ? this.list?.fees?.find(([type]) => type === row[12]) : undefined
+    return fee && at && Date.parse(at) >= Date.parse(fee[1]) ? fee[2] : null
+  }
+
   /** Buscar por nombre en la lista del celular: al instante y sin conexión. */
   search(query: string, limit = 30): { rows: ListRow[]; more: boolean } {
     const words = fold(query).split(/\s+/).filter(Boolean)
@@ -739,7 +754,7 @@ export class DoorEngine {
     if (mine) {
       this.settle(mine.key)
       this.settle(read.key)
-      return { ...base, result: 'permitido', scanId: mine.id }
+      return { ...base, result: 'permitido', late_fee: this.lateFee(row, row[6]), scanId: mine.id }
     }
     if (row[5] === 'usado') return { ...base, reason: 'ya_usado', previous_at: row[6] }
     if (!this.isLive()) return { ...base, result: 'permitido', test: true }
@@ -755,7 +770,7 @@ export class DoorEngine {
     this.settleId(scanId) // (pudo quedar anotada con su QR y entrar por nombre)
     this.send()
     this.emit()
-    return { ...base, result: 'permitido' }
+    return { ...base, result: 'permitido', late_fee: this.lateFee(row, at) }
   }
 
   /** Escribe un ingreso en el celular. Si no puede (o se cuelga), queda en memoria y se vuelve a intentar. */
@@ -947,7 +962,7 @@ export class DoorEngine {
     }
     this.list = {
       eventId: this.eventId, cursor: d.cursor, total: d.total, status: d.status, opensAt: d.opens_at, closesAt: d.closes_at,
-      offset: Date.parse(d.now) - (started + took / 2), syncedAt: this.deps.now(), count: d.count,
+      offset: Date.parse(d.now) - (started + took / 2), syncedAt: this.deps.now(), count: d.count, fees: d.late ?? [],
     }
     this.serverCount = d.count
     // Lo que se usó acá después de que la base armó esta respuesta no puede volver a figurar como válido.
@@ -966,7 +981,7 @@ export class DoorEngine {
     this.setRows(incoming, full)
     this.markQueued()
     this.emit()
-    if (full || d.tickets.length) this.saveList()
+    if (full || d.tickets.length || JSON.stringify(before?.fees ?? []) !== JSON.stringify(d.late ?? [])) this.saveList()
     // Falta alguno (no debería pasar): se baja entera de nuevo.
     if (!full && this.rows.size !== d.total && Math.abs(this.deps.now() - this.lastFullAt) > (this.fullFailed ? 60_000 : 15_000)) await this.sync(true)
   }

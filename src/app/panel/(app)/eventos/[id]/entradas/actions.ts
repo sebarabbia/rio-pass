@@ -5,7 +5,7 @@ import { chars, cleanSectorName, SECTOR_DESCRIPTION_MAX, SECTOR_NAME_MAX } from 
 import { EVENTS_TAG } from '@/lib/events'
 import { formatMoney, fromLocalDateTime, toLocalDateTime } from '@/lib/format'
 import { requireOrganizer } from '@/lib/organizer'
-import { at, FEE_MAX, formatPercent, FRIEND_MAX, parsePercent, parsePrice, type TicketSeen } from './ticket-math'
+import { at, FEE_MAX, formatHour, formatPercent, FRIEND_MAX, hourInput, parsePercent, parsePrice, type TicketKind, type TicketSeen } from './ticket-math'
 
 type Supabase = Awaited<ReturnType<typeof requireOrganizer>>
 /** `field` es el campo del formulario que hay que corregir (ver TicketForm). */
@@ -15,14 +15,18 @@ type Clash = Failure & { now: Partial<TicketSeen> }
 /** `live`: la web ya lo está vendiendo con lo que se acaba de guardar. */
 type Saved = { error?: undefined; live: boolean }
 
+const HOUR_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const UUID_RE = /^[0-9a-f-]{36}$/
 const INVALID: Failure = { error: 'Datos inválidos. Recargá la página.' }
 const GONE: Failure = { error: 'Ese ticket ya no existe. Recargá la página.' }
 const NOT_SAVED: Failure = { error: 'No se pudo guardar. Probá de nuevo.' }
 
+const LAST_COURTESY = 'Tiene que quedar al menos una cortesía: es la que reciben los invitados.'
+
 const validIds = (...ids: unknown[]) => ids.every((id) => typeof id === 'string' && UUID_RE.test(id))
 
 type TicketFields = {
+  kind: TicketKind
   name: string
   description: string | null
   price: number
@@ -30,6 +34,8 @@ type TicketFields = {
   sales_start_at: string | null
   sales_end_at: string | null
   friend_percent: number | null
+  valid_until: string | null
+  late_fee: number | null
 }
 
 /** Qué tiene de malo un precio, o null si está bien. */
@@ -54,6 +60,7 @@ const cleanDescription = (raw: string) => raw.trim().replace(/\s+/g, ' ') || nul
 /** Todos los datos de un ticket, validados. */
 function readTicket(formData: FormData): Failure | { fields: TicketFields } {
   const get = (key: string) => String(formData.get(key) ?? '').trim()
+  const kind: TicketKind = get('kind') === 'cortesia' ? 'cortesia' : 'venta'
   const name = cleanSectorName(get('name'))
   const description = cleanDescription(get('description'))
   const price = parsePrice(get('price'))
@@ -62,20 +69,34 @@ function readTicket(formData: FormData): Failure | { fields: TicketFields } {
   const salesEnd = readMoment(get('salesEnd'))
   const friend = formData.get('friend') === 'on' ? parsePercent(get('friendPercent')) : null
 
+  const allNight = formData.get('allNight') === 'on'
+  const until = allNight ? null : get('validUntil')
+  const lateFee = allNight ? null : parsePrice(get('lateFee'))
+
   if (chars(name) < 2 || chars(name) > SECTOR_NAME_MAX) return { error: `El nombre tiene que tener entre 2 y ${SECTOR_NAME_MAX} letras.`, field: 'name' }
+  if (until !== null && !HOUR_RE.test(until)) return { error: 'Poné hasta qué hora vale el QR.', field: 'validUntil' }
+  if (lateFee !== null) {
+    const wrongFee = lateFee === 0 ? 'Poné de cuánto es la multa.' : priceProblem(lateFee)
+    if (wrongFee) return { error: wrongFee, field: 'lateFee' }
+  }
+  const hours = { valid_until: until, late_fee: lateFee }
+  if (description && chars(description) > SECTOR_DESCRIPTION_MAX) return { error: `La descripción puede tener hasta ${SECTOR_DESCRIPTION_MAX} caracteres.`, field: 'description' }
+  if (kind === 'cortesia') {
+    // No se vende: sin precio, cupo ni fechas de venta.
+    return { fields: { kind, name, description, price: 0, quantity: null, sales_start_at: null, sales_end_at: null, friend_percent: null, ...hours } }
+  }
   const wrongPrice = priceProblem(price)
   if (wrongPrice) return { error: wrongPrice, field: 'price' }
   if (quantity !== null && (!Number.isInteger(quantity) || quantity < 0 || quantity > 100_000)) {
     return { error: 'La cantidad tiene que ser un número entero, o vacía para no tener tope.', field: 'quantity' }
   }
-  if (description && chars(description) > SECTOR_DESCRIPTION_MAX) return { error: `La descripción puede tener hasta ${SECTOR_DESCRIPTION_MAX} caracteres.`, field: 'description' }
   if (salesStart === undefined) return { error: 'Revisá cuándo empieza la venta.', field: 'salesStart' }
   if (salesEnd === undefined) return { error: 'Revisá cuándo termina la venta.', field: 'salesEnd' }
   if (friend !== null && (!Number.isInteger(friend) || friend < 1 || friend > FRIEND_MAX)) {
     return { error: `El descuento del ticket amigo va de 1 a ${FRIEND_MAX}.`, field: 'friendPercent' }
   }
 
-  return { fields: { name, description, price, quantity, sales_start_at: salesStart, sales_end_at: salesEnd, friend_percent: friend } }
+  return { fields: { kind, name, description, price, quantity, sales_start_at: salesStart, sales_end_at: salesEnd, friend_percent: friend, ...hours } }
 }
 
 function datesProblem({ sales_start_at: start, sales_end_at: end }: TicketFields): Failure | null {
@@ -91,15 +112,30 @@ async function nameProblem(supabase: Supabase, eventId: string, name: string, ex
   return same.is_active ? 'Ya hay un ticket con ese nombre en esta fecha.' : 'Ese ticket está en «Quitados»: volvé a ponerlo desde ahí.'
 }
 
-async function nextSortOrder(supabase: Supabase, eventId: string) {
+/** Al final de los de su tipo. */
+async function nextSortOrder(supabase: Supabase, eventId: string, kind: TicketKind) {
   const { data } = await supabase
     .from('ticket_types')
     .select('sort_order')
     .eq('event_id', eventId)
+    .eq('kind', kind)
     .order('sort_order', { ascending: false })
     .limit(1)
     .maybeSingle()
   return (data?.sort_order ?? -1) + 1
+}
+
+/** Cambiar el tipo de uno que ya se usó dejaría entradas compradas como cortesías, o al revés. */
+async function kindProblem(supabase: Supabase, eventId: string, id: string, from: TicketKind): Promise<string | null> {
+  const [tickets, items, courtesies] = await Promise.all([
+    supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('ticket_type_id', id),
+    supabase.from('order_items').select('id', { count: 'exact', head: true }).eq('ticket_type_id', id),
+    supabase.from('ticket_types').select('id', { count: 'exact', head: true }).eq('event_id', eventId).eq('kind', 'cortesia').eq('is_active', true),
+  ])
+  if (tickets.error || items.error || courtesies.error) return NOT_SAVED.error
+  if (tickets.count || items.count) return 'Ya tiene QR entregados o vendidos: no se le puede cambiar el tipo. Creá otro ticket.'
+  if (from === 'cortesia' && (courtesies.count ?? 0) <= 1) return LAST_COURTESY
+  return null
 }
 
 /** Actualiza la web y todas las pantallas que muestran los tickets. */
@@ -122,6 +158,7 @@ const clashText = (now: string[]) => `Esto cambió recién: ${now.join(', ')}. S
 
 /** Cada dato de un ticket: su campo del formulario y cómo se cuenta lo que tiene. */
 const FIELDS: { [K in keyof TicketFields]: { seen: keyof TicketSeen; input: string; show: (value: TicketFields[K]) => string } } = {
+  kind: { seen: 'kind', input: 'kind', show: (v) => (v === 'venta' ? 'tipo venta' : 'tipo cortesía') },
   name: { seen: 'name', input: 'name', show: (v) => `nombre «${v}»` },
   description: { seen: 'description', input: 'description', show: (v) => (v ? `descripción «${v}»` : 'sin descripción') },
   price: { seen: 'price', input: 'price', show: (v) => (v > 0 ? `precio ${formatMoney(v)}` : 'sin precio') },
@@ -129,12 +166,15 @@ const FIELDS: { [K in keyof TicketFields]: { seen: keyof TicketSeen; input: stri
   sales_start_at: { seen: 'salesStart', input: 'salesStart', show: (v) => (v ? `empieza el ${at(v)}` : 'sin fecha de inicio') },
   sales_end_at: { seen: 'salesEnd', input: 'salesEnd', show: (v) => (v ? `termina el ${at(v)}` : 'sin fecha de fin') },
   friend_percent: { seen: 'friendPercent', input: 'friendPercent', show: (v) => (v === null ? 'sin ticket amigo' : `ticket amigo ${v} %`) },
+  valid_until: { seen: 'validUntil', input: 'validUntil', show: (v) => (v === null ? 'vale toda la noche' : `vale hasta las ${formatHour(v)}`) },
+  late_fee: { seen: 'lateFee', input: 'lateFee', show: (v) => (v === null ? 'sin multa' : `multa ${formatMoney(v)}`) },
 }
 const KEYS = Object.keys(FIELDS) as (keyof TicketFields)[]
 
 /** Lo que mostraba el panel, en los mismos términos que lo que se guarda, para poder compararlos. */
 function fromSeen(seen: TicketSeen): TicketFields {
   return {
+    kind: seen.kind === 'cortesia' ? 'cortesia' : 'venta',
     name: cleanSectorName(String(seen.name)),
     description: cleanDescription(String(seen.description)),
     price: Number(seen.price),
@@ -142,6 +182,8 @@ function fromSeen(seen: TicketSeen): TicketFields {
     sales_start_at: readMoment(String(seen.salesStart)) ?? null,
     sales_end_at: readMoment(String(seen.salesEnd)) ?? null,
     friend_percent: seen.friendPercent,
+    valid_until: seen.validUntil,
+    late_fee: seen.lateFee,
   }
 }
 
@@ -153,13 +195,14 @@ async function saveChanges(supabase: Supabase, eventId: string, id: string, seen
   for (let attempt = 0; attempt < 4; attempt++) {
     const { data: row, error } = await supabase
       .from('ticket_types')
-      .select('name, description, price, quantity, sales_start_at, sales_end_at, updated_at, friend_links(percent)')
+      .select('kind, name, description, price, quantity, sales_start_at, sales_end_at, valid_until, late_fee, updated_at, friend_links(percent)')
       .eq('id', id)
       .eq('event_id', eventId)
       .maybeSingle()
     if (error) return NOT_SAVED
     if (!row) return GONE
     const nowSeen: TicketSeen = {
+      kind: row.kind,
       name: row.name,
       description: row.description ?? '',
       price: Number(row.price),
@@ -167,6 +210,8 @@ async function saveChanges(supabase: Supabase, eventId: string, id: string, seen
       salesStart: toLocalDateTime(row.sales_start_at),
       salesEnd: toLocalDateTime(row.sales_end_at),
       friendPercent: row.friend_links?.percent ?? null,
+      validUntil: hourInput(row.valid_until),
+      lateFee: row.late_fee === null ? null : Number(row.late_fee),
     }
     const now = fromSeen(nowSeen)
     const before = fromSeen({ ...nowSeen, ...seen })
@@ -187,6 +232,12 @@ async function saveChanges(supabase: Supabase, eventId: string, id: string, seen
     if ('sales_start_at' in fields || 'sales_end_at' in fields) {
       const wrong = datesProblem({ ...now, ...fields })
       if (wrong) return wrong
+    }
+    if (fields.kind) {
+      const wrong = await kindProblem(supabase, eventId, id, now.kind)
+      if (wrong) return { error: wrong, field: 'kind' }
+      // Pasa a la otra lista, al final.
+      Object.assign(fields, { sort_order: await nextSortOrder(supabase, eventId, fields.kind), sale_paused: false })
     }
     if (changed.length > 0) {
       // Solo si nadie tocó el ticket desde que se leyó; si no, se vuelve a mirar.
@@ -238,7 +289,7 @@ export async function saveTicket(formData: FormData, seen: TicketSeen | null): P
 
   const { data, error } = await supabase
     .from('ticket_types')
-    .insert({ ...read.fields, event_id: eventId, sort_order: await nextSortOrder(supabase, eventId) })
+    .insert({ ...read.fields, event_id: eventId, sort_order: await nextSortOrder(supabase, eventId, read.fields.kind) })
     .select('id')
     .single()
   if (error) return NOT_SAVED
@@ -265,16 +316,17 @@ export async function resetFriendLink(eventId: string, id: string): Promise<Fail
 
 /**
  * Quita un ticket. Con ventas o QR entregados no se borra (los QR lo nombran): queda
- * desactivado. Siempre queda al menos uno, que las cortesías lo necesitan.
+ * desactivado. Siempre queda al menos una cortesía: los QR de los RRPP la necesitan.
  */
 export async function removeTicket(eventId: string, id: string): Promise<Failure | { error?: undefined; deleted: boolean }> {
   const supabase = await requireOrganizer()
   if (!validIds(eventId, id)) return INVALID
 
-  const { data: active, error: listError } = await supabase.from('ticket_types').select('id').eq('event_id', eventId).eq('is_active', true)
+  const { data: active, error: listError } = await supabase.from('ticket_types').select('id, kind').eq('event_id', eventId).eq('is_active', true)
   if (listError) return NOT_SAVED
-  if (!active.some((t) => t.id === id)) return GONE
-  if (active.length <= 1) return { error: 'Tiene que quedar al menos un ticket.' }
+  const ticket = active.find((t) => t.id === id)
+  if (!ticket) return GONE
+  if (ticket.kind === 'cortesia' && active.filter((t) => t.kind === 'cortesia').length <= 1) return { error: LAST_COURTESY }
 
   // Primero se saca de la venta: así nadie lo compra mientras se mira si tuvo movimiento.
   const { error } = await supabase.from('ticket_types').update({ is_active: false }).eq('id', id).eq('event_id', eventId)
@@ -300,28 +352,31 @@ export async function restoreTicket(formData: FormData): Promise<Failure | void>
   const eventId = String(formData.get('eventId') ?? '')
   const id = String(formData.get('id') ?? '')
   if (!validIds(eventId, id)) return INVALID
+  const { data: ticket } = await supabase.from('ticket_types').select('kind').eq('id', id).eq('event_id', eventId).maybeSingle()
+  if (!ticket) return GONE
   const { error } = await supabase
     .from('ticket_types')
-    .update({ is_active: true, sort_order: await nextSortOrder(supabase, eventId) })
+    .update({ is_active: true, sort_order: await nextSortOrder(supabase, eventId, ticket.kind) })
     .eq('id', id)
     .eq('event_id', eventId)
   if (error) return NOT_SAVED
   revalidate(eventId)
 }
 
-/** Sube o baja un ticket un lugar (es el orden de la web y el de las cortesías). */
+/** Sube o baja un ticket un lugar entre los de su tipo (es el orden de la web y el de las cortesías). */
 export async function moveTicket(eventId: string, id: string, direction: 'up' | 'down'): Promise<Failure | void> {
   const supabase = await requireOrganizer()
   if (!validIds(eventId, id)) return INVALID
 
   const { data } = await supabase
     .from('ticket_types')
-    .select('id, sort_order')
+    .select('id, sort_order, kind')
     .eq('event_id', eventId)
     .eq('is_active', true)
     .order('sort_order')
     .order('name')
-  const list = data ?? []
+  const kind = data?.find((t) => t.id === id)?.kind
+  const list = (data ?? []).filter((t) => t.kind === kind)
   const from = list.findIndex((t) => t.id === id)
   const to = from + (direction === 'up' ? -1 : 1)
   if (from < 0) return GONE

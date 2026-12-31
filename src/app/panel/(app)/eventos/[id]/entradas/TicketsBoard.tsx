@@ -9,7 +9,7 @@ import { isNextControlFlow } from '../../../../_components/next-flow'
 import { moveTicket, removeTicket, resetFriendLink, saveFee, savePrice, setPaused } from './actions'
 import { InlineNumber } from './InlineNumber'
 import { savedToast, TicketForm } from './TicketForm'
-import { formatPercent, parsePercent, parsePrice, priceInput, type TicketView } from './ticket-math'
+import { formatHour, formatPercent, parsePercent, parsePrice, priceInput, type TicketView } from './ticket-math'
 
 type Props = {
   eventId: string
@@ -34,7 +34,7 @@ function answered<T>(action: Promise<T>) {
 
 /** La lista de tickets de la fecha: precio a mano, edición de a uno y alta. */
 export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercent }: Props) {
-  const [open, setOpen] = useState<string | null>(tickets.length === 0 ? NEW : null)
+  const [open, setOpen] = useState<string | null>(tickets.some((t) => t.kind === 'venta') ? null : NEW)
   /** El botón que está trabajando («pausar:<id>»): de a uno por vez. */
   const [busy, setBusy] = useState<string | null>(null)
   const pending = busy !== null
@@ -104,11 +104,11 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
   }, [router])
 
   function remove(t: TicketView) {
-    if (!confirm(`¿Quitar ${t.name} de ${eventName}? Deja de venderse. Los QR ya entregados siguen valiendo.`)) return
+    if (!confirm(`¿Quitar ${t.name} de ${eventName}? ${t.kind === 'venta' ? 'Deja de venderse' : 'No se entrega más'}. Los QR ya entregados siguen valiendo.`)) return
     run(
       `quitar:${t.id}`,
       () => removeTicket(eventId, t.id),
-      (result) => (result.error === undefined && result.deleted ? `${t.name} borrado` : `${t.name} quitado de la venta`),
+      (result) => (result.error === undefined && result.deleted ? `${t.name} borrado` : `${t.name} quitado`),
       () => {
         dirty.current = false
         setOpen(null)
@@ -133,6 +133,13 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
 
   const form = { eventId, onDirty: () => void (dirty.current = true), onClose: () => show(null), onSaved: saved }
 
+  const groups = (
+    [
+      { kind: 'venta', title: 'Venta' },
+      { kind: 'cortesia', title: 'Cortesías' },
+    ] as const
+  ).map((g) => ({ ...g, list: tickets.filter((t) => t.kind === g.kind) }))
+
   return (
     <div ref={board} className="tt-board">
       <div className="tt-head">
@@ -152,21 +159,33 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
         </section>
       )}
 
-      <ol className="tt-list" aria-labelledby="h-tickets">
-        {tickets.map((t, index) => {
+      {groups.map(({ kind, title, list }) => (
+      <section key={kind} className="tt-group" aria-labelledby={`h-${kind}`}>
+      <h3 id={`h-${kind}`} className="tt-group-title">{title}</h3>
+      <ol className="tt-list" aria-labelledby={`h-${kind}`}>
+        {kind === 'cortesia' && (
+          <li className="pn-panel tt-card is-rrpp">
+            <div className="tt-title">
+              <h4 className="tt-name">RRPP</h4>
+              <span className="pn-chip">Toda la noche</span>
+            </div>
+            <p className="pn-muted pn-small">Un solo QR para toda la temporada. Se les habilita solo.</p>
+          </li>
+        )}
+        {list.map((t, index) => {
           const editing = open === t.id
           return (
             <li key={t.id} className="pn-panel tt-card" data-ticket={t.name}>
               <div className="tt-card-head">
                 <div className="tt-title">
-                  <h3 className="tt-name">{t.name}</h3>
+                  <h4 className="tt-name">{t.name}</h4>
                   <span className={`pn-chip ${t.state.tone}`}>{t.state.label}</span>
                   {t.state.note && <span className="pn-muted pn-small">{t.state.note}</span>}
                 </div>
-                {tickets.length > 1 && (
+                {list.length > 1 && (
                   <div className="tt-order">
                     {(['up', 'down'] as const).map((direction) => {
-                      const edge = direction === 'up' ? index === 0 : index === tickets.length - 1
+                      const edge = direction === 'up' ? index === 0 : index === list.length - 1
                       const button = `${direction}:${t.id}`
                       return (
                         // aria-disabled (y no disabled) para no perder el foco al llegar a la punta.
@@ -194,7 +213,7 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
                   ticket={t}
                   draftPrice={draftPrice}
                   extra={
-                    tickets.length > 1 && (
+                    (kind === 'venta' || list.length > 1) && (
                       <button type="button" className="pn-btn is-ghost tt-remove" disabled={pending} aria-busy={busy === `quitar:${t.id}`} onClick={() => remove(t)}>
                         {busy === `quitar:${t.id}` ? 'Quitando…' : 'Quitar'}
                         <span className="fe-sr"> {t.name}</span>
@@ -204,7 +223,7 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
                 />
               ) : (
                 <>
-                  <InlineNumber
+                  {t.kind === 'cortesia' ? <Courtesy ticket={t} /> : <InlineNumber
                     className="tt-price"
                     label={`Precio de ${t.name}`}
                     display={t.price > 0 ? formatMoney(t.price) : 'Poner precio'}
@@ -219,7 +238,8 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
                       return 'now' in result && result.now.price !== undefined ? { error: result.error, now: priceInput(result.now.price) } : { error: result.error }
                     }}
                     onDraft={(typed) => void (typed === null ? drafts.current.delete(t.id) : drafts.current.set(t.id, typed))}
-                  />
+                  />}
+                  {t.kind === 'venta' && t.validUntil && <Late ticket={t} />}
                   {t.friendPercent !== null && t.friendLink !== null && t.price > 0 && (
                     <div className="tt-friend-link">
                       <p className="pn-num">
@@ -234,12 +254,12 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
                       </button>
                     </div>
                   )}
-                  <Sold ticket={t} />
+                  {t.kind === 'venta' && <Sold ticket={t} />}
                   <div className="tt-actions">
                     <button type="button" className="pn-btn is-secondary" data-opens={t.id} onClick={() => show(t.id)}>
                       Editar<span className="fe-sr"> {t.name}</span>
                     </button>
-                    {(t.price > 0 || t.paused) && (
+                    {t.kind === 'venta' && (t.price > 0 || t.paused) && (
                       <button
                         type="button"
                         className="pn-btn is-ghost"
@@ -264,6 +284,8 @@ export function TicketsBoard({ eventId, eventName, tickets, shortcuts, feePercen
           )
         })}
       </ol>
+      </section>
+      ))}
 
       <div className="tt-fee-row">
         <span>Cargo por servicio</span>
@@ -292,6 +314,27 @@ function Fee({ price, percent }: { price: number; percent: number }) {
     <span className="tt-fee pn-num">
       + {formatMoney(fee)} <span className="fe-sr">de cargo por servicio</span>
     </span>
+  )
+}
+
+/** Hasta qué hora vale el QR y qué paga el que llega después. */
+function Late({ ticket: { validUntil, lateFee } }: { ticket: TicketView }) {
+  if (!validUntil || !lateFee) return null
+  return (
+    <p className="pn-num">
+      Vale hasta las <strong>{formatHour(validUntil)}</strong>. Después, multa de <strong>{formatMoney(lateFee)}</strong>
+    </p>
+  )
+}
+
+function Courtesy({ ticket }: { ticket: TicketView }) {
+  return (
+    <>
+      <Late ticket={ticket} />
+      <p className="pn-num">
+        <strong>{ticket.issued}</strong> {ticket.issued === 1 ? 'entregada' : 'entregadas'}
+      </p>
+    </>
   )
 }
 
