@@ -92,11 +92,11 @@ export function RrppRow({ rrpp, event, when, origin, defaultQuantity }: Props) {
             </ul>
             {enabled && (
               <div className="fe-qrs-foot">
-                <ActionForm action={removeRrppAccess} success={`${name} se quedó sin QRs`}>
+                <ActionForm action={removeRrppAccess} success={`${name} se quedó sin QRs para invitar`}>
                   <input type="hidden" name="eventId" value={event.id} />
                   <input type="hidden" name="id" value={rrpp.id} />
                   <ConfirmSubmit
-                    message={`¿Quitarle los QRs a ${name}? Se anulan los que no usó ni transfirió. Los que ya transfirió siguen valiendo (podés anularlos acá, de a uno).`}
+                    message={`¿Quitarle los QRs a ${name}? Se anulan los que no usó ni transfirió. El suyo para entrar no cambia. Los que ya transfirió siguen valiendo (podés anularlos acá, de a uno).`}
                     className="pn-btn is-danger is-sm"
                   >
                     Quitarle los QRs

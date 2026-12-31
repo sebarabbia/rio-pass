@@ -9,16 +9,17 @@ export type PublicEvent = Pick<
   'id' | 'slug' | 'name' | 'description' | 'starts_at' | 'ends_at' | 'flyer_path' | 'flyer_square_path' | 'venue' | 'is_locked' | 'hint' | 'is_test'
 > & { sectors: string[]; going: number }
 
-// Los sectores salen de ticket_types: RLS solo deja ver los activos de eventos publicados.
+// Los sectores salen de ticket_types: RLS solo deja ver los activos de eventos publicados. Las cortesías no se muestran en la web.
 // Las fechas secretas (is_locked) llegan ya enmascaradas: el nombre real está en
 // event_secrets, que solo leen los organizadores.
 const PUBLIC_EVENT_COLUMNS =
-  'id, slug, name, description, starts_at, ends_at, flyer_path, flyer_square_path, venue, is_locked, hint, is_test, ticket_types(name, sort_order)'
+  'id, slug, name, description, starts_at, ends_at, flyer_path, flyer_square_path, venue, is_locked, hint, is_test, ticket_types(name, kind, sort_order)'
 
-type EventWithTypes = Omit<PublicEvent, 'sectors' | 'going'> & { ticket_types: { name: string; sort_order: number }[] }
+type EventWithTypes = Omit<PublicEvent, 'sectors' | 'going'> & { ticket_types: Pick<Tables<'ticket_types'>, 'name' | 'kind' | 'sort_order'>[] }
 
 function withSectors({ ticket_types, ...event }: EventWithTypes, going = 0): PublicEvent {
-  return { ...event, sectors: [...ticket_types].sort((a, b) => a.sort_order - b.sort_order).map((t) => t.name), going }
+  const onSale = ticket_types.filter((t) => t.kind === 'venta').sort((a, b) => a.sort_order - b.sort_order)
+  return { ...event, sectors: onSale.map((t) => t.name), going }
 }
 
 /** A partir de cuántos QR entregados se muestra el contador en la web (con pocos, juega en contra). */

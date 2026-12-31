@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { LogoutForm } from '@/components/LogoutForm'
 import { Logo } from '@/components/Logo'
-import { formatShortDay, formatShortNight, formatTime } from '@/lib/format'
+import { formatMoney, formatShortDay, formatShortNight, formatTime } from '@/lib/format'
 import { nfcErrorMessage, nfcSupported, startNfcScan } from '@/lib/nfc'
 import { keepTrying } from '@/lib/offline'
 import { formatPoints, TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
@@ -27,11 +27,13 @@ type PrizeResult = {
   prize?: string | null
   window?: string | null
 }
-type Tone = 'ok' | 'bad' | 'rrpp' | 'prize' | 'warn' | 'test'
+type Tone = 'ok' | 'late' | 'bad' | 'rrpp' | 'prize' | 'warn' | 'test'
 type Icon = 'anulado' | 'fecha' | 'nada'
 type Shown = {
   key: number
   tone: Tone
+  /** Llegó tarde: lo que hay que cobrarle. Queda en pantalla hasta que se resuelve. */
+  fee?: number
   /** Premio para entregar: no cuenta como ingreso. */
   prize?: string
   title: string
@@ -103,6 +105,20 @@ function describe(r: Checked, key: number, offset: number, here = false): Shown 
     const kind = r.kind === 'tarjeta' ? 'Tarjeta' : r.kind ? TICKET_KIND_LABEL[r.kind as TicketKind] : null
     if (r.test) {
       return { key, tone: 'test', ms: BAD_MS, title: 'QR válido', name: r.holder, sector: r.sector, detail: 'Es una prueba: no se gastó. Sirve igual la noche de la fecha.' }
+    }
+    if (r.late_fee) {
+      return {
+        key,
+        tone: 'late',
+        ms: null,
+        fee: r.late_fee,
+        title: 'Llegó tarde',
+        name: r.holder,
+        sector: r.sector,
+        detail: null,
+        points: r.points,
+        scan: r.ticket_id ? { id: r.scanId, ticketId: r.ticket_id } : undefined,
+      }
     }
     return {
       key,
@@ -198,7 +214,7 @@ function describeCanje(r: PrizeResult, key: number, lost: Attempt[], offset: num
   }
 }
 
-const isIn = (t: Tone) => t === 'ok' || t === 'rrpp'
+const isIn = (t: Tone) => t === 'ok' || t === 'rrpp' || t === 'late'
 
 /** La misma captura otra vez, enseguida de haber pasado: el "Ya validado" sale en el momento, sin preguntarle a la base. */
 function describeBack({ shown, at }: { shown: Shown; at: number }, key: number, offset: number): Shown {
@@ -221,6 +237,7 @@ function logDetail(s: LogEntry) {
   if (s.undone) return 'Ingreso deshecho'
   if (s.prize) return `Premio entregado · ${s.prize}`
   if (s.tone === 'test') return 'Prueba: no se gastó'
+  if (s.fee) return `Multa ${formatMoney(s.fee)}${s.sector ? ` · ${s.sector}` : ''}`
   if (isIn(s.tone)) return [s.sector, s.detail].filter(Boolean).join(' · ') || 'Permitido'
   return s.name ? s.title : (s.detail ?? s.title)
 }
@@ -420,9 +437,9 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
 
   /** `used`: ya se había usado. Tres golpes largos que bajan: no se confunde con "pasa" ni con otro rechazo. */
   const feedback = useCallback((tone: Tone, used = false) => {
-    const good = isIn(tone) || tone === 'test'
+    const good = (isIn(tone) && tone !== 'late') || tone === 'test'
     try {
-      navigator.vibrate?.(tone === 'prize' ? [120, 70, 120, 70, 120] : good ? 150 : used ? [400, 120, 400, 120, 400] : [250, 100, 250])
+      navigator.vibrate?.(tone === 'prize' || tone === 'late' ? [120, 70, 120, 70, 120] : good ? 150 : used ? [400, 120, 400, 120, 400] : [250, 100, 250])
     } catch {
       /* opcional */
     }
@@ -433,6 +450,8 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
       const tones: [number, number, number][] =
         tone === 'prize'
           ? [[784, 0, 0.11], [988, 0.12, 0.11], [1319, 0.24, 0.11], [1568, 0.36, 0.28]]
+          : tone === 'late'
+            ? [[659, 0, 0.16], [880, 0.2, 0.16], [659, 0.4, 0.3]] // entra, pero hay que frenarlo y cobrarle
           : good
             ? [[988, 0, 0.11], [1319, 0.12, 0.22]]
             : used
@@ -441,7 +460,7 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
       for (const [freq, start, dur] of tones) {
         const osc = ctx.createOscillator()
         const gain = ctx.createGain()
-        osc.type = good || tone === 'prize' ? 'sine' : 'square'
+        osc.type = good || tone === 'prize' || tone === 'late' ? 'sine' : 'square'
         osc.frequency.value = freq
         gain.gain.setValueAtTime(0.0001, t0 + start)
         gain.gain.exponentialRampToValueAtTime(osc.type === 'sine' ? 0.35 : used ? 0.26 : 0.16, t0 + start + 0.015)
@@ -503,7 +522,7 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
       window.clearTimeout(hideTimerRef.current)
       if (s.ms !== null) hideTimerRef.current = window.setTimeout(hide, s.ms)
       if (isIn(s.tone) && s.scan) passedRef.current.set(s.scan.ticketId, Date.now() + (engine?.getSnapshot().offset ?? 0))
-      readyAtRef.current = isIn(s.tone) ? Date.now() + NEXT_MS : s.brief ? Date.now() + BACK_HOLD_MS : Infinity
+      readyAtRef.current = isIn(s.tone) && !s.fee ? Date.now() + NEXT_MS : s.brief ? Date.now() + BACK_HOLD_MS : Infinity
     },
     [engine, feedback, hide],
   )
@@ -797,7 +816,8 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
     void validate('manual', value)
   }
 
-  async function undo(entry: LogEntry) {
+  /** Devuelve por qué no se pudo, o null si se deshizo. */
+  async function undo(entry: Shown): Promise<string | null | undefined> {
     if (!engine || !entry.scan) return
     if (!confirm(`¿Deshacer el ingreso de ${entry.name ?? 'esta persona'}? Su QR vuelve a valer.`)) return
     const r = await engine.undo(entry.scan.id, entry.scan.ticketId)
@@ -805,15 +825,14 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
       passedRef.current.delete(entry.scan.ticketId)
       view.forget((_, was) => was?.ticketId === entry.scan!.ticketId) // vuelve a valer
       setLog((prev) => prev.map((l) => (l.key === entry.key ? { ...l, undone: true } : l)))
-    } else
-      setNotice(
-        {
-          sin_conexion: 'Para deshacer hace falta conexión. Probá en un momento.',
-          fuera_de_plazo: 'Pasaron más de 10 minutos: lo puede deshacer un organizador.',
-          ya_se_deshizo: 'Esa entrada ya se deshizo una vez: ahora la tiene que deshacer un organizador.',
-          error: 'No se pudo deshacer.',
-        }[r],
-      )
+      return null
+    }
+    return {
+      sin_conexion: 'Para deshacer hace falta conexión. Probá en un momento.',
+      fuera_de_plazo: 'Pasaron más de 10 minutos: lo puede deshacer un organizador.',
+      ya_se_deshizo: 'Esa entrada ya se deshizo una vez: ahora la tiene que deshacer un organizador.',
+      error: 'No se pudo deshacer.',
+    }[r]
   }
 
   if (events.length === 0) {
@@ -961,7 +980,7 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
                   <p className="muted small">{logDetail(entry)}</p>
                 </div>
                 {entry.scan && !entry.undone && minute * 60_000 - entry.at < UNDO_MS && (
-                  <button type="button" className="door-undo" onClick={() => void undo(entry)}>
+                  <button type="button" className="door-undo" onClick={() => void undo(entry).then((e) => e && setNotice(e))}>
                     Deshacer
                   </button>
                 )}
@@ -993,7 +1012,7 @@ export function DoorApp({ events, staffName, isOrganizer, builtAt }: { events: D
           }}
         />
       )}
-      {shown && <ResultScreen shown={shown} onClose={hide} />}
+      {shown && <ResultScreen key={shown.key} shown={shown} onClose={hide} onUndo={undo} />}
     </main>
   )
 }
@@ -1023,7 +1042,7 @@ function LateList({ items, onPassed }: { items: Late[]; onPassed: (l: Late) => v
     <div className="door-clash is-ok" role="status">
       {items.map((l) => (
         <p key={l.id} className="door-late">
-          <strong>Ya puede pasar: {l.result.holder ?? 'la persona que apartaste'}</strong>
+          <strong>Ya puede pasar: {l.result.holder ?? 'la persona que apartaste'}{l.result.late_fee ? ` · Cobrar ${formatMoney(l.result.late_fee)}` : ''}</strong>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPassed(l)}>
             Pasó
           </button>
@@ -1074,14 +1093,60 @@ const ICONS: Record<Icon | 'no' | 'si' | 'premio', string> = {
 }
 
 /** Resultado a pantalla completa. Se cierra solo o con un toque; "Ya validado", solo con un toque (si volvió enseguida, solo). */
-function ResultScreen({ shown, onClose }: { shown: Shown; onClose: () => void }) {
-  const { used, ms } = shown
+function ResultScreen({ shown, onClose, onUndo }: { shown: Shown; onClose: () => void; onUndo: (s: Shown) => Promise<string | null | undefined> }) {
+  const { used, ms, fee } = shown
+  const [undoing, setUndoing] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const since = useRef(0)
   const next = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     since.current = Date.now()
     next.current?.focus({ preventScroll: true })
   }, [shown.key])
+  if (fee) {
+    return (
+      <div className="door-result is-late" role="alert">
+        <Logo className="door-result-logo" />
+        <div className="door-result-inner">
+          <p className="door-result-title">{shown.title}</p>
+          <p className="door-result-fee">
+            <span className="door-result-for">Cobrar</span>
+            {formatMoney(fee)}
+          </p>
+          {shown.name && <p className="door-result-name">{shown.name}</p>}
+          {shown.sector && <p className="door-result-sector">{shown.sector}</p>}
+          {problem && <p className="door-result-detail">{problem}</p>}
+        </div>
+        <button
+          ref={next}
+          type="button"
+          className="door-result-next"
+          disabled={undoing}
+          onClick={() => {
+            if (Date.now() - since.current > TOUCH_MS) onClose()
+          }}
+        >
+          Pagó, que pase
+        </button>
+        {shown.scan && (
+          <button
+            type="button"
+            className="door-result-nopay"
+            disabled={undoing}
+            onClick={async () => {
+              setUndoing(true)
+              const failed = await onUndo(shown)
+              setUndoing(false)
+              if (failed === null) onClose()
+              else if (failed) setProblem(failed)
+            }}
+          >
+            {undoing ? 'Un momento…' : 'No paga, no entra'}
+          </button>
+        )}
+      </div>
+    )
+  }
   const icon = shown.prize ? 'premio' : isIn(shown.tone) || shown.tone === 'test' ? 'si' : (shown.icon ?? 'no')
 
   return (
@@ -1089,6 +1154,7 @@ function ResultScreen({ shown, onClose }: { shown: Shown; onClose: () => void })
       className={`door-result is-${shown.tone}`}
       role="alert"
       onClick={() => {
+        if (fee) return // un toque sin querer no puede dar por cobrada la multa
         if ((ms !== null && !used) || Date.now() - since.current > TOUCH_MS) onClose()
       }}
     >

@@ -11,7 +11,7 @@ type Props = {
   eventName: string
   when: string
   origin: string
-  sectors: { id: string; name: string }[]
+  sectors: { id: string; name: string; late: string | null }[]
   /** A quiénes sugerir al escribir el nombre. Solo desde el panel: nadie más tiene que recibir los datos de otros. */
   people?: GuestSuggestion[]
   /** Busca entre los que no entraron en `people`. */
@@ -40,7 +40,7 @@ export function InvitationForm({ eventId, eventName, when, origin, sectors, peop
           <p className="muted">{created.count > 1 ? 'Le llegan' : 'Le llega'} por mail a {created.email}.</p>
           <div className="share-actions">
             <a
-              href={whatsappLink(created.phone, courtesyNotice({ name: created.holderName, count: created.count, eventName, when, email: created.email, origin }))}
+              href={whatsappLink(created.phone, courtesyNotice({ name: created.holderName, count: created.count, eventName, when, email: created.email, origin, late: sectors.find((s) => s.id === created.sectorId)?.late }))}
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-primary"

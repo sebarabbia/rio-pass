@@ -49,7 +49,8 @@ async function Summary({ params }: Props) {
   const live = data as Live | null
 
   const base = `/panel/eventos/${id}`
-  const empty = dash.tickets.issued === 0
+  // El QR de cada RRPP está desde que se publica la fecha: solo con esos, todavía no hay nada que contar.
+  const empty = dash.tickets.issued === dash.by_origin.pase
   // Sin QR igual puede haber algo que contar (p. ej. lecturas rechazadas en la puerta).
   const moved = dash.revenue.orders > 0 || dash.door.allowed > 0 || dash.door.rejected > 0 || hasRewards(dash)
 
@@ -100,9 +101,9 @@ function Hero({ dash, base }: DashBase) {
         {voided > 0 && <p className="pn-small pn-muted">Sin contar {plural(voided, 'QR anulado', 'QR anulados')}.</p>}
       </div>
 
-      {issued === 0 ? (
+      {issued === dash.by_origin.pase ? (
         <div className="pn-empty">
-          <p>Todavía no hay QR para esta fecha.</p>
+          <p>{issued === 0 ? 'Todavía no hay QR para esta fecha.' : 'Por ahora, solo los QR propios de los RRPP.'}</p>
           <div className="pn-actions">
             <Link href={`${base}/entradas`} className="pn-btn is-sm">Poner entradas a la venta</Link>
             <Link href={`${base}/cortesias`} className="pn-btn is-secondary is-sm">Enviar cortesías</Link>
@@ -143,6 +144,7 @@ function Figures({ dash, live }: Dash & { live: boolean }) {
     })
   }
   if (!live && rejected > 0) items.push({ key: 'rechazos', label: 'Rechazos en la puerta', value: formatCount(rejected), sub: `de ${plural(reads, 'lectura', 'lecturas')}` })
+  if (!live && dash.door.late > 0) items.push({ key: 'multas', label: 'Multas por llegar tarde', value: formatMoney(dash.door.late_total), sub: plural(dash.door.late, 'persona', 'personas') })
   if (!live && hasRewards(dash)) {
     const { redeemed, delivered } = dash.rewards
     items.push({

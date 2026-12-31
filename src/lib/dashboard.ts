@@ -38,8 +38,8 @@ export type EventDashboard = {
   /** Pedidos pagados, en pesos. */
   revenue: { total: number; fee: number; orders: number }
   revenue_by_day: { day: string; amount: number }[]
-  /** Lecturas en la puerta (allowed = ingresos). */
-  door: { allowed: number; rejected: number; qr: number; nfc: number }
+  /** Lecturas en la puerta (allowed = ingresos). late = entraron pagando la multa por llegar tarde; late_total, en pesos. */
+  door: { allowed: number; rejected: number; qr: number; nfc: number; late: number; late_total: number }
   /** slot: "YYYY-MM-DDTHH:MM" en hora argentina, de a media hora. */
   entries_by_slot: { slot: string; count: number }[]
   /** Hasta 8 RRPP con más invitados (sin contar su pase). */
@@ -124,7 +124,7 @@ function normalize(raw: Obj): EventDashboard {
     })),
     revenue: { total: num(revenue.total), fee: num(revenue.fee), orders: num(revenue.orders) },
     revenue_by_day: list(raw.revenue_by_day).map((d) => ({ day: str(d.day), amount: num(d.amount) })),
-    door: { allowed: num(door.allowed), rejected: num(door.rejected), qr: num(door.qr), nfc: num(door.nfc) },
+    door: { allowed: num(door.allowed), rejected: num(door.rejected), qr: num(door.qr), nfc: num(door.nfc), late: num(door.late), late_total: num(door.late_total) },
     entries_by_slot: list(raw.entries_by_slot).map((s) => ({ slot: str(s.slot), count: num(s.count) })),
     top_rrpp: list(raw.top_rrpp).map((r) => ({
       rrpp_id: str(r.rrpp_id),

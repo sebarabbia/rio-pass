@@ -16,10 +16,10 @@ export async function requireOrganizer() {
 /**
  * Deja los tickets (ticket_types) del evento iguales a la lista: crea los nuevos,
  * reactiva los que vuelven y desactiva los que se sacaron (no se borran porque
- * puede haber QR emitidos que lo nombran).
+ * puede haber QR emitidos que lo nombran). Solo los de venta: las cortesías las pone la base en cada fecha.
  */
 export async function syncSectors(supabase: Supabase, eventId: string, names: string[]) {
-  const { data: existing } = await supabase.from('ticket_types').select('id, name, is_active').eq('event_id', eventId)
+  const { data: existing } = await supabase.from('ticket_types').select('id, name, is_active').eq('event_id', eventId).eq('kind', 'venta')
   const byName = new Map((existing ?? []).map((t) => [t.name.toLowerCase(), t]))
 
   for (const [index, name] of names.entries()) {

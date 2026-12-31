@@ -7,7 +7,7 @@ import { formatMoney } from '@/lib/format'
 import { friendPrice as friendPriceOf } from '@/lib/sales-shared'
 import { isNextControlFlow } from '../../../../_components/next-flow'
 import { saveTicket } from './actions'
-import { FRIEND_DEFAULT, FRIEND_MAX, parsePercent, parsePrice, priceInput, type TicketSeen, type TicketView } from './ticket-math'
+import { FRIEND_DEFAULT, FRIEND_MAX, LATE_DEFAULT, parsePercent, parsePrice, priceInput, type TicketKind, type TicketSeen, type TicketView } from './ticket-math'
 
 type Props = {
   eventId: string
@@ -33,6 +33,9 @@ export function TicketForm({ eventId, ticket: current, draftPrice, shortcuts = [
   // Como estaba al abrirlo: si la página se actualiza por detrás, lo que no se tocó no cuenta como cambiado.
   const [ticket] = useState(current)
   const [seen, setSeen] = useState<TicketSeen | null>(current ?? null)
+  const [kind, setKind] = useState<TicketKind>(ticket?.kind ?? 'venta')
+  const sale = kind === 'venta'
+  const [allNight, setAllNight] = useState(ticket ? ticket.validUntil === null : true)
   const [name, setName] = useState(ticket?.name ?? '')
   const [price, setPrice] = useState(draftPrice ?? (ticket ? priceInput(ticket.price) : ''))
   const [friend, setFriend] = useState(ticket ? ticket.friendPercent !== null : false)
@@ -55,6 +58,12 @@ export function TicketForm({ eventId, ticket: current, draftPrice, shortcuts = [
 
   /** Marca el campo que hay que corregir y lo une a su error. */
   const check = (field: string) => (problem?.field === field ? { 'aria-invalid': true, 'aria-describedby': `${key}-error` } : undefined)
+
+  function pickKind(next: TicketKind) {
+    setKind(next)
+    // Lo de siempre: la cortesía tiene hora, la que se compra vale toda la noche. Se puede cambiar.
+    setAllNight(ticket && ticket.kind === next ? ticket.validUntil === null : next === 'venta')
+  }
 
   function onChange() {
     onDirty()
@@ -95,7 +104,20 @@ export function TicketForm({ eventId, ticket: current, draftPrice, shortcuts = [
       <input type="hidden" name="eventId" value={eventId} />
       {ticket && <input type="hidden" name="id" value={ticket.id} />}
 
-      {shortcuts.length > 0 && (
+      <fieldset className="tt-kind">
+        <legend>Tipo</legend>
+        {(['venta', 'cortesia'] as const).map((k) => (
+          <label key={k}>
+            <input type="radio" name="kind" value={k} checked={kind === k} onChange={() => pickKind(k)} />
+            <span>
+              <strong>{k === 'venta' ? 'Venta' : 'Cortesía'}</strong>
+              {k === 'venta' ? 'Se compra en la web' : 'Sin cargo, no sale en la web'}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+
+      {sale && shortcuts.length > 0 && (
         <div className="fe-suggest-list" role="group" aria-label="Atajos">
           {shortcuts.map((shortcut) => (
             <button
@@ -119,7 +141,7 @@ export function TicketForm({ eventId, ticket: current, draftPrice, shortcuts = [
         <span>Nombre</span>
         <input name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={SECTOR_NAME_MAX} autoComplete="off" {...check('name')} />
       </label>
-      <div className="tt-pair">
+      {sale && <div className="tt-pair">
         <label className="pn-field">
           <span>Precio</span>
           <input name="price" value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="15.000" autoComplete="off" {...check('price')} />
@@ -128,12 +150,30 @@ export function TicketForm({ eventId, ticket: current, draftPrice, shortcuts = [
           <span>Cantidad</span>
           <input name="quantity" type="number" inputMode="numeric" min={0} max={100000} defaultValue={ticket?.quantity ?? ''} placeholder="Sin tope" {...check('quantity')} />
         </label>
+      </div>}
+      <div className="tt-hours">
+        <label className="tt-check">
+          <input type="checkbox" name="allNight" checked={allNight} onChange={(e) => setAllNight(e.target.checked)} />
+          <span>El QR vale toda la noche</span>
+        </label>
+        {!allNight && (
+          <div className="tt-pair">
+            <label className="pn-field">
+              <span>Vale hasta las</span>
+              <input name="validUntil" type="time" defaultValue={ticket?.validUntil ?? LATE_DEFAULT.until} {...check('validUntil')} />
+            </label>
+            <label className="pn-field">
+              <span>Multa por llegar después</span>
+              <input name="lateFee" inputMode="decimal" defaultValue={priceInput(ticket?.lateFee ?? LATE_DEFAULT.fee)} autoComplete="off" {...check('lateFee')} />
+            </label>
+          </div>
+        )}
       </div>
-      <label className="pn-field">
+      {sale && <label className="pn-field">
         <span>Descripción</span>
         <textarea name="description" className="fe-sector-desc" rows={2} maxLength={SECTOR_DESCRIPTION_MAX} defaultValue={ticket?.description} {...check('description')} />
-      </label>
-      <div className="tt-pair is-dates">
+      </label>}
+      {sale && <div className="tt-pair is-dates">
         <label className="pn-field">
           <span>Empieza la venta</span>
           <input name="salesStart" type="datetime-local" defaultValue={ticket?.salesStart} {...check('salesStart')} />
@@ -142,9 +182,9 @@ export function TicketForm({ eventId, ticket: current, draftPrice, shortcuts = [
           <span>Termina la venta</span>
           <input name="salesEnd" type="datetime-local" defaultValue={ticket?.salesEnd} {...check('salesEnd')} />
         </label>
-      </div>
+      </div>}
 
-      <div className="tt-friend">
+      {sale && <div className="tt-friend">
         <label className="tt-check">
           <input type="checkbox" name="friend" checked={friend} onChange={(e) => setFriend(e.target.checked)} />
           <span>Ticket amigo</span>
@@ -167,7 +207,7 @@ export function TicketForm({ eventId, ticket: current, draftPrice, shortcuts = [
             {friendPrice !== null && <strong className="pn-num">{formatMoney(friendPrice)}</strong>}
           </>
         )}
-      </div>
+      </div>}
 
       {problem && (
         <p id={`${key}-error`} className="pn-error" role="alert">

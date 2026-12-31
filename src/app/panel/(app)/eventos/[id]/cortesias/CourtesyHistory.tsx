@@ -134,7 +134,7 @@ function Row({ c, event, when, origin }: { c: Courtesy } & Omit<Props, 'rows'>) 
         {left > 0 && (
           <div className="fe-row-actions">
             <a
-              href={whatsappLink(c.phone, courtesyNotice({ name: c.name, count: left, eventName: event.name, when, email: c.email, origin }))}
+              href={whatsappLink(c.phone, courtesyNotice({ name: c.name, count: left, eventName: event.name, when, email: c.email, origin, late: c.late }))}
               target="_blank"
               rel="noopener noreferrer"
               className="pn-btn is-secondary is-sm"

@@ -14,6 +14,8 @@ export type Live = {
   /** Los pases de los RRPP. */
   rrpp: Pair
   prizes: number
+  /** Los que entraron pagando la multa por llegar tarde. */
+  late?: { count: number; total: number }
   last: LiveEntry[]
 }
 

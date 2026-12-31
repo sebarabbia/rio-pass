@@ -72,10 +72,11 @@ async function deliver(to: string, id: string, { mail, tickets }: Built) {
 
 // ---------------------------------------------------------------- Contenido (siempre con el estado actual)
 
-const TICKET = 'id, code, order_position, holder_name, holder_email, status, ticket_types(name)'
+const TICKET = 'id, code, order_position, holder_name, holder_email, status, ticket_types(*)'
 
 function view(t: { id: string; code: string; order_position: number | null; holder_name: string | null; ticket_types: unknown }): TicketView {
-  return { code: t.code, cid: `qr.${t.id}@${new URL(SITE_URL).host}`, position: t.order_position, holder: t.holder_name, sector: (t.ticket_types as { name?: string } | null)?.name ?? null }
+  const type = t.ticket_types as { name?: string; valid_until?: string | null; late_fee?: number | null } | null
+  return { code: t.code, cid: `qr.${t.id}@${new URL(SITE_URL).host}`, position: t.order_position, holder: t.holder_name, sector: type?.name ?? null, late: type?.valid_until && type.late_fee ? { until: type.valid_until.slice(0, 5), fee: Number(type.late_fee) } : null }
 }
 
 function must<T>(result: { data: T; error: { message: string } | null }): T {
@@ -143,7 +144,7 @@ async function buildInvitation(row: Row): Promise<Built | null> {
   return tickets.length ? { mail: invitationMail(SITE_URL, event, tickets), tickets } : null
 }
 
-/** Los que le entregaron a un RRPP: va el suyo, y cuántos le quedan para invitar. */
+/** Los que le entregaron a un RRPP: cuántos tiene para invitar, y el suyo, que es el mismo toda la temporada. */
 async function buildDelivery(row: Row): Promise<Built | null> {
   const own = must(await admin.from('tickets').select(`${TICKET}, user_id, event_id, ${EVENT}`).eq('id', row.ticket_id!).maybeSingle())
   const event = own?.events as unknown as EventRow | null
@@ -157,7 +158,11 @@ async function buildDelivery(row: Row): Promise<Built | null> {
     .eq('kind', 'invitacion')
     .eq('status', 'valido')
   if (spare.error) throw new Error(spare.error.message)
-  const mine = view(own)
+  const pass = await admin.rpc('get_rrpp_pass', { _code: own.code }).maybeSingle()
+  // PGRST202: una base que todavía no tiene el QR de temporada.
+  if (pass.error && pass.error.code !== 'PGRST202') throw new Error(pass.error.message)
+  const code = (pass.data as { code?: string } | null)?.code ?? own.code
+  const mine = { ...view({ ...own, code }), sector: 'RRPP', late: null }
   return { mail: deliveryMail(SITE_URL, event, own.event_id, mine, spare.count ?? 0), tickets: [mine] }
 }
 

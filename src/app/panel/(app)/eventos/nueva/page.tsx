@@ -44,7 +44,7 @@ async function NewEvent({ searchParams }: { searchParams: PageProps<'/panel/even
   const [{ data }, { data: used }] = await Promise.all([
     supabase.from('seasons').select('id, name, is_current').order('starts_on', { ascending: false }),
     // Tickets de las últimas fechas, para ofrecerlos con un toque.
-    supabase.from('ticket_types').select('name').order('created_at', { ascending: false }).limit(200),
+    supabase.from('ticket_types').select('name').eq('kind', 'venta').order('created_at', { ascending: false }).limit(200),
   ])
   const seasons = data ?? []
 

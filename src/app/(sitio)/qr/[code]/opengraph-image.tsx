@@ -1,6 +1,7 @@
 import { formatLongNight, formatTime } from '@/lib/format'
 import { OG_CONTENT_TYPE, OG_SIZE, renderOgCard } from '@/lib/og'
 import type { TicketKind } from '@/lib/rewards-shared'
+import { getRrppPass } from '@/lib/rrpp-pass'
 import { createPublicClient } from '@/lib/supabase/public'
 
 export const alt = 'Tu QR para entrar a Rio'
@@ -17,6 +18,8 @@ const KICKER: Record<TicketKind, string> = {
 // Vista previa del link que el RRPP manda por WhatsApp: el invitado ve el flyer y su nombre.
 export default async function Image({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params
+  const pass = await getRrppPass(code).catch(() => null)
+  if (pass) return renderOgCard({ kicker: 'QR de RRPP', title: pass.name, lines: pass.season ? [pass.season] : [] })
   const { data } = /^[A-Za-z0-9_-]{16,64}$/.test(code)
     ? await createPublicClient().rpc('get_ticket_by_code', { _code: code })
     : { data: null }

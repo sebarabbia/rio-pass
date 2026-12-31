@@ -103,6 +103,8 @@ export async function testQrs(eventId: string, kind: TestQrKind): Promise<TestQr
       .eq('event_id', eventId)
       .eq('events.is_test', true)
       .eq('status', kind)
+      // El de un RRPP es el de su tarjeta, no uno por fecha.
+      .neq('kind', 'rrpp')
       .order('id')
       .limit(BATCH)
   // Los identificadores son al azar: empezar por uno cualquiera es mezclar. Si justo cayó cerca del final, desde el principio.

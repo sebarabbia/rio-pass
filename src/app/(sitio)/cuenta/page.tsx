@@ -11,9 +11,11 @@ import { firstName, formatLongWhen, formatMoney, formatShortNight, formatTime } 
 import { getMyRewards } from '@/lib/rewards'
 import { TICKET_KIND_LABEL, type TicketKind } from '@/lib/rewards-shared'
 import { hasExpired, recentOrdersSince, syncOrder } from '@/lib/sales'
+import { getMyRrppPass } from '@/lib/rrpp-pass'
 import { getOrigin, qrSvg, ticketUrl } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
 import { InviteBox } from '@/components/InviteBox'
+import { RrppCard } from '@/components/RrppCard'
 import { TransferTicket } from '@/components/TransferTicket'
 import { getEntryOptions } from '../rewards/data'
 import { MyPoints } from './MyPoints'
@@ -102,11 +104,10 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   // Los que el RRPP tiene para invitar no son entradas suyas: van en su propia caja, igual que en /rrpp.
   const isRrpp = hasRole(user, 'rrpp')
   const isSpare = (t: NonNullable<typeof tickets>[number]) => isRrpp && t.kind === 'invitacion' && t.rrpp_id === user.id
-  const mine = (tickets ?? []).filter((t) => !isSpare(t))
-  const upcomingTickets = mine.filter(isUpcoming).sort(
-    // En la misma fecha, el propio del RRPP va primero.
-    (a, b) => a.events!.starts_at.localeCompare(b.events!.starts_at) || Number(b.kind === 'rrpp') - Number(a.kind === 'rrpp'),
-  )
+  // El suyo es uno para toda la temporada: va en su tarjeta, no repetido en cada fecha. Abajo quedan las noches que entró.
+  const pass = isRrpp ? await getMyRrppPass(supabase).catch(() => null) : null
+  const mine = (tickets ?? []).filter((t) => !isSpare(t) && !(t.kind === 'rrpp' && (t.status === 'anulado' || (pass && isUpcoming(t)))))
+  const upcomingTickets = mine.filter(isUpcoming).sort((a, b) => a.events!.starts_at.localeCompare(b.events!.starts_at))
   const pastTickets = mine.filter((t) => !isUpcoming(t))
   const [nextTicket, ...otherTickets] = upcomingTickets
   // Con varias para la misma fecha, los QR se ven todos juntos en la compra. Solo si la compra es propia:
@@ -119,7 +120,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
   const nextQr = nextTicket ? await qrSvg(ticketUrl(origin, nextTicket.code)) : null
 
   // Una cuenta de prueba va directo a la fecha de prueba: las reales no son para ella.
-  const testEvent = user.isTest && !nextTicket ? await getTestEvent().catch(() => null) : null
+  const testEvent = user.isTest && !nextTicket && !pass ? await getTestEvent().catch(() => null) : null
 
   const name = firstName(user.fullName)
 
@@ -132,6 +133,8 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
           Le transferiste la entrada a {passedTo}. Le llega por mail con un QR nuevo, y tu QR anterior ya no sirve.
         </p>
       )}
+
+      {pass && <RrppCard pass={pass} link />}
 
       {/* ---------------- Tu próxima entrada: el QR a mano, sin buscarlo ---------------- */}
       {nextTicket && nextQr && nextTicket.events && (
@@ -158,7 +161,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
           // La consulta los trae del más nuevo al más viejo.
           spares={spares.filter((t) => t.event_id === inviteTo.event_id).map(({ id, code }) => ({ id, code })).reverse()}
           isTest={user.isTest}
-          label={inviteTo.events!.slug === nextTicket?.events!.slug ? undefined : `${inviteTo.events!.name} · ${formatShortNight(inviteTo.events!.starts_at)}`}
+          label={`${inviteTo.events!.name} · ${formatShortNight(inviteTo.events!.starts_at)}`}
         />
       )}
       {/* El trabajo de organizadores y de la puerta vive aparte, en /panel. Un cliente no ve esto. */}
@@ -168,7 +171,7 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
         </Link>
       )}
       {isRrpp && (
-        <Link href="/rrpp" className="btn btn-secondary btn-block">Mis QR de RRPP</Link>
+        <Link href="/rrpp" className="btn btn-secondary btn-block">Mis fechas de RRPP</Link>
       )}
 
       {/* ---------------- Mis tarjetas (solo si tiene) ---------------- */}
@@ -194,11 +197,11 @@ async function Account({ searchParams }: { searchParams: PageProps<'/cuenta'>['s
       {/* ---------------- Mis entradas ---------------- */}
       {/* La próxima ya está arriba con su QR: acá van las demás. */}
       <section className="section-block" aria-labelledby="qr">
-        <h2 id="qr" className={nextTicket && otherTickets.length === 0 ? 'sr-only' : 'block-title'}>
+        <h2 id="qr" className={(nextTicket || pass) && otherTickets.length === 0 ? 'sr-only' : 'block-title'}>
           {nextTicket ? 'Mis otras entradas' : 'Mis entradas'}
         </h2>
         {otherTickets.length > 0 && <TicketList tickets={otherTickets} />}
-        {!nextTicket && (
+        {!nextTicket && !pass && (
           <div className="empty">
             {testEvent ? (
               <>
